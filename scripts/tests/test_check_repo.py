@@ -363,14 +363,14 @@ class GovernanceContractChecks(unittest.TestCase):
                 errors,
             )
 
-    def test_workflow_contract_keeps_both_windows_test_partitions(self) -> None:
+    def test_workflow_contract_keeps_both_test_partitions_on_all_platforms(self) -> None:
         source = CHECK_REPO.REPO_ROOT / ".github/workflows/pr-check.yml"
         original = source.read_text(encoding="utf-8")
         fragments = (
-            "          - platform: Windows Source Vault\n            os: windows-latest\n            test_scope: source-vault\n",
-            "            test_scope: workspace-without-source-vault\n",
-            "cargo test --workspace --exclude radishmemory-source-vault --all-targets --all-features --locked",
-            "cargo test --package radishmemory-source-vault --all-targets --all-features --locked",
+            "        platform: [Linux, macOS, Windows]",
+            "        test_scope: [remaining-workspace, application-and-vault]",
+            "cargo test --workspace --exclude radishmemory-application --exclude radishmemory-source-vault --all-targets --all-features --locked",
+            "cargo test --package radishmemory-application --package radishmemory-source-vault --all-targets --all-features --locked",
         )
         for fragment in fragments:
             with self.subTest(fragment=fragment), tempfile.TemporaryDirectory() as temp_dir:

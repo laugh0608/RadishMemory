@@ -64,7 +64,7 @@ git rev-list --left-right --count origin/master...dev
 
 随着实现推进，schema 兼容、权限拒绝、记忆状态、删除传播和供应链检查应按稳定职责加入聚合 job，而不频繁更换远程 required context。
 
-2026-10-18 起，Windows locked tests 按 Source Vault / 其余 workspace 拆为两个矩阵项，完整覆盖、逐 job 10 分钟上限及聚合失败关闭保持，具体命令与检查器合同见[仓库治理](../governance/repository-governance.md#ci-契约)。Linux / macOS 不分组；远程 required context 与 Ruleset 无需变更。
+2026-10-18 首次拆分 Windows 的 Source Vault 与其余 workspace 测试。2026-11-29 的 PR #6 中，Linux 和 macOS 都在完成桌面测试后进入 Source Vault 时触及 10 分钟上限。三平台改为按包并行运行 application 与 Source Vault 一组、其余 workspace 一组。两组合计覆盖全工作区，每个平台执行完整 fmt 和 Clippy。逐 job 10 分钟上限及聚合失败关闭继续生效。[仓库治理](../governance/repository-governance.md#ci-契约)
 
 Conventional Commits 由仓库检查器对 PR commit range 执行，不在 Ruleset 中添加提交信息正则，避免 GitHub 自动生成的 merge commit 与远程规则冲突。
 

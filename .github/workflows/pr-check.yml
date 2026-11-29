@@ -52,25 +52,21 @@ jobs:
           fi
 
   rust-quality:
-    name: Rust Quality (${{ matrix.platform }})
+    name: Rust Quality (${{ matrix.platform }} / ${{ matrix.test_scope }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
+        platform: [Linux, macOS, Windows]
+        test_scope: [remaining-workspace, application-and-vault]
         include:
           - platform: Linux
             os: ubuntu-latest
-            test_scope: workspace
           - platform: macOS
             os: macos-latest
-            test_scope: workspace
           - platform: Windows
             os: windows-latest
-            test_scope: workspace-without-source-vault
-          - platform: Windows Source Vault
-            os: windows-latest
-            test_scope: source-vault
 
     steps:
       - name: Checkout
@@ -84,10 +80,12 @@ jobs:
         run: rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt
 
       - name: Check Rust formatting
+        if: matrix.test_scope == 'remaining-workspace'
         shell: bash
         run: cargo fmt --all --check
 
       - name: Lint Rust workspace
+        if: matrix.test_scope == 'remaining-workspace'
         shell: bash
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
@@ -97,14 +95,11 @@ jobs:
           TEST_SCOPE: ${{ matrix.test_scope }}
         run: |
           case "${TEST_SCOPE}" in
-            workspace)
-              cargo test --workspace --all-targets --all-features --locked
+            remaining-workspace)
+              cargo test --workspace --exclude radishmemory-application --exclude radishmemory-source-vault --all-targets --all-features --locked
               ;;
-            workspace-without-source-vault)
-              cargo test --workspace --exclude radishmemory-source-vault --all-targets --all-features --locked
-              ;;
-            source-vault)
-              cargo test --package radishmemory-source-vault --all-targets --all-features --locked
+            application-and-vault)
+              cargo test --package radishmemory-application --package radishmemory-source-vault --all-targets --all-features --locked
               ;;
             *)
               echo "Unknown Rust test scope: ${TEST_SCOPE}" >&2
