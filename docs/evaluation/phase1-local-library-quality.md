@@ -122,7 +122,7 @@ A 无 Keychain 操作。B 仅对绑定合成账户执行一次属性预检、一
 
 日常开发与故障回归使用合成凭据。真实 Keychain 只留给必须观察 macOS 行为的验收。有资料时的系统拒绝仍待原生取证，适合在能针对一个指定操作观察一次拒绝时再验，原 B 单无需重跑。以上次数统计应用调用，此前在一次系统调用中已观察到连续两次提示。[原生提示诊断记录](phase1-keychain-prompt-diagnostic-plan.md#2026-10-18-d02-首对同区间与拒绝收尾)
 
-当日另一轮单窗观察中，所有者未见提示，目标窗口收尾时仍在启动引导，单次动作记录未生成。打开结果待证，副本与封存件逐字节一致。[窗口与离线按钮回归](../implementation/phase1-source-vault-host.md#populated-open-observation)
+当日首次单窗未取得打开动作记录。随后在另一份有资料的独立副本上持锁，原生打开按钮留下完整动作记录，界面显示 SQLite 错误码 5，观测未进入凭据读取阶段。真实凭据失败仍待验。[首次观察与合成回归](../implementation/phase1-source-vault-host.md#populated-open-observation)、[原生持锁对照](../implementation/phase1-source-vault-host.md#populated-open-lock-control)
 
 <a id="macos-plaintext-receipt-upgrade"></a>
 
