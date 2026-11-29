@@ -417,3 +417,15 @@ Action end 写出前不发布快照，观测错误撤回目录、正文及恢复
 观测文件 `evidence/locked-open.jsonl` 记录了同一个 `Action` 的开始和结束，结束结果为 `business_failed`，共两条事件。其间没有 `Entry`、`Release` 或系统凭据查询事件。按钮派发、界面结果和观测记录共同确认了输入到达 worker。这次打开在数据库锁检查处返回，真实凭据拒绝及刷新时的正文撤回仍待原生取证。
 
 动作结束后，收尾工具观察到前台系统授权窗口并暂停。所有者确认该窗口属于其他程序并自行处理。验收窗口随后正常退出，持锁进程回滚空事务并退出，两者退出码均为 0，副本句柄归零。关闭后复验数据库、profile 和唯一密文与封存件逐字节一致，staging 为空。SQLite 完整性与外键检查通过，活动来源与 `mockcontrol` 的存储层命中均为 1。动作记录、目标窗口画面和磁盘复验保存在新包的 `evidence/`。
+
+<a id="populated-open-unlocked"></a>
+
+## 2026-11-29 macOS 有资料库的无锁打开结果
+
+从 A 单封存件另建独立副本 `.tmp/2026-11-29-populated-unlocked-m4z1mfe3/data/`。数据库、profile 和密文的起始摘要与[持锁对照](#populated-open-lock-control)一致。沿用持锁对照的同一可执行文件和 A 单的既有测试项，确认副本可读且无占用后，向启动页唯一启用的 `Open encrypted objects` 按钮发送一次 `AXPress`。
+
+入口第一次 `SecretSearch` 等待期间观察到系统提示，所有者报告选择了「允许」。`evidence/unlocked-open.jsonl` 中只有一个打开动作，128 条事件首尾配对，入口与交付前各两次 `SecretSearch` 均返回 `ok`。这里计数的是应用调用，系统提示次数没有单独计量。窗口随后显示加密对象已打开、全文索引仍含明文，并列出活动来源 `EncryptedControl.md`。
+
+直接关闭窗口后进程退出码为 0，副本句柄归零。数据库、profile 和唯一密文与封存件逐字节一致，staging 为空，SQLite 完整性与外键检查通过。活动来源、密文对象和存储层 `mockcontrol` 命中均为 1。按钮派发、窗口结果和退出后复验分别保存在同包的 `evidence/dispatch.json`、`evidence/open-result-ax.json` 和 `evidence/final-storage.json`。
+
+本轮到打开成功即结束。真实凭据拒绝后的资料视图，以及已展示正文在刷新遇拒时的撤回，仍按[质量清单](../evaluation/phase1-local-library-quality.md#desktop-credential-loads)分别待验。
