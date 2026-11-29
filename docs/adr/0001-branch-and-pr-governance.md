@@ -106,3 +106,5 @@ Conventional Commits 由仓库检查器对 PR commit range 执行，不在 Rules
 本仓采用 [Radish 系列资产规则 v1](https://github.com/RadishIntelligence/.github/tree/main/asset-policy/v1)。单个二进制超过 5 MiB 时须登记例外，新增二进制合计超过 10 MiB 时提示复核。本仓的输出路径和例外以 [policy.tsv](../../.radish-assets/policy.tsv) 为准。
 
 新克隆在仓库根目录运行 `git config --local core.hooksPath .githooks` 启用本地钩子。PR 检查会核对新增提交中的资产。可用 `bash .radish-assets/check.sh --staged` 检查暂存区。
+
+pre-push 与 PR 门禁逐个检查范围内的新增提交。合并结果在同一路径沿用任一父提交的相同 Git 对象时，按继承处理，`master` 快进回流到 `dev` 也遵循此规则。合并时增加的路径或与所有父提交都不同的内容仍按资产规则检查。范围内曾新增又删除的资产也在引入它的提交上检查。
