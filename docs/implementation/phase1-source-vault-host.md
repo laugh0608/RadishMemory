@@ -21,9 +21,9 @@
 | Prepare key | 确认后调用既有初始化协调器；可能创建系统凭据，已有 checkpoint 缺 key 时不重新生成 |
 | Migrate / resume bodies | 确认后使用既有 key 执行 v7 / v8 正文迁移或精确恢复；之后须显式打开 |
 | Verify / Rebuild recall | 分别只核对或显式重建派生行；加密打开失败时仍使用同一目录 / profile，拒绝修复损坏 canonical 或自动推进 pending |
-| Refresh | 显式加密刷新合并目录 / 版本与恢复状态并首尾复验 key；不重复先前写入，写后刷新仍为原独立路径 |
+| Refresh | 加密库工具栏点击当帧撤下旧目录、摘录和原文，再等待目录、版本与恢复状态通过首尾认证。命令派发时 worker 已断开也保持关闭并显示 `WorkerStopped`。[刷新回归](../evaluation/phase1-local-library-quality.md#desktop-credential-loads) |
 | Enable Chinese phrase search / Use legacy search | 健康库确认后验真并原子重建派生格式。旧客户端拒绝新版检索格式，降级检索后还须支持库内回执表格式才能重开。busy、pending 或无有效视图时禁用 |
-| Upgrade deletion receipts… | 用户确认后升级已有库的回执表，保留历史回执、删除请求与执行记录。加密库使用既有凭据。升级后旧版格式探针报告 `SchemaDrift` |
+| Upgrade deletion receipts… | 用户确认后升级已有库的回执表，保留历史回执、删除请求与执行记录。加密库使用既有凭据。升级后的明文 v6 和加密 v11 均已验证[旧客户端启动时拒绝](../evaluation/phase1-encrypted-receipt-upgrade-native.md#legacy-desktop-reopen) |
 
 界面明确显示 FTS 仍保留完整可读正文。初始化、迁移、检索格式切换及放弃的确认窗口冻结其它操作，避免用户确认期间当前选择或 inspected target 被 UI 动作替换。各 coordinator 仍在实际执行时复验状态，抵抗其它进程在确认期间改变目录。
 
@@ -37,7 +37,9 @@ backend 执行删除失败时保留收到的原 `DeleteRequest`。`unfinished_de
 
 用户点击 `Continue persisted deletion` 后，`ResumeDelete` 将选定的原请求交给 backend。若在取得回执前失败，worker 撤回资料视图、旧待办和可放弃目标，将恢复状态标为未知。已经交给 backend 的请求仍可由用户显式重试。即使此时没有回执，该次执行和组件结果也可能已经落盘。
 
-取得回执后，worker 先刷新目录，再检查恢复状态，各步独立认证。首次读取失败即结束本次动作。若回执已为 `Completed` 而刷新失败，界面保留该回执并单独显示刷新错误，用户可用 `Refresh` 重新查看资料和待办。此行为对应 `ResumeDelete` 的桌面回归，真实 Keychain 下的结果按 B 单取证。[实现回归与原生续跑判据](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-resume-after-fix)
+导入文件、更新文件、新建或更正手输资料成功后，controller 读取目录首页，再按回执的 lineage 读取当前版本。目标位于页外也直接选中。四种加密写入在合成回归中各省去一次凭据加载。[写后目录与版本读取](../evaluation/phase1-local-library-quality.md#desktop-credential-loads)
+
+重试原请求（`RetryOriginal`）、继续删除（`ResumeDelete`）和确认放弃（`Abandon`）成功后，worker 先使旧恢复目标失效，再刷新目录。只有目录刷新成功才检查恢复状态。回执已为 `Completed` 而刷新失败时，界面保留回执并单独报告刷新错误，用户可显式 `Refresh` 查看资料和待办。B 单已用既有系统凭据验证继续一次后生成唯一 v2、重开后无待办。[提交后遇拒的回归](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-resume-after-fix)、[B 单原生结果](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-window-result)
 
 若请求在 durable mutation 之前因永久冲突失败，worker 仍保留它以免误判提交边界；用户可以保留窗口进行诊断，或确认关闭以丢弃内存副本。只有实际存在并认证通过的 uncommitted capture 才出现精确放弃入口，不能凭 UI 错误状态合成删除授权。
 

@@ -118,7 +118,9 @@ M0 fixture 契约与嵌入 runner 通过，覆盖 12 场景、86 操作及 12 �
 
 本轮 `CARGO_NET_OFFLINE=true ./scripts/check-repo.sh` 通过，467 项 Rust 测试通过、14 项忽略。M0 fixture 契约通过 12 场景、86 操作和 12 个指标 gate。`git diff --check` 通过。
 
-11 月 23 日在 macOS 分别验证了两种旧库取消、确认升级和重开。明文 v6 保留原 v1，随后一次新删除写出可复算的 v2。加密 v11 使用既有 Keychain 测试项，重开后原 v1 可复算，活动来源可逐字节回读。两库的正文 `user_version` 均保持原值。已执行但尚无回执的加密请求另有封存检查点，其原生恢复待验。[明文升级结果](../evaluation/phase1-local-library-quality.md#macos-plaintext-receipt-result)、[加密升级结果](../evaluation/phase1-encrypted-receipt-upgrade-native.md#native-result)、[原请求恢复](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-checkpoint-result)
+11 月 23 日在 macOS 分别验证了两种旧库取消、确认升级和重开。明文 v6 保留原 v1，随后一次新删除写出可复算的 v2。加密 v11 使用既有 Keychain 测试项，重开后原 v1 可复算，活动来源可逐字节回读。两库的正文 `user_version` 均保持原值。[明文升级结果](../evaluation/phase1-local-library-quality.md#macos-plaintext-receipt-result)、[加密升级结果](../evaluation/phase1-encrypted-receipt-upgrade-native.md#native-result)
+
+11 月 29 日，B 单在 macOS 从已执行但缺回执的封存检查点继续原请求。升级保留第 1 次执行和 10 项结果，继续一次后追加第 2 次执行、10 项结果和唯一 v2 回执。关闭重开后无待办，目标词零命中，文件与继续操作后的终态一致。旧版 `0ce38b0` 对已升级的明文 v6 与加密 v11 均在启动时报告 `SchemaDrift`。[B 单三窗结果](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-window-result)、[旧客户端重开](../evaluation/phase1-encrypted-receipt-upgrade-native.md#legacy-desktop-reopen)
 
 ## 工作区与下一步
 

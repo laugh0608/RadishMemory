@@ -104,6 +104,7 @@ Git 仓库只保存项目代码、文档、schema、合成 fixture 和可公开�
 
 `Candidate Quality` 是 Ruleset 唯一绑定的稳定聚合 job，并限定由 GitHub Actions App 产生，避免其他拥有写权限的主体伪造同名成功状态。当前组件包括 `Repo Hygiene` 和 `Rust Quality`。`Repo Hygiene` 覆盖：
 
+- PR 的资产检查与本地 pre-push 共用范围扫描。合并时按路径和 Git 对象识别任一父提交继承的资产，新增路径与合并产生的新内容仍须检查。[二进制资产门禁](../adr/0001-branch-and-pr-governance.md#二进制资产门禁)
 - 必需治理文件与核心真相源是否存在；
 - UTF-8、BOM、LF、末尾换行与尾随空格；
 - JSON 可解析性与 Markdown 相对链接；
