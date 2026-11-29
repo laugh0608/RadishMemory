@@ -15,8 +15,11 @@ pub enum Library {
 }
 
 pub enum ClosedLibrary {
-    Plain(Runtime, LocalLibraryConfig),
-    Encrypted(Runtime, EncryptedLibraryLocation<SyntheticLibraryProvider>),
+    Plain(Runtime, Box<LocalLibraryConfig>),
+    Encrypted(
+        Runtime,
+        Box<EncryptedLibraryLocation<SyntheticLibraryProvider>>,
+    ),
 }
 
 impl Library {
@@ -24,11 +27,11 @@ impl Library {
         match self {
             Self::Plain(library) => {
                 let (runtime, config) = library.close();
-                ClosedLibrary::Plain(runtime, config)
+                ClosedLibrary::Plain(runtime, Box::new(config))
             }
             Self::Encrypted(library) => {
                 let (runtime, location) = library.close();
-                ClosedLibrary::Encrypted(runtime, location)
+                ClosedLibrary::Encrypted(runtime, Box::new(location))
             }
         }
     }
@@ -56,7 +59,7 @@ impl ClosedLibrary {
     pub fn open(self, root: &Directory) -> Library {
         match self {
             Self::Plain(runtime, config) => Library::Plain(
-                LocalLibrary::open(root.0.join("library.sqlite3"), runtime, config).unwrap(),
+                LocalLibrary::open(root.0.join("library.sqlite3"), runtime, *config).unwrap(),
             ),
             Self::Encrypted(runtime, location) => {
                 Library::Encrypted(location.open(runtime).unwrap())
