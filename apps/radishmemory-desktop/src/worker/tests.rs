@@ -7,7 +7,7 @@ mod deletion_recovery;
 #[cfg(unix)]
 mod filesystem_failures;
 #[cfg(target_os = "macos")]
-mod key_read_observation;
+pub(crate) mod key_read_observation;
 mod locking;
 mod read_session;
 mod startup_guide;

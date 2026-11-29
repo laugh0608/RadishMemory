@@ -391,3 +391,17 @@ Action end 写出前不发布快照，观测错误撤回目录、正文及恢复
 默认明文打开 v8 的真实界面仍为通用 `StorageFailure` / 资料不可用，显式 OpenEncrypted 后成功；不能将失败关闭当作模式引导体验已修复。没有可见系统提示不证明无系统调用或取消通过；760×520 原生内容尺寸、Windows / Linux 新切换 UI、首尾 key 取消和其它失败窗口仍待验，完整 P1-S05 保持开放。
 
 后续的[11 月 15 日启动分流](../evaluation/phase1-local-library-quality.md#desktop-startup-native)已区分正文维护与已迁移库的显式打开，并在独立批次实测[双入口 760×520 内容区](../evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport)。有资料时的真实凭据失败和待处理原请求关闭继续按[当前后续事项](../status/current.md#后续事项)验收。
+
+<a id="populated-open-observation"></a>
+
+## 2026-11-29 有资料库的单次打开观察
+
+从 [A 单封存件](../evaluation/phase1-encrypted-receipt-upgrade-native.md)独立复制一份含 1 个活动来源、1 个密文对象的 v11 合成库。原 A 清单的 19 项通过校验。新包为 `.tmp/2026-11-29-populated-open-ox3o8jbo/`，源码 `1a8f52c`，默认桌面构建 SHA-256 为 `7653095d16666ad19a8ac7fcb1c3a40c7ac93db7645ff544d8f3840e6ecce611`，新清单 SHA-256 为 `d3c827c135962ffcfd79e2d8f9ce21c5080690e211029b38ec1f23eb3c062e65`。
+
+所有者授权在现有单次观测入口打开该副本，若遇系统提示由其拒绝。按目标 PID 截取的初始画面显示观测已就绪。定向输入后按钮获得焦点，所有者随后报告直接打开且未见提示。收尾前同一窗口仍显示 `Open local library`，预定的 `evidence/open.jsonl` 未生成。本轮未取得打开动作开始、成功或拒绝的证据。窗口正常退出 0，副本句柄归零。关闭后的数据库、profile、密文与封存件逐字节一致，staging 为空，SQLite 完整性与外键复验通过。
+
+无窗口回归在有资料的合成库上串起生产按钮、worker 与单次观测文件。按下尚未释放时没有命令、凭据加载或观测文件。释放后，打开成功、入口取消、数据库被另一 reader 持锁三种情况均只有一对 `Action` 开始和结束记录。成功路径显示原来源，后两种分别显示 `KeyStoreCancelled` 和 SQLite 错误码 5，资料视图保持关闭。三个打开动作分别加载合成凭据 2、1、0 次。
+
+另从 A 单封存件复制数据库做锁对照。空的 `BEGIN EXCLUSIVE` 事务使第二个只读连接返回 SQLite 错误码 5；回滚后能读到原活动来源，完整性检查通过，数据库与封存件逐字节一致。结果见新包的 `evidence/sqlite-control.json`。
+
+下一次原生验证先用独立副本做输入对照。启动引导就绪后持有 SQLite 排他锁，在锁仍有效时激活打开按钮，核对 `Action`、界面锁错误以及是否进入凭据读取阶段。关闭窗口或确认动作已结束后再释放锁。此步可以核实窗口输入是否到达 worker。真实凭据拒绝与已展示正文的刷新撤回继续按各自的窗口取证。
