@@ -116,9 +116,9 @@ Git 仓库只保存项目代码、文档、schema、合成 fixture 和可公开�
 
 - `cargo fmt --all --check`；
 - `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`；
-- `cargo test --workspace --all-targets --all-features --locked`。
+- 全工作区的 locked tests，按下述两组执行，均带 `--all-targets --all-features --locked`。
 
-Windows 因完整冷构建与 Source Vault 重测试共用 10 分钟 job 曾超时，测试按 package 拆为两个必需矩阵项：`Rust Quality (Windows)` 使用 `--workspace --exclude radishmemory-source-vault`，`Rust Quality (Windows Source Vault)` 使用 `--package radishmemory-source-vault`，均保留 `--all-targets --all-features --locked`。两组并集覆盖完整 workspace，任一失败或取消均使聚合失败；Linux / macOS 继续执行完整 workspace。所有 job 仍使用 10 分钟上限，未知测试 scope 失败关闭；检查器与负向回归防止遗漏 Windows 分组或对应命令。
+每个平台并行执行两个必需测试组。`application-and-vault` 测试 `radishmemory-application` 与 `radishmemory-source-vault`。`remaining-workspace` 用 `--workspace` 排除这两个包后测试其余所有成员，并为该平台执行一次全工作区 fmt 和 Clippy。新增 workspace 成员自动进入后者。每个 job 限时 10 分钟，任一组失败或取消均阻断 `Candidate Quality`。检查器及负向回归核对平台、分组和完整命令，未知测试范围报错退出。
 
 Workflow 使用最小 `contents: read` 权限、禁用 checkout 凭据持久化、为 job 设置有限超时，并把 GitHub 官方 Actions 固定到带版本注释的完整 commit SHA；升级 Action 时必须核对官方发布、同步检查器合同并通过 PR 验证。
 
@@ -133,6 +133,7 @@ Workflow 使用最小 `contents: read` 权限、禁用 checkout 凭据持久化�
 | Agent 协作或执行边界 | `AGENTS.md`、`CLAUDE.md`、Agent 协作专题、相关检查器或模板 |
 | 当前阶段或临时门禁 | `docs/status/current.md`；公开摘要变化时再更新 README |
 | 产品、架构或记忆语义 | 对应真相源、PR 影响面、兼容与评测 |
+| 模块归属、上下游、阶段或验收范围 | 对应专题与证据、[架构与进度图](../architecture/architecture-map.html)；周期复核见[协作规则](agent-collaboration.md#规划层级与状态维护) |
 | 隐私、同步、外发或删除承诺 | 威胁模型、架构 / 记忆专题、SECURITY、测试与 PR 模板 |
 | RadishMind 协议或所有权 | RadishMind 边界、架构、契约和集成测试 |
 | 许可证或贡献授权 | `LICENSE`、CONTRIBUTING、README |

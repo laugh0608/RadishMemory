@@ -13,12 +13,17 @@ pub enum ApplicationOperation {
     UpdateSource,
     ListSources,
     GetSource,
+    ResolveSourceCitations,
     SearchSources,
     ExportSource,
     DeleteSourceLineage,
     GetDeletionEvidence,
     VerifyLibrary,
+    CheckRecallRepair,
     RebuildRecall,
+    InspectRecallProfile,
+    ChangeRecallProfile,
+    UpgradeDeletionEvidence,
 }
 
 /// Stable top-level categories returned by the Phase 1 application service.
@@ -48,6 +53,10 @@ pub enum ApplicationErrorReason {
     SourceNotFound,
     OriginalRequestRequired,
     RequestProfileMismatch,
+    NoteBodyInvalid,
+    NoteVersionChanged,
+    NoteEntryMismatch,
+    InvalidCitationBatch,
 }
 
 /// Redacted application failure with a local source chain.
@@ -60,6 +69,27 @@ pub struct ApplicationError {
 }
 
 impl ApplicationError {
+    pub(crate) const fn invalid_citation_batch() -> Self {
+        Self::without_source(
+            ApplicationOperation::ResolveSourceCitations,
+            ApplicationErrorCode::InvalidRequest,
+            ApplicationErrorReason::InvalidCitationBatch,
+            false,
+        )
+    }
+
+    pub(crate) const fn invalid_note_request(
+        operation: ApplicationOperation,
+        reason: ApplicationErrorReason,
+    ) -> Self {
+        Self::without_source(
+            operation,
+            ApplicationErrorCode::InvalidRequest,
+            reason,
+            false,
+        )
+    }
+
     pub(crate) const fn original_request_required(operation: ApplicationOperation) -> Self {
         Self::without_source(
             operation,
@@ -188,6 +218,23 @@ impl ApplicationError {
     #[must_use]
     pub fn vault_failure(&self) -> Option<&radishmemory_source_vault::VaultMaintenanceError> {
         self.source.as_deref()?.downcast_ref()
+    }
+
+    /// Plaintext adapter failure. UI consumers use only its bounded error codes.
+    #[must_use]
+    pub fn sqlite_failure(&self) -> Option<&radishmemory_sqlite::SqliteError> {
+        self.source.as_deref()?.downcast_ref()
+    }
+
+    /// Ordinary plaintext open detected a logical recall mismatch. The
+    /// maintenance path must still verify canonical facts independently.
+    #[must_use]
+    pub fn is_recall_open_mismatch(&self) -> bool {
+        self.operation == ApplicationOperation::OpenLibrary
+            && self.sqlite_failure().is_some_and(|source| {
+                source.storage_reason()
+                    == Some(radishmemory_sqlite::SqliteStorageReason::DerivedDataMismatch)
+            })
     }
 
     pub(crate) const fn source_not_found(operation: ApplicationOperation) -> Self {

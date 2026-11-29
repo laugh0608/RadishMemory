@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use radishmemory_application::{
-    ApplicationErrorReason, ApplicationIdentifierKind, ApplicationRuntime, LocalDeletionConfig,
-    LocalLibrary, LocalLibraryConfig,
+    ApplicationErrorReason, ApplicationIdentifierKind, ApplicationRuntime, Citation,
+    LocalDeletionConfig, LocalLibrary, LocalLibraryConfig, MediaType, NoteFormat, SourceEntry,
+    SourceSavedWithin, SourceSearchFilters,
 };
 use radishmemory_core::{
     ActorRef, ActorType, DeletionOverallStatus, DeletionState, EgressPolicy, Governance,
@@ -17,6 +18,9 @@ use radishmemory_file_entry::{FileCaptureOutcome, FileExportRequest, FileReadReq
 use radishmemory_source_vault as _;
 use radishmemory_sqlite as _;
 use rusqlite as _;
+
+#[path = "local_library/recall_repair.rs"]
+mod recall_repair;
 
 static NEXT_TEMP_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
@@ -59,6 +63,7 @@ impl Error for TestRuntimeError {}
 struct TestRuntime {
     next_id: u64,
     next_time: u8,
+    date: Option<&'static str>,
 }
 
 impl ApplicationRuntime for TestRuntime {
@@ -85,7 +90,8 @@ impl ApplicationRuntime for TestRuntime {
     fn now(&mut self) -> Result<Timestamp, Self::Error> {
         self.next_time += 1;
         Ok(timestamp(&format!(
-            "2026-08-30T10:00:{:02}Z",
+            "{}T10:00:{:02}Z",
+            self.date.unwrap_or("2026-08-30"),
             self.next_time
         )))
     }
@@ -132,6 +138,10 @@ fn config() -> LocalLibraryConfig {
         id("policy-host-local"),
     )
     .unwrap();
+    config_with_governance(governance)
+}
+
+fn config_with_governance(governance: Governance) -> LocalLibraryConfig {
     LocalLibraryConfig::new(
         id("namespace-host"),
         governance,
@@ -155,6 +165,121 @@ fn config() -> LocalLibraryConfig {
 
 fn read_request(path: &Path, allowed_root: &Path) -> FileReadRequest {
     FileReadRequest::new(path, vec![allowed_root.to_path_buf()]).unwrap()
+}
+
+#[test]
+fn comparison_citations_require_exact_ranges_and_current_authority() {
+    let directory = TestDirectory::new("citation-authority");
+    let database = directory.path().join("library.sqlite");
+    let governance = Governance::new(
+        Sensitivity::Personal,
+        EgressPolicy::LocalOnly,
+        RetentionRule::new(
+            RetentionMode::UntilTime,
+            Some(timestamp("2026-09-01T00:00:00Z")),
+            None,
+        )
+        .unwrap(),
+        DeletionState::Active,
+        id("policy-host-local"),
+    )
+    .unwrap();
+    let mut library = LocalLibrary::open(
+        &database,
+        TestRuntime::default(),
+        config_with_governance(governance),
+    )
+    .unwrap();
+    library
+        .save_note(NoteFormat::Text, None, "orchard citation".into())
+        .unwrap();
+    let hits = library
+        .search_sources(text("orchard"), 1, [Sensitivity::Personal])
+        .unwrap();
+    let citation = hits[0].citation();
+    let requested = std::slice::from_ref(citation);
+    let resolved = library
+        .resolve_source_citations(requested, &[Sensitivity::Personal])
+        .unwrap();
+    assert_eq!(resolved[0].as_ref().unwrap().result.citation(), citation);
+    assert!(
+        library
+            .resolve_source_citations(requested, &[Sensitivity::Restricted])
+            .unwrap()[0]
+            .is_none()
+    );
+    let shifted = Citation::new(
+        citation.citation_id().clone(),
+        citation.source_id().clone(),
+        citation.fragment_id().clone(),
+        citation.byte_start() + 1,
+        citation.byte_end(),
+        citation.fragment_digest().clone(),
+    )
+    .unwrap();
+    assert_eq!(
+        library
+            .resolve_source_citations(&[shifted], &[Sensitivity::Personal])
+            .err()
+            .unwrap()
+            .reason(),
+        ApplicationErrorReason::StorageFailure
+    );
+    let (mut runtime, config) = library.close();
+    runtime.date = Some("2026-09-02");
+    let mut reopened = LocalLibrary::open(&database, runtime, config).unwrap();
+    assert!(
+        reopened
+            .resolve_source_citations(requested, &[Sensitivity::Personal])
+            .unwrap()[0]
+            .is_none()
+    );
+}
+
+#[test]
+fn save_time_filter_uses_the_current_version_after_correction() {
+    let directory = TestDirectory::new("filter-current-save-time");
+    let database = directory.path().join("library.sqlite");
+    let mut library = LocalLibrary::open(&database, TestRuntime::default(), config()).unwrap();
+    let original = library
+        .save_note(NoteFormat::Markdown, None, "orchard initial".into())
+        .unwrap();
+    let (mut runtime, config) = library.close();
+    runtime.date = Some("2026-09-05");
+    let mut library = LocalLibrary::open(&database, runtime, config).unwrap();
+    let filters = SourceSearchFilters {
+        entry: Some(SourceEntry::Note),
+        media_type: Some(MediaType::TextMarkdown),
+        saved_within: Some(SourceSavedWithin::Day),
+    };
+    let recent = |library: &mut LocalLibrary<TestRuntime>, query| {
+        library
+            .search_sources_filtered(text(query), 1, [Sensitivity::Personal], filters)
+            .unwrap()
+    };
+    assert!(recent(&mut library, "orchard").is_empty());
+    let corrected = library
+        .correct_note(
+            original.lineage_id(),
+            original.source_id(),
+            "orchard corrected".into(),
+        )
+        .unwrap();
+    assert_eq!(
+        recent(&mut library, "orchard")[0].source_id(),
+        corrected.source_id()
+    );
+    assert!(recent(&mut library, "initial").is_empty());
+    assert_eq!(
+        library
+            .get_source(original.source_id())
+            .unwrap()
+            .unwrap()
+            .params()
+            .content
+            .as_str(),
+        "orchard initial"
+    );
 }
 
 #[test]

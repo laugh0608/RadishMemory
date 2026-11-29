@@ -13,6 +13,7 @@ pub enum SqliteErrorCode {
     SchemaDrift,
     Storage,
     Search,
+    SearchQueryLimit,
     Conflict,
     InvalidStoredData,
     SourceInvariant,
@@ -69,10 +70,14 @@ pub enum SqliteStorageReason {
     MissingDeleteRequest,
     DeletionExecution,
     EvidenceChain,
+    EvidenceDigestMismatch,
+    EvidenceUpgradeRequired,
     OriginBindingMismatch,
     LineageTipMismatch,
     CaptureStateMismatch,
     KeyProfileMismatch,
+    RecallTransitionPending,
+    RecallProfileChanged,
 }
 
 /// SQLite adapter failure that does not display database paths or SQL text.
@@ -88,6 +93,10 @@ pub struct SqliteError {
 
 impl SqliteError {
     pub(crate) fn open(source: rusqlite::Error) -> Self {
+        Self::with_source(SqliteErrorCode::Open, source)
+    }
+
+    pub(crate) fn open_path(source: std::io::Error) -> Self {
         Self::with_source(SqliteErrorCode::Open, source)
     }
 
@@ -175,6 +184,18 @@ impl SqliteError {
         }
     }
 
+    pub(crate) fn search_query_limit() -> Self {
+        Self {
+            code: SqliteErrorCode::SearchQueryLimit,
+            capability: None,
+            configuration_reason: None,
+            storage_reason: None,
+            found_schema_version: None,
+            supported_schema_version: None,
+            source: None,
+        }
+    }
+
     pub(crate) fn search(source: rusqlite::Error) -> Self {
         Self::with_source(SqliteErrorCode::Search, source)
     }
@@ -254,7 +275,7 @@ impl SqliteError {
         }
     }
 
-    fn with_source(code: SqliteErrorCode, source: rusqlite::Error) -> Self {
+    fn with_source(code: SqliteErrorCode, source: impl Error + Send + Sync + 'static) -> Self {
         Self {
             code,
             capability: None,
@@ -339,10 +360,28 @@ impl fmt::Display for SqliteError {
             SqliteErrorCode::SchemaDrift => "SQLite schema metadata is inconsistent",
             SqliteErrorCode::Storage => "SQLite storage operation failed",
             SqliteErrorCode::Search => "SQLite local search failed",
+            SqliteErrorCode::SearchQueryLimit => {
+                "search query exceeds 4096 UTF-8 bytes or 128 terms"
+            }
+            SqliteErrorCode::Conflict
+                if self.storage_reason == Some(SqliteStorageReason::RecallProfileChanged) =>
+            {
+                "recall format changed after commit; refresh to inspect the current format"
+            }
             SqliteErrorCode::Conflict => "immutable SQLite object already exists",
+            SqliteErrorCode::InvalidStoredData
+                if self.storage_reason == Some(SqliteStorageReason::EvidenceDigestMismatch) =>
+            {
+                "deletion receipt digest verification failed"
+            }
             SqliteErrorCode::InvalidStoredData => "stored SQLite object is invalid",
             SqliteErrorCode::SourceInvariant => "source storage invariant violation",
             SqliteErrorCode::MemoryInvariant => "memory storage invariant violation",
+            SqliteErrorCode::DeletionInvariant
+                if self.storage_reason == Some(SqliteStorageReason::EvidenceUpgradeRequired) =>
+            {
+                "explicit deletion receipt upgrade required before deletion"
+            }
             SqliteErrorCode::DeletionInvariant => "deletion storage invariant violation",
         };
         formatter.write_str(message)

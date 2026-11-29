@@ -4,6 +4,10 @@
 
 项目所有者已授权实现 macOS 宿主接入，并在本任务批准下述依赖连线。恢复前置改动已提交为 `b982cec`；desktop worker、共用 controller、显式加密 / 维护界面和诊断抑制已提交为 `6a413f8`。默认启动保留 SQLite v6 入口，不以合成测试宣称真实系统凭据或 GUI 验收已完成。
 
+2026-10-24 当前补充：macOS 空库自然 busy 关闭拒绝、错误交付保留与结果后退出已通过；Windows / Linux ARM64 各两轮普通用户真实 provider / GUI 正常链路、注销重登、五份精确导出和两条来源删除也已通过，见[跨平台执行记录](../evaluation/phase1-windows-linux-provider-gui-plan.md)。下面各日期记录保留当批证据范围；精确同帧、其余系统错误、pending 原请求与中文质量仍不因本批通过而关闭。
+
+2026-10-28 当前补充：固定随包字体已接入，macOS 已观察窗口的中文可读显示及有资料 Refresh 认证失败撤回 / 显式恢复通过，见[原生记录](../evaluation/phase1-source-vault-native-acceptance.md#2026-10-28-macos-有资料-refresh-原生结果)。`4c9b0be` 又接入双入口的版本化中文检索与显式格式切换；该新增动作目前只有 headless / worker 和存储合成证据，不沿用早先 GUI 结果，详见[中文检索落地](phase1-chinese-recall.md)。最小窗口、跨平台新字体、切换 UI 和其余失败分支保持待验。
+
 ## 实现与操作边界
 
 所有存储、全库认证、迁移和 provider 操作均在一个串行 worker 内执行。UI 只发送显式动作并接收只读快照；系统文件选择器仍在主线程，选择结果作为一次性请求进入 worker，消费后不存入 host profile 或诊断。worker busy 时不接受第二条操作，退出时发送停止信号并 join；线程失败显示 `WorkerStopped`，不能伪造成功或空目录。
@@ -18,8 +22,10 @@
 | Migrate / resume bodies | 确认后使用既有 key 执行 v7 / v8 正文迁移或精确恢复；之后须显式打开 |
 | Verify / Rebuild recall | 分别只核对或显式重建派生行；加密打开失败时仍使用同一目录 / profile，拒绝修复损坏 canonical 或自动推进 pending |
 | Refresh | 显式加密刷新合并目录 / 版本与恢复状态并首尾复验 key；不重复先前写入，写后刷新仍为原独立路径 |
+| Enable Chinese phrase search / Use legacy search | 健康库确认后验真并原子重建派生格式。旧客户端拒绝新版检索格式，降级检索后还须支持库内回执表格式才能重开。busy、pending 或无有效视图时禁用 |
+| Upgrade deletion receipts… | 用户确认后升级已有库的回执表，保留历史回执、删除请求与执行记录。加密库使用既有凭据。升级后旧版格式探针报告 `SchemaDrift` |
 
-界面明确显示 FTS 仍保留完整可读正文。初始化、迁移及放弃的确认窗口冻结其它操作，避免用户确认期间当前选择或 inspected target 被 UI 动作替换。各 coordinator 仍在实际执行时复验状态，抵抗其它进程在确认期间改变目录。
+界面明确显示 FTS 仍保留完整可读正文。初始化、迁移、检索格式切换及放弃的确认窗口冻结其它操作，避免用户确认期间当前选择或 inspected target 被 UI 动作替换。各 coordinator 仍在实际执行时复验状态，抵抗其它进程在确认期间改变目录。
 
 ## 原请求和恢复
 
@@ -27,7 +33,11 @@ worker 在执行 capture 前持有完整 canonical `SourceCapture`。写入失�
 
 原 capture 仅在内存持有，不新增明文磁盘 journal，不承诺在崩溃后保留快照或清零全部进程内副本。关闭时若仍有原请求，提示快照损失与后续限制；busy 时取消关闭请求，等待真实执行结果；2026-10-13 起，关闭帧开始仍 busy 时，即使本帧收到结果也取消这次关闭，保留结果供查看，用户须再次请求关闭。同一帧多次布局保持取消决定，接受关闭后不再派发同帧动作。进程被强制结束不具备该交互保证。重启后已提交 capture 通过目录恢复；未提交 capture 若快照丢失，不允许从 fingerprint 或外部文件伪造精确重试。认证 inspect 只保留不透明 target，明确确认后才调用精确放弃；没有自动清理。未知文件、已提交来源和其它库 target 不在其授权范围。
 
-删除失败保留原 `DeleteRequest`。`unfinished_delete_requests` 在认证 reader 内发现同 namespace 尚无 Completed 最新 evidence 的原授权，包括执行已结束但 evidence 尚未落盘的窗口。它先复验最新 evidence 的身份、时间、计划和真实持久化组件结果，再排除 Completed；不只过滤 status 字段。重启恢复按钮绑定原 request ID 和完整请求，明确继续时不重新规划当前选择的闭包。完成、失败或部分状态按真实 evidence 展示；外部原件、导出、备份和其它设备不属于本地回执。
+backend 执行删除失败时保留收到的原 `DeleteRequest`。`unfinished_delete_requests` 在认证 reader 内发现同 namespace 尚无 Completed 最新 evidence 的原授权，包括执行已结束但 evidence 尚未落盘的窗口。它先复验最新 evidence 的身份、时间、计划和真实持久化组件结果，再排除 Completed；不只过滤 status 字段。重启恢复按钮绑定原 request ID 和完整请求，明确继续时不重新规划当前选择的闭包。完成、失败或部分状态按真实 evidence 展示；外部原件、导出、备份和其它设备不属于本地回执。
+
+用户点击 `Continue persisted deletion` 后，`ResumeDelete` 将选定的原请求交给 backend。若在取得回执前失败，worker 撤回资料视图、旧待办和可放弃目标，将恢复状态标为未知。已经交给 backend 的请求仍可由用户显式重试。即使此时没有回执，该次执行和组件结果也可能已经落盘。
+
+取得回执后，worker 先刷新目录，再检查恢复状态，各步独立认证。首次读取失败即结束本次动作。若回执已为 `Completed` 而刷新失败，界面保留该回执并单独显示刷新错误，用户可用 `Refresh` 重新查看资料和待办。此行为对应 `ResumeDelete` 的桌面回归，真实 Keychain 下的结果按 B 单取证。[实现回归与原生续跑判据](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-resume-after-fix)
 
 若请求在 durable mutation 之前因永久冲突失败，worker 仍保留它以免误判提交边界；用户可以保留窗口进行诊断，或确认关闭以丢弃内存副本。只有实际存在并认证通过的 uncommitted capture 才出现精确放弃入口，不能凭 UI 错误状态合成删除授权。
 
@@ -355,3 +365,29 @@ GUI 正常关闭、退出码 0，stdout / stderr 均为空。最终只读核对�
 Action end 写出前不发布快照，观测错误撤回目录、正文及恢复选择；没有原请求或第二次读取可供重试。普通默认入口与原三参数验收不受单动作限制，`logging.rs` 保持原摘要。真实文件故障的 worker 回归用严格 `cfg(test)` 私有钩子破坏自己的合成 trace，生产构建没有该钩子，也没有 provider override。具体允许文件、失败关闭策略与独立验证见[受限补丁记录](../evaluation/phase1-keychain-prompt-diagnostic-plan.md#受限观测补丁实现与独立审阅)；补丁实现阶段未执行 GUI / 真实 Keychain，不能把该阶段合成结果作为提示或原生关闭验收证据。
 
 后续独立授权的 [D01](../evaluation/phase1-keychain-prompt-diagnostic-plan.md#2026-10-18-d01-单次原生结果与交接缺口)取得完整 4 / 12 / 25 预算，但八提示缺少逐提示交接；[D02](../evaluation/phase1-keychain-prompt-diagnostic-plan.md#2026-10-18-d02-首对同区间与拒绝收尾)仅观察入口第一读，确认同一 SecretSearch 区间的两次提示，第二提示拒绝后真实 KeyStoreCancelled，GUI 正常退出、空库保持。两批均未覆盖末轮取消、有资料 Refresh 或 busy / pending 关闭。随后 M01 在独立 CLI 进行，未修改宿主；副本范围冻结不构成原 app 授权证据。当天提交回顾与后续窗口见[日终记录](../status/2026-10-18-source-vault.md)。
+
+## 2026-10-24 空库锁等待下的原生关闭验收
+
+准备文档已按项目所有者要求提交为 `b13c3b6`，随后按本次精确授权执行 N 批。运行的是 `5365e27` 默认 desktop 构建的独立冻结包装，提交仅涉及文档，161 份源码与构建输入保持；全量 169 份冻结输入在前后核对一致。固定目标为历史 v11 空合成库，沿用唯一既有 profile，不进行系统密钥查询或允许提示。首次进程核对受沙箱 `ps` 限制，按权限流程只读复核通过后才启动 GUI；未跳过占用检查。
+
+| 场景 | 实际执行与结果 | 证据边界 |
+| --- | --- | --- |
+| N00 空闲关闭 | 第一次 GUI 自动旧入口打开拒绝，显示 StorageFailure 与资料库不可用；不点击业务按钮，正常关闭，原进程退出 0 | 关闭后空库只读状态保持，不以窗口消失替代进程退出 |
+| N01 busy 关闭 | 第二次 GUI 就绪后，第一轮持锁在点击打开前遇到 UI 工具进程检查调用不可用；未触发业务动作，主动释放并核对 helper 退出 0、基线保持，记未覆盖。第二轮实际点击一次 OpenEncrypted，观察 Working、busy 指示与业务按钮禁用；请求一次关闭后窗口保留，明确提示等待真实结果。随后显示 `database=Migration / None / SQLite Some(5)`，窗口未自动退出、无资料视图或已验证恢复目标 | 第一轮不计通过。第二轮为自然可见 busy，未注入精确同帧事件；存在 Inspect recovery 入口不代表已交付恢复授权，未点击该入口 |
+| N02 结果后关闭 | 锁错误交付后主动释放第二轮锁；helper 约 19.7 秒完成 rollback / close，退出 0。再请求窗口关闭，第二个 GUI 正常退出 0 | 第三轮未使用；没有在释放后执行 Open / Refresh / Verify 来扩大访问范围 |
+
+两轮锁均因显式 release 结束，未等到 deadline、未强杀；两个 GUI 及两个 helper 均有真实退出 0 / 回收记录，最终只读进程检查确认已不存在，指定数据库无打开句柄。GUI stdout / stderr 和 helper stderr 均为空。前后数据库 / profile 摘要、文件身份 / 权限、v11、五项零活动表 / pending / deleting、空 objects / staging 与根目录清单保持。没有资料写入、导入、删除、迁移、权限 / ACL 修改、重签、安装、VM 或远程动作。
+
+保存五份窗口截图、六份 AX 状态、锁 ready / release / released、进程回执、前后状态及摘要索引，全部留本机忽略目录。未出现系统密钥提示，未执行任何允许动作或额外 Keychain 探针；本批未启用系统调用观测，不仅凭“无提示”推断全部 OS 调用计数。M01 v2 保持暂缓，新 native 输出未创建，旧冻结件和唯一 key 保留。
+
+本批关闭自然 busy / 锁错误交付 / 正常退出的有限缺口，不宣称精确同帧竞争、末轮 key 取消、有资料旧视图撤回、pending 原请求 Cancel / Confirm、其它系统错误或 Windows / Linux 原生通过。P1-S05 及 PDF / 图片停止线保持；剩余范围按[当前状态](../status/current.md#后续事项)推进。
+
+原生记录更新后的完整 `CARGO_NET_OFFLINE=true ./scripts/check-repo.sh` 退出 0：271 文件仓库基线、fmt、locked Clippy 与 25 suites 共 398 项 Rust tests 通过，11 个 ignored 子进程 helper 由父测试调用。准备阶段的默认 desktop 构建与 17 项持锁 helper 合成回归已通过，原生执行未改代码，不重复构建或扩充测试。补记后再次完成仓库文本 / 链接检查和 `git diff --check`；未运行其它平台、额外 Keychain 诊断或远程检查，未 push。
+
+## 2026-11-02 中文格式切换的局部原生补充
+
+`3cde127` 收录[独立旧格式库与三轮原生结果](../evaluation/phase1-recall-native-acceptance.md#2026-11-02-macos-原生局部结果)：同一默认构建在明文 / 加密模式完成升级、降级 Cancel / Confirm、真实中文找回、关闭重开、四份精确导出和 Verify；三个可见窗口串行退出 0，合成资料与专用测试 slot 保留。首次失败启动计入预算，追加一次经当前任务明确授权后才执行 N03；没有修改 worker、key 认证会话或错误恢复语义。
+
+默认明文打开 v8 的真实界面仍为通用 `StorageFailure` / 资料不可用，显式 OpenEncrypted 后成功；不能将失败关闭当作模式引导体验已修复。没有可见系统提示不证明无系统调用或取消通过；760×520 原生内容尺寸、Windows / Linux 新切换 UI、首尾 key 取消和其它失败窗口仍待验，完整 P1-S05 保持开放。
+
+后续的[11 月 15 日启动分流](../evaluation/phase1-local-library-quality.md#desktop-startup-native)已区分正文维护与已迁移库的显式打开，并在独立批次实测[双入口 760×520 内容区](../evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport)。有资料时的真实凭据失败和待处理原请求关闭继续按[当前后续事项](../status/current.md#后续事项)验收。

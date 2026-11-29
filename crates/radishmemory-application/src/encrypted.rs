@@ -10,9 +10,10 @@ use radishmemory_source_vault::{
 };
 
 use crate::{
-    ApplicationError, ApplicationOperation, ApplicationRuntime, FileExportReceipt,
+    ApplicationError, ApplicationOperation, ApplicationRuntime, Citation, FileExportReceipt,
     FileExportRequest, Identifier, LocalLibraryConfig, NonEmptyText, Sensitivity, SourceArtifact,
-    SourceLineageSummary, SourceSearchResult, SourceVersionSummary, read,
+    SourceCitationEvidence, SourceLineageSummary, SourceSearchFilters, SourceSearchResult,
+    SourceVersionSummary, read,
 };
 
 /// An explicit application root and verified host profile, with no live database
@@ -117,6 +118,37 @@ impl<P: LibraryProvider> EncryptedLibraryLocation<P> {
                 self.config.deletion.device_id.as_str(),
             )
             .map_err(|error| ApplicationError::vault(ApplicationOperation::RebuildRecall, error))
+    }
+
+    /// Explicitly change a healthy, quiescent library's recall format. This is
+    /// separate from repairing derivations and never resumes pending requests.
+    pub fn change_recall_profile(
+        &self,
+        target: crate::RecallProfile,
+    ) -> Result<radishmemory_source_vault::VerificationReport, ApplicationError> {
+        self.provider
+            .change_library_recall_profile(
+                &self.directory,
+                self.config.namespace_id.as_str(),
+                self.config.deletion.device_id.as_str(),
+                target,
+            )
+            .map_err(|error| {
+                ApplicationError::vault(ApplicationOperation::ChangeRecallProfile, error)
+            })
+    }
+
+    /// Explicitly upgrade receipts under the authenticated maintenance session.
+    pub fn upgrade_deletion_evidence(&self) -> Result<(), ApplicationError> {
+        self.provider
+            .upgrade_library_deletion_evidence(
+                &self.directory,
+                self.config.namespace_id.as_str(),
+                self.config.deletion.device_id.as_str(),
+            )
+            .map_err(|error| {
+                ApplicationError::vault(ApplicationOperation::UpgradeDeletionEvidence, error)
+            })
     }
 
     /// Select pending uncommitted work; selection does not authorize its removal.
@@ -280,11 +312,45 @@ impl<R: ApplicationRuntime, P: LibraryProvider> EncryptedLibrary<R, P> {
         })
     }
 
+    pub fn resolve_source_citations(
+        &mut self,
+        citations: &[Citation],
+        allowed: &[Sensitivity],
+    ) -> Result<Vec<Option<SourceCitationEvidence>>, ApplicationError> {
+        let operation = ApplicationOperation::ResolveSourceCitations;
+        read::validate_citation_batch(citations, allowed)?;
+        let now = self
+            .runtime
+            .now()
+            .map_err(|error| ApplicationError::clock(operation, error))?;
+        self.with_reader(operation, |reader| {
+            let resolved = reader
+                .resolve_source_citations(&self.location.config.namespace_id, citations)
+                .map_err(|error| ApplicationError::vault(operation, error))?;
+            Ok(read::visible_citations(resolved, allowed, &now))
+        })
+    }
+
     pub fn search_sources(
         &mut self,
         query: NonEmptyText,
         top_k: usize,
         allowed_sensitivities: impl IntoIterator<Item = Sensitivity>,
+    ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
+        self.search_sources_filtered(
+            query,
+            top_k,
+            allowed_sensitivities,
+            SourceSearchFilters::default(),
+        )
+    }
+
+    pub fn search_sources_filtered(
+        &mut self,
+        query: NonEmptyText,
+        top_k: usize,
+        allowed_sensitivities: impl IntoIterator<Item = Sensitivity>,
+        filters: SourceSearchFilters,
     ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
         let operation = ApplicationOperation::SearchSources;
         let now = self
@@ -292,14 +358,25 @@ impl<R: ApplicationRuntime, P: LibraryProvider> EncryptedLibrary<R, P> {
             .now()
             .map_err(|error| ApplicationError::clock(operation, error))?;
         self.with_reader(operation, |reader| {
-            read::search_sources(
-                reader,
+            let request = read::source_search_request(
                 &self.location.config,
                 query,
                 now,
                 top_k,
                 allowed_sensitivities,
-            )
+                filters,
+            )?;
+            let hits = reader
+                .search_source_hits(&request)
+                .map_err(|error| ApplicationError::vault(operation, error))?
+                .ok_or_else(|| ApplicationError::source_not_found(operation))?;
+            let _cost = radishmemory_sqlite::read_cost::span(
+                radishmemory_sqlite::read_cost::Stage::ResultResolution,
+            );
+            Ok(hits
+                .into_iter()
+                .map(|hit| SourceSearchResult::from_resolved(&hit.fragment, &hit.source))
+                .collect())
         })
     }
 

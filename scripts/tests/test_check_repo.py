@@ -15,6 +15,36 @@ CHECK_REPO = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECK_REPO)
 
 
+class ArchitectureMapChecks(unittest.TestCase):
+    def test_rejects_broken_tree_dependency_and_evidence_links(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            path = root / CHECK_REPO.ARCHITECTURE_MAP
+            path.parent.mkdir(parents=True)
+            (path.parent / "evidence.md").write_text("# Evidence\n", encoding="utf-8")
+            base = dict(title="Local", stage="M0", note="Local test", state="built", refs=["doc"], up=[])
+            for changes, href, expected in (
+                ({"parent": "child"}, "evidence.md", "cyclic parent"),
+                ({"up": ["missing"]}, "evidence.md", "upstream references"),
+                ({"refs": ["missing"]}, "evidence.md", "unknown evidence"),
+                ({}, "missing.md", "broken repository evidence"),
+            ):
+                with self.subTest(expected=expected):
+                    child = dict(base, id="child", parent="root")
+                    child.update(changes)
+                    data = dict(reviewed="2026-11-29", states={"built": ["已实现", "代码已落地"]},
+                                nodes=[dict(base, id="root", parent=None), child],
+                                sources={"doc": ["Evidence", href]})
+                    path.write_text(
+                        '<script type="application/json" id="map-data">' + json.dumps(data) + '</script>',
+                        encoding="utf-8",
+                    )
+                    errors: list[str] = []
+                    CHECK_REPO.check_architecture_map(root, errors)
+                    self.assertEqual(1, len(errors))
+                    self.assertIn(expected, errors[0])
+
+
 class MarkdownLinkChecks(unittest.TestCase):
     def test_accepts_existing_relative_and_external_links(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -183,6 +213,31 @@ class GovernanceContractChecks(unittest.TestCase):
                 )
             )
 
+    def test_rust_workspace_contract_rejects_default_acceptance_timing(self) -> None:
+        for name in (
+            "crates/radishmemory-sqlite/Cargo.toml",
+            "crates/radishmemory-source-vault/Cargo.toml",
+        ):
+            with self.subTest(manifest=name), tempfile.TemporaryDirectory() as temp_dir:
+                root = Path(temp_dir)
+                target = root / name
+                target.parent.mkdir(parents=True)
+                target.write_text(
+                    CHECK_REPO.EXPECTED_CARGO_MANIFESTS[name].replace(
+                        "[features]\n",
+                        '[features]\ndefault = ["acceptance-test-support"]\n',
+                    ),
+                    encoding="utf-8",
+                )
+                errors: list[str] = []
+
+                CHECK_REPO.check_rust_workspace_contract(root, errors)
+
+                self.assertIn(
+                    f"Rust workspace manifest differs from the reviewed implementation contract: {name}",
+                    errors,
+                )
+
     def test_rust_workspace_contract_rejects_a_floating_toolchain(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -308,14 +363,14 @@ class GovernanceContractChecks(unittest.TestCase):
                 errors,
             )
 
-    def test_workflow_contract_keeps_both_windows_test_partitions(self) -> None:
+    def test_workflow_contract_keeps_both_test_partitions_on_all_platforms(self) -> None:
         source = CHECK_REPO.REPO_ROOT / ".github/workflows/pr-check.yml"
         original = source.read_text(encoding="utf-8")
         fragments = (
-            "          - platform: Windows Source Vault\n            os: windows-latest\n            test_scope: source-vault\n",
-            "            test_scope: workspace-without-source-vault\n",
-            "cargo test --workspace --exclude radishmemory-source-vault --all-targets --all-features --locked",
-            "cargo test --package radishmemory-source-vault --all-targets --all-features --locked",
+            "        platform: [Linux, macOS, Windows]",
+            "        test_scope: [remaining-workspace, application-and-vault]",
+            "cargo test --workspace --exclude radishmemory-application --exclude radishmemory-source-vault --all-targets --all-features --locked",
+            "cargo test --package radishmemory-application --package radishmemory-source-vault --all-targets --all-features --locked",
         )
         for fragment in fragments:
             with self.subTest(fragment=fragment), tempfile.TemporaryDirectory() as temp_dir:

@@ -1,16 +1,23 @@
+mod question;
+pub(crate) use question::{QUESTION_INPUT_LIMIT, QuestionInput, QuestionState, QuestionView};
+
 use radishmemory_application::{
     ApplicationRuntime, DeletionEvidence, FileCaptureReceipt, FileExportReceipt, FileExportRequest,
-    FileReadRequest, Identifier, LocalLibrary, LocalLibraryConfig, NonEmptyText, Sensitivity,
-    SourceLineageSummary, SourceSearchResult, SourceVersionSummary,
+    FileReadRequest, Identifier, LocalLibrary, LocalLibraryConfig, NonEmptyText, NoteFormat,
+    SOURCE_COMPARISON_LIMIT, Sensitivity, SourceArtifact, SourceCitationEvidence,
+    SourceLineageSummary, SourceSearchFilters, SourceSearchResult, SourceVersionSummary,
 };
 
+use crate::comparison::{ComparisonCard, ComparisonSelection};
 use crate::{
     ApplicationPaths, DesktopError, DesktopErrorCode, DesktopErrorReason,
     load_or_create_host_profile,
 };
 
 pub(crate) const CATALOG_PAGE_SIZE: usize = 200;
+pub(crate) const CATALOG_READ_LIMIT: usize = CATALOG_PAGE_SIZE + 1;
 const SEARCH_RESULT_LIMIT: usize = 50;
+const EXCERPT_CHARACTERS: usize = 400;
 
 pub struct LibraryController<R, P = radishmemory_source_vault::PlatformKeyProvider>
 where
@@ -20,15 +27,38 @@ where
     library: crate::backend::Library<R, P>,
     pub(crate) refresh_error: Option<DesktopError>,
     view: LibraryView,
+    comparison: Vec<ComparisonSelection>,
 }
 
 #[derive(Clone, Default)]
 pub struct LibraryView {
     sources: Vec<SourceLineageSummary>,
+    catalog_offset: u64,
+    has_next_catalog_page: bool,
     selected_lineage_id: Option<Identifier>,
     versions: Vec<SourceVersionSummary>,
     selected_source_id: Option<Identifier>,
     search_results: Vec<SourceSearchResult>,
+    submitted_query: String,
+    submitted_filters: SourceSearchFilters,
+    selected_fragment: Option<SelectedFragment>,
+    comparison: Vec<ComparisonCard>,
+    question: Option<QuestionView>,
+}
+
+#[derive(Clone, Copy)]
+struct SelectedFragment {
+    result_index: usize,
+    start: usize,
+}
+
+pub(crate) struct FragmentExcerpt<'a> {
+    pub(crate) result: &'a SourceSearchResult,
+    pub(crate) text: &'a str,
+    pub(crate) byte_start: u64,
+    pub(crate) byte_end: u64,
+    pub(crate) previous: Option<usize>,
+    pub(crate) next: Option<usize>,
 }
 
 impl<R, P: radishmemory_source_vault::LibraryProvider> LibraryController<R, P>
@@ -48,6 +78,7 @@ where
             },
             refresh_error: None,
             view: LibraryView::from_read_snapshot(snapshot),
+            comparison: Vec::new(),
         }
     }
 
@@ -63,9 +94,10 @@ where
             return Err(crate::backend::recovery_required());
         };
         let snapshot = library
-            .read_snapshot(previous.as_ref(), CATALOG_PAGE_SIZE)
+            .read_snapshot(previous.as_ref(), CATALOG_READ_LIMIT)
             .map_err(crate::backend::app_error)?;
         self.view = LibraryView::from_read_snapshot(&snapshot);
+        self.refresh_comparison()?;
         Ok(snapshot)
     }
 
@@ -76,6 +108,7 @@ where
             library,
             refresh_error: None,
             view: LibraryView::default(),
+            comparison: Vec::new(),
         };
         controller.refresh_sources()?;
         Ok(controller)
@@ -87,12 +120,12 @@ where
     pub(crate) fn backend(&mut self) -> &mut crate::backend::Library<R, P> {
         &mut self.library
     }
-    fn refresh_after_commit(&mut self, selected: Option<&Identifier>) {
+    pub(crate) fn refresh_after_commit(&mut self, selected: Option<&Identifier>) {
         self.refresh_error = self
             .refresh_sources()
             .and_then(|()| {
                 if let Some(lineage) = selected {
-                    self.select_lineage(lineage)
+                    self.load_selection(lineage, None)
                 } else {
                     Ok(())
                 }
@@ -110,46 +143,254 @@ where
     pub fn refresh_sources(&mut self) -> Result<(), DesktopError> {
         let previous = self.view.selected_lineage_id.clone();
         self.view = LibraryView::default();
-        self.view.sources = self
+        self.load_catalog_page(0, previous.as_ref(), false)?;
+        self.refresh_comparison()
+    }
+
+    pub(crate) fn show_catalog_page(&mut self, offset: u64) -> Result<(), DesktopError> {
+        self.load_catalog_page(offset, None, false)
+    }
+
+    fn load_catalog_page(
+        &mut self,
+        mut offset: u64,
+        preferred: Option<&Identifier>,
+        keep_off_page: bool,
+    ) -> Result<(), DesktopError> {
+        let mut sources = self
             .library
-            .list_sources(0, CATALOG_PAGE_SIZE)
-            .map_err(|source| DesktopError::application(&source))?;
-        let selected = previous
-            .filter(|lineage_id| {
-                self.view
-                    .sources
-                    .iter()
-                    .any(|source| source.lineage_id() == lineage_id)
-            })
-            .or_else(|| {
-                self.view
-                    .sources
-                    .first()
-                    .map(|source| source.lineage_id().clone())
-            });
-        if let Some(lineage_id) = selected {
-            self.select_lineage(&lineage_id)
-        } else {
-            self.view.selected_lineage_id = None;
-            self.view.selected_source_id = None;
-            self.view.versions.clear();
-            Ok(())
+            .list_sources(offset, CATALOG_READ_LIMIT)
+            .map_err(crate::backend::app_error)?;
+        // Another window can remove the last page between clicks.
+        if offset != 0 && sources.is_empty() {
+            offset = 0;
+            sources = self
+                .library
+                .list_sources(offset, CATALOG_READ_LIMIT)
+                .map_err(crate::backend::app_error)?;
         }
+        let visible = &sources[..sources.len().min(CATALOG_PAGE_SIZE)];
+        let preferred = preferred
+            .filter(|id| keep_off_page || visible.iter().any(|source| source.lineage_id() == *id));
+        self.view.clear_selection();
+        if let Some(lineage) = preferred {
+            let versions = self.read_versions(lineage)?;
+            if !versions.is_empty() {
+                self.apply_selection(lineage, None, versions)?;
+            }
+        }
+        if self.view.selected_lineage_id.is_none()
+            && let Some(source) = visible.first()
+        {
+            self.load_selection(source.lineage_id(), None)?;
+        }
+        self.view.set_catalog_page(offset, sources);
+        Ok(())
     }
 
     pub fn select_lineage(&mut self, lineage_id: &Identifier) -> Result<(), DesktopError> {
-        let source = self
+        if !self
             .sources
             .iter()
-            .find(|source| source.lineage_id() == lineage_id)
+            .any(|source| source.lineage_id() == lineage_id)
+        {
+            return Err(selection_invalid());
+        }
+        self.load_selection(lineage_id, None)
+    }
+
+    pub(crate) fn select_search_result(
+        &mut self,
+        lineage_id: &Identifier,
+        source_id: &Identifier,
+        fragment_id: &Identifier,
+    ) -> Result<bool, DesktopError> {
+        self.require_no_original()?;
+        let result_index = self
+            .search_results
+            .iter()
+            .position(|result| {
+                result.lineage_id() == lineage_id
+                    && result.source_id() == source_id
+                    && result.fragment_id() == fragment_id
+            })
             .ok_or_else(selection_invalid)?;
-        let current_source_id = source.current_source_id().clone();
-        let versions = self
+        let result = &self.view.search_results[result_index];
+        let evidence = self
             .library
+            .resolve_source_citations(std::slice::from_ref(result.citation()))
+            .map_err(crate::backend::app_error)?
+            .into_iter()
+            .next()
+            .flatten();
+        let Some(evidence) = evidence.filter(citation_is_current) else {
+            self.refresh_changed_sources(Some(lineage_id))?;
+            return Ok(false);
+        };
+        // Literal positioning is a navigation aid. MATCH may find text by
+        // normalization or separate query terms, so the whole fragment stays browsable.
+        let start = evidence
+            .result
+            .content()
+            .as_str()
+            .find(self.view.submitted_query.trim())
+            .unwrap_or(0);
+        self.apply_selection(lineage_id, Some(source_id), evidence.versions)?;
+        self.view.search_results[result_index] = evidence.result;
+        self.view.selected_fragment = Some(SelectedFragment {
+            result_index,
+            start,
+        });
+        Ok(true)
+    }
+
+    pub(crate) fn add_to_comparison(
+        &mut self,
+        fragment_id: &Identifier,
+    ) -> Result<(), DesktopError> {
+        self.require_no_original()?;
+        if self.comparison.len() == SOURCE_COMPARISON_LIMIT
+            || self
+                .comparison
+                .iter()
+                .any(|item| item.citation.fragment_id() == fragment_id)
+        {
+            return Err(selection_invalid());
+        }
+        let result = self
+            .view
+            .search_results
+            .iter()
+            .find(|result| result.fragment_id() == fragment_id)
+            .ok_or_else(selection_invalid)?;
+        self.comparison.push(ComparisonSelection {
+            citation: result.citation().clone(),
+            start: result
+                .content()
+                .as_str()
+                .find(self.view.submitted_query.trim())
+                .unwrap_or(0),
+        });
+        if let Err(error) = self.refresh_comparison() {
+            self.comparison.pop();
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn remove_from_comparison(&mut self, fragment_id: &Identifier) {
+        self.comparison
+            .retain(|item| item.citation.fragment_id() != fragment_id);
+        self.view
+            .comparison
+            .retain(|card| &card.fragment_id != fragment_id);
+    }
+
+    pub(crate) fn refresh_comparison(&mut self) -> Result<(), DesktopError> {
+        self.resolve_comparison().map(|_| ())
+    }
+
+    fn resolve_comparison(&mut self) -> Result<Vec<Option<SourceCitationEvidence>>, DesktopError> {
+        self.view.clear_comparison_content();
+        if self.comparison.is_empty() || self.library.holds_original() {
+            self.view.comparison = self.comparison.iter().map(|item| item.card(None)).collect();
+            return Ok(Vec::new());
+        }
+        let citations = self
+            .comparison
+            .iter()
+            .map(|item| item.citation.clone())
+            .collect::<Vec<_>>();
+        let resolved = self
+            .library
+            .resolve_source_citations(&citations)
+            .map_err(crate::backend::app_error)?;
+        self.view.comparison = self
+            .comparison
+            .iter()
+            .zip(&resolved)
+            .map(|(item, evidence)| item.card(evidence.as_ref()))
+            .collect();
+        // A refreshed citation can invalidate an older search snapshot from another window.
+        if self.view.search_results.iter().any(|result| {
+            self.view.comparison.iter().any(|card| {
+                &card.fragment_id == result.fragment_id()
+                    && card
+                        .excerpt
+                        .as_ref()
+                        .is_none_or(|excerpt| excerpt.historical)
+            })
+        }) {
+            self.view.clear_search_results();
+        }
+        Ok(resolved)
+    }
+
+    pub(crate) fn open_comparison_source(
+        &mut self,
+        fragment_id: &Identifier,
+    ) -> Result<Option<(SourceArtifact, usize)>, DesktopError> {
+        self.require_no_original()?;
+        let index = self
+            .comparison
+            .iter()
+            .position(|item| item.citation.fragment_id() == fragment_id)
+            .ok_or_else(selection_invalid)?;
+        let Some(evidence) = self.resolve_comparison()?.into_iter().nth(index).flatten() else {
+            return Ok(None);
+        };
+        self.select_citation_evidence(evidence, self.comparison[index].start)
+            .map(Some)
+    }
+
+    fn select_citation_evidence(
+        &mut self,
+        evidence: SourceCitationEvidence,
+        start: usize,
+    ) -> Result<(SourceArtifact, usize), DesktopError> {
+        let offset =
+            usize::try_from(evidence.result.byte_start()).map_err(|_| selection_invalid())? + start;
+        self.view.selected_lineage_id = Some(evidence.result.lineage_id().clone());
+        self.view.selected_source_id = Some(evidence.result.source_id().clone());
+        self.view.versions = evidence.versions;
+        self.view.selected_fragment = None;
+        Ok((evidence.original, offset))
+    }
+
+    fn load_selection(
+        &mut self,
+        lineage_id: &Identifier,
+        source_id: Option<&Identifier>,
+    ) -> Result<(), DesktopError> {
+        let versions = self.read_versions(lineage_id)?;
+        self.apply_selection(lineage_id, source_id, versions)
+    }
+
+    fn read_versions(
+        &self,
+        lineage_id: &Identifier,
+    ) -> Result<Vec<SourceVersionSummary>, DesktopError> {
+        self.library
             .list_source_versions(lineage_id)
-            .map_err(|source| DesktopError::application(&source))?;
+            .map_err(crate::backend::app_error)
+    }
+
+    fn apply_selection(
+        &mut self,
+        lineage_id: &Identifier,
+        source_id: Option<&Identifier>,
+        versions: Vec<SourceVersionSummary>,
+    ) -> Result<(), DesktopError> {
+        let selected = versions
+            .iter()
+            .find(|version| match source_id {
+                Some(id) => version.source_id() == id,
+                None => version.current(),
+            })
+            .ok_or_else(selection_invalid)?;
         self.view.selected_lineage_id = Some(lineage_id.clone());
-        self.view.selected_source_id = Some(current_source_id);
+        self.view.selected_source_id = Some(selected.source_id().clone());
+        self.view.selected_fragment = None;
         self.view.versions = versions;
         Ok(())
     }
@@ -163,6 +404,7 @@ where
             return Err(selection_invalid());
         }
         self.view.selected_source_id = Some(source_id.clone());
+        self.view.selected_fragment = None;
         Ok(())
     }
 
@@ -196,6 +438,49 @@ where
         Ok(receipt)
     }
 
+    pub(crate) fn save_note(
+        &mut self,
+        format: NoteFormat,
+        title: Option<NonEmptyText>,
+        body: String,
+    ) -> Result<FileCaptureReceipt, DesktopError> {
+        self.require_no_original()?;
+        let receipt = self
+            .library
+            .save_note(format, title, body)
+            .map_err(crate::backend::app_error)?;
+        self.refresh_after_commit(Some(receipt.lineage_id()));
+        Ok(receipt)
+    }
+
+    pub(crate) fn correct_note(
+        &mut self,
+        lineage: &Identifier,
+        base: &Identifier,
+        body: String,
+    ) -> Result<FileCaptureReceipt, DesktopError> {
+        self.require_no_original()?;
+        let receipt = self
+            .library
+            .correct_note(lineage, base, body)
+            .map_err(crate::backend::app_error)?;
+        self.refresh_after_commit(Some(receipt.lineage_id()));
+        Ok(receipt)
+    }
+
+    pub(crate) fn selected_original(&mut self) -> Result<Option<SourceArtifact>, DesktopError> {
+        self.require_no_original()?;
+        let id = self.selected_source_id().ok_or_else(selection_invalid)?;
+        let original = self
+            .library
+            .get_source(id)
+            .map_err(crate::backend::app_error)?;
+        if original.is_none() {
+            self.refresh_changed_sources(None)?;
+        }
+        Ok(original)
+    }
+
     pub fn export_selected(
         &self,
         request: &FileExportRequest,
@@ -210,17 +495,58 @@ where
     }
 
     pub fn search(&mut self, query: &str) -> Result<(), DesktopError> {
-        self.view.search_results.clear();
+        self.search_filtered(query, SourceSearchFilters::default())
+    }
+
+    pub(crate) fn search_filtered(
+        &mut self,
+        query: &str,
+        filters: SourceSearchFilters,
+    ) -> Result<(), DesktopError> {
+        self.load_search_results(query, filters)?;
+        self.refresh_comparison()
+    }
+
+    fn load_search_results(
+        &mut self,
+        query: &str,
+        filters: SourceSearchFilters,
+    ) -> Result<(), DesktopError> {
+        self.view.clear_search_results();
         if query.trim().is_empty() {
-            self.view.search_results.clear();
             return Ok(());
         }
-        let query = NonEmptyText::new(query.to_owned()).map_err(|_| selection_invalid())?;
+        let request = NonEmptyText::new(query.to_owned()).map_err(|_| selection_invalid())?;
         self.view.search_results = self
             .library
-            .search_sources(query, SEARCH_RESULT_LIMIT, [Sensitivity::Personal])
+            .search_sources(
+                request,
+                SEARCH_RESULT_LIMIT,
+                [Sensitivity::Personal],
+                filters,
+            )
             .map_err(|source| DesktopError::application(&source))?;
+        self.view.submitted_query.push_str(query);
+        self.view.submitted_filters = filters;
         Ok(())
+    }
+
+    fn refresh_changed_sources(
+        &mut self,
+        preferred: Option<&Identifier>,
+    ) -> Result<(), DesktopError> {
+        let previous = self.view.selected_lineage_id.clone();
+        let query = self.view.submitted_query.clone();
+        let filters = self.view.submitted_filters;
+        if let Some(question) = &mut self.view.question {
+            question.invalidate();
+        }
+        self.load_catalog_page(
+            self.view.catalog_offset,
+            preferred.or(previous.as_ref()),
+            true,
+        )?;
+        self.search_filtered(&query, filters)
     }
 
     pub fn delete_selected_lineage(&mut self) -> Result<DeletionEvidence, DesktopError> {
@@ -233,10 +559,8 @@ where
             .library
             .delete_source_lineage(&lineage_id)
             .map_err(|source| DesktopError::application(&source))?;
-        self.view.search_results.clear();
-        self.view.selected_lineage_id = None;
-        self.view.selected_source_id = None;
-        self.view.versions.clear();
+        self.view.clear_search_results();
+        self.view.clear_selection();
         self.refresh_after_commit(None);
         Ok(evidence)
     }
@@ -245,6 +569,19 @@ where
         self.library
             .verify_library()
             .map_err(|source| DesktopError::application(&source))
+    }
+
+    pub(crate) fn change_recall_profile(
+        &mut self,
+        target: radishmemory_application::RecallProfile,
+    ) -> Result<radishmemory_application::RecallProfile, DesktopError> {
+        self.require_no_original()?;
+        let profile = self
+            .library
+            .change_recall_profile(target)
+            .map_err(crate::backend::app_error)?;
+        self.refresh_after_commit(None);
+        Ok(profile)
     }
 
     pub fn rebuild(&mut self) -> Result<(), DesktopError> {
@@ -258,20 +595,34 @@ where
 
 impl LibraryView {
     fn from_read_snapshot(snapshot: &radishmemory_source_vault::LibraryReadSnapshot) -> Self {
-        Self {
-            sources: snapshot.sources.clone(),
+        let mut view = Self {
             selected_lineage_id: snapshot.selected_lineage_id.clone(),
             selected_source_id: snapshot.selected_source_id.clone(),
             versions: snapshot.versions.clone(),
-            search_results: Vec::new(),
-        }
+            ..Self::default()
+        };
+        view.set_catalog_page(0, snapshot.sources.clone());
+        view
     }
-}
 
-impl LibraryView {
+    fn set_catalog_page(&mut self, offset: u64, mut sources: Vec<SourceLineageSummary>) {
+        self.catalog_offset = offset;
+        self.has_next_catalog_page = sources.len() > CATALOG_PAGE_SIZE;
+        sources.truncate(CATALOG_PAGE_SIZE);
+        self.sources = sources;
+    }
+
     #[must_use]
     pub fn sources(&self) -> &[SourceLineageSummary] {
         &self.sources
+    }
+
+    pub(crate) fn catalog_offset(&self) -> u64 {
+        self.catalog_offset
+    }
+
+    pub(crate) fn has_next_catalog_page(&self) -> bool {
+        self.has_next_catalog_page
     }
 
     #[must_use]
@@ -284,6 +635,62 @@ impl LibraryView {
         &self.search_results
     }
 
+    pub(crate) fn clear_search_results(&mut self) {
+        self.search_results.clear();
+        self.submitted_query.clear();
+        self.submitted_filters = SourceSearchFilters::default();
+        self.selected_fragment = None;
+    }
+
+    fn clear_selection(&mut self) {
+        self.selected_lineage_id = None;
+        self.selected_source_id = None;
+        self.selected_fragment = None;
+        self.versions.clear();
+    }
+
+    pub(crate) fn comparison(&self) -> &[ComparisonCard] {
+        &self.comparison
+    }
+
+    pub(crate) fn clear_comparison_content(&mut self) {
+        for card in &mut self.comparison {
+            card.excerpt = None;
+        }
+    }
+
+    pub(crate) fn question(&self) -> Option<&QuestionView> {
+        self.question.as_ref()
+    }
+
+    pub(crate) fn clear_question(&mut self) {
+        self.question = None;
+    }
+
+    pub(crate) fn show_fragment_excerpt(&mut self, start: usize) {
+        if let Some(selection) = &mut self.selected_fragment {
+            selection.start = start;
+        }
+    }
+
+    pub(crate) fn selected_excerpt(&self) -> Option<FragmentExcerpt<'_>> {
+        let SelectedFragment {
+            result_index,
+            start,
+        } = self.selected_fragment?;
+        let result = &self.search_results[result_index];
+        let content = result.content().as_str();
+        let (text, previous, next) = text_excerpt(content, start);
+        Some(FragmentExcerpt {
+            result,
+            text,
+            byte_start: result.byte_start() + start as u64,
+            byte_end: result.byte_start() + (start + text.len()) as u64,
+            previous,
+            next,
+        })
+    }
+
     #[must_use]
     pub fn selected_lineage_id(&self) -> Option<&Identifier> {
         self.selected_lineage_id.as_ref()
@@ -294,12 +701,17 @@ impl LibraryView {
         self.selected_source_id.as_ref()
     }
 
+    /// The selected lineage's catalog row, if visible on the current page.
     #[must_use]
     pub fn selected_lineage(&self) -> Option<&SourceLineageSummary> {
         let selected = self.selected_lineage_id.as_ref()?;
         self.sources
             .iter()
             .find(|source| source.lineage_id() == selected)
+    }
+
+    pub(crate) fn current_version(&self) -> Option<&SourceVersionSummary> {
+        self.versions.iter().find(|version| version.current())
     }
 
     #[must_use]
@@ -309,6 +721,27 @@ impl LibraryView {
             .iter()
             .find(|version| version.source_id() == selected)
     }
+}
+
+pub(crate) fn text_excerpt(content: &str, start: usize) -> (&str, Option<usize>, Option<usize>) {
+    let remaining = &content[start..];
+    let len = remaining
+        .char_indices()
+        .nth(EXCERPT_CHARACTERS)
+        .map_or(remaining.len(), |(offset, _)| offset);
+    let end = start + len;
+    let previous = (start > 0).then(|| {
+        content[..start]
+            .char_indices()
+            .rev()
+            .nth(EXCERPT_CHARACTERS - 1)
+            .map_or(0, |(offset, _)| offset)
+    });
+    (
+        &content[start..end],
+        previous,
+        (end < content.len()).then_some(end),
+    )
 }
 
 impl<R, P> std::fmt::Debug for LibraryController<R, P>
@@ -332,6 +765,13 @@ pub(crate) fn selection_invalid() -> DesktopError {
         DesktopErrorReason::SelectionInvalid,
         false,
     )
+}
+
+fn citation_is_current(entry: &SourceCitationEvidence) -> bool {
+    entry
+        .versions
+        .iter()
+        .any(|version| version.current() && version.source_id() == entry.result.source_id())
 }
 
 impl<R: ApplicationRuntime> LibraryController<R> {

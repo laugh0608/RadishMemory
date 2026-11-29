@@ -6,8 +6,8 @@ use crate::{
     VaultMaintenanceError,
 };
 use radishmemory_core::{
-    Identifier, LocalSearch, LocalSearchHit, LocalSearchRequest, SourceArtifact, SourceCatalog,
-    SourceCatalogRequest, SourceFragment, SourceLineageState, SourceLineageSummary,
+    Citation, Identifier, LocalSearch, LocalSearchHit, LocalSearchRequest, SourceArtifact,
+    SourceCatalog, SourceCatalogRequest, SourceFragment, SourceLineageState, SourceLineageSummary,
     SourceVersionSummary,
 };
 use radishmemory_sqlite::{EncryptedCaptureDatabase, ObjectReadView};
@@ -15,6 +15,12 @@ pub use snapshot::LibraryReadSnapshot;
 pub(crate) use snapshot::snapshot;
 use std::fmt;
 type Result<T> = std::result::Result<T, VaultMaintenanceError>;
+
+/// One ranked fragment and its exact authenticated source version.
+pub struct ResolvedSourceSearchHit {
+    pub fragment: Box<SourceFragment>,
+    pub source: SourceArtifact,
+}
 
 /// Holds the existing key and an exclusive database session until dropped.
 /// Every query authenticates objects and validates canonical/derived facts before
@@ -36,12 +42,18 @@ pub(crate) fn open<'a>(
     device: &str,
     load_existing: impl FnOnce() -> std::result::Result<KeyEncryptionKey, SourceVaultError>,
 ) -> Result<LibraryReader<'a>> {
+    let _cost =
+        radishmemory_sqlite::read_cost::span(radishmemory_sqlite::read_cost::Stage::ReaderOpen);
     let path = directory.key_database_path()?;
     let identity = DatabaseObservation::open(&path)?;
     let database = EncryptedCaptureDatabase::open(&path, namespace, device, PROVIDER_PROFILE)?;
     directory.key_database_path()?;
     identity.verify_identity(&path)?;
-    let key = load_existing()?;
+    let key = {
+        let _cost =
+            radishmemory_sqlite::read_cost::span(radishmemory_sqlite::read_cost::Stage::KeyLoad);
+        load_existing()?
+    };
     let reader = LibraryReader {
         directory,
         database,
@@ -161,6 +173,64 @@ impl LibraryReader<'_> {
     ) -> Result<Option<Vec<SourceFragment>>> {
         self.read(namespace, |view| {
             view.load_source_fragments(namespace, source)
+        })
+    }
+
+    /// Resolves a source-only search within one authenticated read.
+    /// Returns None if a hit's exact source is missing after revalidation.
+    pub fn search_source_hits(
+        &self,
+        request: &LocalSearchRequest,
+    ) -> Result<Option<Vec<ResolvedSourceSearchHit>>> {
+        self.search_source_hits_with_check(request, || Ok(()))
+    }
+
+    fn search_source_hits_with_check(
+        &self,
+        request: &LocalSearchRequest,
+        before_return: impl FnOnce() -> Result<()>,
+    ) -> Result<Option<Vec<ResolvedSourceSearchHit>>> {
+        if request.includes_memories() {
+            return Err(SourceVaultError::new(
+                SourceVaultErrorCode::InvalidMetadata,
+                "resolved search requires source scope",
+            )
+            .into());
+        }
+        let namespace = request.namespace_id();
+        self.read_with_check(
+            namespace,
+            |view| {
+                let hits = view.search(request)?;
+                let _cost = radishmemory_sqlite::read_cost::span(
+                    radishmemory_sqlite::read_cost::Stage::ResultResolution,
+                );
+                let mut resolved = Vec::with_capacity(hits.len());
+                for hit in hits {
+                    let LocalSearchHit::SourceFragment(fragment) = hit else {
+                        continue;
+                    };
+                    let Some(source) =
+                        view.load_source_artifact(namespace, &fragment.params().source_id)?
+                    else {
+                        // Preserve the release check before reporting a missing hit.
+                        return Ok(None);
+                    };
+                    resolved.push(ResolvedSourceSearchHit { fragment, source });
+                }
+                Ok(Some(resolved))
+            },
+            before_return,
+        )
+    }
+
+    pub fn resolve_source_citations(
+        &self,
+        namespace: &Identifier,
+        citations: &[Citation],
+    ) -> Result<Vec<Option<radishmemory_sqlite::ResolvedSourceCitation>>> {
+        self.read(namespace, |view| {
+            view.resolve_source_citations(namespace, citations)
         })
     }
 }

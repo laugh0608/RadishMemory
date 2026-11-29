@@ -1,6 +1,6 @@
 //! One worker owns all storage and original retry requests. UI gets data snapshots only.
 use crate::backend::{Library, app_error, recovery_required};
-use crate::controller::LibraryView;
+use crate::controller::{LibraryView, QuestionInput};
 use crate::{
     ApplicationPaths, DesktopError, DesktopErrorCode, DesktopErrorReason, LibraryController,
     ProductionRuntime, load_or_create_host_profile,
@@ -10,21 +10,40 @@ use radishmemory_source_vault::{CaptureAbandonmentTarget, LibraryProvider, Platf
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 
+const SOURCE_CHANGED: &str = "Source changed or is unavailable. The library view was refreshed.";
+
 pub(crate) enum Command {
+    StartLibrary,
     OpenPlain,
     OpenEncrypted,
     InitializeKey,
     Migrate,
     Verify,
     Rebuild,
+    CheckPlainRecallRepair,
+    RebuildPlainRecall,
+    ChangeRecallProfile(RecallProfile),
+    UpgradeDeletionEvidence,
     Refresh,
     Import(FileReadRequest),
     Update(FileReadRequest),
+    SaveNote(NoteFormat, Option<NonEmptyText>, String),
+    CorrectNote(Identifier, Identifier, String),
+    ReadOriginal { edit: bool },
     Export(FileExportRequest),
-    Search(String),
+    Search(SearchQuery),
+    CatalogPage(u64),
     SelectLineage(Identifier),
     SelectVersion(Identifier),
-    SelectResult(Identifier, Identifier),
+    SelectResult(Identifier, Identifier, Identifier),
+    AddComparison(Identifier),
+    RemoveComparison(Identifier),
+    RefreshComparison,
+    OpenComparisonSource(Identifier),
+    PreviewQuestion(QuestionInput, SourceSearchFilters),
+    RunLocalAnswer,
+    OpenQuestionSource(usize),
+    DismissQuestion,
     Delete,
     RetryOriginal,
     ResumeDelete(Identifier),
@@ -32,10 +51,66 @@ pub(crate) enum Command {
     Abandon,
     Shutdown,
 }
+
+impl Command {
+    pub(crate) fn withdraws_question(&self) -> bool {
+        matches!(
+            self,
+            Self::StartLibrary
+                | Self::OpenPlain
+                | Self::OpenEncrypted
+                | Self::InitializeKey
+                | Self::Migrate
+                | Self::Refresh
+                | Self::Rebuild
+                | Self::RebuildPlainRecall
+                | Self::ChangeRecallProfile(_)
+                | Self::UpgradeDeletionEvidence
+                | Self::Import(_)
+                | Self::Update(_)
+                | Self::SaveNote(..)
+                | Self::CorrectNote(..)
+                | Self::Delete
+                | Self::RetryOriginal
+                | Self::ResumeDelete(_)
+                | Self::Abandon
+                | Self::Search(_)
+                | Self::AddComparison(_)
+                | Self::RefreshComparison
+                | Self::PreviewQuestion(..)
+                | Self::DismissQuestion
+        )
+    }
+}
+
+pub(crate) struct SearchQuery {
+    pub text: String,
+    pub filters: SourceSearchFilters,
+}
+
+#[cfg(test)]
+impl From<&str> for SearchQuery {
+    fn from(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            filters: SourceSearchFilters::default(),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Snapshot {
+    pub startup: StartupState,
     pub view: Option<LibraryView>,
+    pub original: Option<SourceArtifact>,
+    pub original_offset: usize,
+    pub edit_original: bool,
+    pub capture_completed: bool,
     pub encrypted: bool,
+    pub recall_profile: Option<RecallProfile>,
+    pub deletion_evidence_upgrade_required: bool,
+    pub plain_repair_available: bool,
+    pub plain_repair_checked: bool,
     pub holds_original: bool,
     pub holds_capture: bool,
     pub abandonment_available: bool,
@@ -47,12 +122,25 @@ pub(crate) struct Snapshot {
     pub refresh_error: Option<DesktopError>,
 }
 
+#[derive(Clone, Copy, Default, Eq, PartialEq, Debug)]
+pub(crate) enum StartupState {
+    #[default]
+    Unavailable,
+    Existing(LibraryFormat),
+    NewAcceptanceLibrary,
+}
+
 pub(crate) struct Engine<P: LibraryProvider, F: Fn() -> P> {
     paths: ApplicationPaths,
     acceptance: Option<crate::startup::AcceptanceLocation>,
     provider: F,
     controller: Option<LibraryController<ProductionRuntime, P>>,
+    startup: StartupState,
     encrypted: bool,
+    recall_profile: Option<RecallProfile>,
+    deletion_evidence_upgrade_required: bool,
+    plain_repair_available: bool,
+    checked_plain_repair: Option<crate::HostProfile>,
     target: Option<CaptureAbandonmentTarget>,
     deletions: Vec<DeleteRequest>,
     recovery_known: bool,
@@ -70,7 +158,12 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
             acceptance: None,
             provider,
             controller: None,
+            startup: StartupState::default(),
             encrypted: false,
+            recall_profile: None,
+            deletion_evidence_upgrade_required: false,
+            plain_repair_available: false,
+            checked_plain_repair: None,
             target: None,
             deletions: Vec::new(),
             recovery_known: false,
@@ -82,14 +175,25 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
             after_observed_action: None,
         }
     }
-    fn profile(&self) -> Result<crate::HostProfile, DesktopError> {
+    fn existing_plain_profile(&self) -> Result<crate::HostProfile, DesktopError> {
+        if !self.plain_repair_available
+            || self.encrypted
+            || self.controller.is_some()
+            || !self.paths.database_exists()?
+        {
+            return Err(recovery_required());
+        }
         match &self.acceptance {
             Some(location) => location.load_profile(),
-            None => load_or_create_host_profile(&self.paths, &mut ProductionRuntime),
+            None => crate::profile::load_profile(&self.paths),
         }
     }
     fn location(&self) -> Result<EncryptedLibraryLocation<P>, DesktopError> {
-        let profile = self.profile()?;
+        if !self.paths.database_exists()? {
+            return Err(missing_database());
+        }
+        self.paths.prepare_existing_directory()?;
+        let profile = crate::profile::load_profile(&self.paths)?;
         let config = LocalLibraryConfig::phase1_local(
             profile.namespace_id().clone(),
             profile.device_id().clone(),
@@ -105,10 +209,13 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
     fn controller(&mut self) -> Result<&mut LibraryController<ProductionRuntime, P>, DesktopError> {
         self.controller.as_mut().ok_or_else(recovery_required)
     }
-    fn inspect(&mut self) -> Result<(), DesktopError> {
+    fn invalidate_recovery(&mut self) {
         self.recovery_known = false;
         self.target = None;
         self.deletions.clear();
+    }
+    fn inspect(&mut self) -> Result<(), DesktopError> {
+        self.invalidate_recovery();
         if let Some(controller) = &mut self.controller {
             let (target, deletions) = controller.backend().recovery()?;
             self.target = target;
@@ -143,14 +250,97 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
             || !self.deletions.is_empty()
             || !self.recovery_known
     }
+
+    fn start_library(
+        &mut self,
+        command: Command,
+        snapshot: &mut Snapshot,
+    ) -> Result<(), DesktopError> {
+        self.controller = None;
+        self.encrypted = false;
+        let previous = std::mem::take(&mut self.startup);
+        let retrying_repair = self.plain_repair_available;
+        let path = self.paths.database_path();
+        let exists = self.paths.database_exists()?;
+        let profile = if exists {
+            crate::profile::load_profile(&self.paths)?
+        } else {
+            if matches!(previous, StartupState::Existing(_))
+                || !self
+                    .paths
+                    .is_fresh_library_directory(self.acceptance.is_some())?
+            {
+                return Err(missing_database());
+            }
+            if let Some(location) = &self.acceptance {
+                let profile = location.load_profile()?;
+                if matches!(command, Command::StartLibrary) {
+                    self.startup = StartupState::NewAcceptanceLibrary;
+                    return Ok(());
+                }
+                profile
+            } else {
+                load_or_create_host_profile(&self.paths, &mut ProductionRuntime)?
+            }
+        };
+        let config = LocalLibraryConfig::phase1_local(
+            profile.namespace_id().clone(),
+            profile.device_id().clone(),
+        )
+        .map_err(app_error)?;
+        let format = if exists {
+            inspect_library_format(path, &config).map_err(app_error)?
+        } else {
+            LibraryFormat::Plaintext
+        };
+        if self.observation && format != LibraryFormat::EncryptedObjects {
+            return Err(recovery_required());
+        }
+        self.startup = StartupState::Existing(format);
+        if format != LibraryFormat::Plaintext {
+            self.plain_repair_available = false;
+            if matches!(command, Command::OpenPlain) {
+                return Err(recovery_required());
+            }
+            if self.observation {
+                snapshot.message =
+                    Some("Key-read observation is ready; open encrypted objects once.".into());
+            }
+            return Ok(());
+        }
+        if exists {
+            self.paths.prepare_existing_directory()?;
+        }
+
+        let library = if retrying_repair {
+            LocalLibrary::reopen_after_recall_failure(path, ProductionRuntime, config)
+        } else if exists {
+            LocalLibrary::open_current(path, ProductionRuntime, config)
+        } else {
+            LocalLibrary::create_new(path, ProductionRuntime, config)
+        }
+        .map_err(|error| {
+            self.plain_repair_available = retrying_repair || error.is_recall_open_mismatch();
+            app_error(error)
+        })?;
+        self.recall_profile = Some(library.recall_profile().map_err(app_error)?);
+        self.deletion_evidence_upgrade_required = library
+            .deletion_evidence_upgrade_required()
+            .map_err(app_error)?;
+        self.controller = Some(LibraryController::from_library(Library::Plain(library))?);
+        self.inspect()?;
+        self.plain_repair_available = false;
+        snapshot.message = Some("Legacy plaintext library opened.".into());
+        Ok(())
+    }
+
     fn perform(&mut self, command: Command, snapshot: &mut Snapshot) -> Result<(), DesktopError> {
+        let checked_plain_repair = self.checked_plain_repair.take();
         if self.observation {
             let allowed = match command {
-                Command::OpenPlain if !self.plain_consumed && !self.encrypted_consumed => {
+                Command::StartLibrary if !self.plain_consumed && !self.encrypted_consumed => {
                     self.plain_consumed = true;
-                    snapshot.message =
-                        Some("Key-read observation is ready; open encrypted objects once.".into());
-                    return Ok(());
+                    true
                 }
                 Command::OpenEncrypted if !self.encrypted_consumed => {
                     self.encrypted_consumed = true;
@@ -169,49 +359,61 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
         if matches!(command, Command::OpenEncrypted)
             || (self.encrypted && matches!(command, Command::Refresh))
         {
-            self.recovery_known = false;
-            self.target = None;
-            self.deletions.clear();
+            self.invalidate_recovery();
         }
         if let Some(location) = &self.acceptance {
             location.load_profile()?;
         }
         let changes_library = matches!(
             command,
-            Command::OpenPlain | Command::OpenEncrypted | Command::InitializeKey | Command::Migrate
+            Command::StartLibrary
+                | Command::OpenPlain
+                | Command::OpenEncrypted
+                | Command::InitializeKey
+                | Command::Migrate
         );
         if changes_library {
             if self.held() {
                 return Err(recovery_required());
             }
-            self.recovery_known = false;
-            self.target = None;
-            self.deletions.clear();
+            self.invalidate_recovery();
+            if !matches!(command, Command::StartLibrary | Command::OpenPlain) {
+                self.plain_repair_available = false;
+            }
         }
         if matches!(
             command,
-            Command::Import(_) | Command::Update(_) | Command::Delete
+            Command::Import(_)
+                | Command::Update(_)
+                | Command::SaveNote(..)
+                | Command::CorrectNote(..)
+                | Command::ReadOriginal { edit: true }
+                | Command::Delete
+                | Command::ChangeRecallProfile(_)
         ) && self.blocked()
         {
             return Err(recovery_required());
         }
+        if self.deletion_evidence_upgrade_required
+            && matches!(command, Command::Delete | Command::ResumeDelete(_))
+        {
+            return Err(recovery_required());
+        }
+        if matches!(
+            command,
+            Command::AddComparison(_)
+                | Command::RemoveComparison(_)
+                | Command::RefreshComparison
+                | Command::OpenComparisonSource(_)
+                | Command::PreviewQuestion(..)
+                | Command::RunLocalAnswer
+                | Command::OpenQuestionSource(_)
+        ) && !self.view_valid
+        {
+            return Err(recovery_required());
+        }
         match command {
-            Command::OpenPlain => {
-                self.controller = None;
-                self.encrypted = false;
-                let profile = self.profile()?;
-                let config = LocalLibraryConfig::phase1_local(
-                    profile.namespace_id().clone(),
-                    profile.device_id().clone(),
-                )
-                .map_err(app_error)?;
-                let library =
-                    LocalLibrary::open(self.paths.database_path(), ProductionRuntime, config)
-                        .map_err(app_error)?;
-                self.controller = Some(LibraryController::from_library(Library::Plain(library))?);
-                self.inspect()?;
-                snapshot.message = Some("Legacy plaintext library opened.".into());
-            }
+            Command::StartLibrary | Command::OpenPlain => self.start_library(command, snapshot)?,
             Command::OpenEncrypted => {
                 self.controller = None;
                 self.encrypted = true;
@@ -220,7 +422,10 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                 let after = self.after_observed_action.take();
                 let open = || {
                     let result = location
-                        .open_with_snapshot(ProductionRuntime, crate::controller::CATALOG_PAGE_SIZE)
+                        .open_with_snapshot(
+                            ProductionRuntime,
+                            crate::controller::CATALOG_READ_LIMIT,
+                        )
                         .map_err(app_error);
                     #[cfg(test)]
                     if let Some(after) = after {
@@ -249,24 +454,31 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                     library,
                     &read_snapshot,
                 ));
+                self.recall_profile = Some(read_snapshot.recall_profile);
+                self.deletion_evidence_upgrade_required =
+                    read_snapshot.deletion_evidence_upgrade_required;
                 self.target = read_snapshot.abandonment_target;
                 self.deletions = read_snapshot.deletion_requests;
                 self.recovery_known = true;
+                self.startup = StartupState::Existing(LibraryFormat::EncryptedObjects);
                 snapshot.message = Some(
                     "Encrypted source objects opened. FTS still contains full plaintext.".into(),
                 );
             }
             Command::InitializeKey | Command::Migrate => {
                 self.controller = None; // Drop legacy database before migration/provider access.
-                self.encrypted = true;
+                self.encrypted = false;
+                self.startup = StartupState::Unavailable;
                 self.recovery_known = false;
                 let location = self.location()?;
                 if matches!(command, Command::InitializeKey) {
                     location.initialize_key().map_err(app_error)?;
+                    self.startup = StartupState::Existing(LibraryFormat::MigrationPending);
                     snapshot.message =
                         Some("Key checkpoint prepared. Explicitly migrate bodies next.".into());
                 } else {
                     location.migrate_bodies().map_err(app_error)?;
+                    self.startup = StartupState::Existing(LibraryFormat::EncryptedObjects);
                     snapshot.message = Some(
                         "Body migration finished. Explicitly open encrypted objects next.".into(),
                     );
@@ -297,14 +509,82 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                     snapshot.message = Some("Derived recall rebuilt from verified facts.".into());
                 }
             }
+            Command::CheckPlainRecallRepair | Command::RebuildPlainRecall => {
+                let profile = self.existing_plain_profile()?;
+                let config = LocalLibraryConfig::phase1_local(
+                    profile.namespace_id().clone(),
+                    profile.device_id().clone(),
+                )
+                .map_err(app_error)?;
+                let path = self.paths.database_path();
+                if matches!(command, Command::CheckPlainRecallRepair) {
+                    LocalLibrary::<ProductionRuntime>::check_recall_repair(path, &config)
+                        .map_err(app_error)?;
+                    self.checked_plain_repair = Some(profile);
+                    snapshot.message = Some(
+                        "Plaintext repair inputs verified. Confirm to rebuild derived recall."
+                            .into(),
+                    );
+                } else {
+                    if checked_plain_repair.as_ref() != Some(&profile) {
+                        return Err(recovery_required());
+                    }
+                    let library = LocalLibrary::repair_recall(path, ProductionRuntime, config)
+                        .map_err(app_error)?;
+                    self.recall_profile = Some(library.recall_profile().map_err(app_error)?);
+                    self.deletion_evidence_upgrade_required = library
+                        .deletion_evidence_upgrade_required()
+                        .map_err(app_error)?;
+                    self.controller =
+                        Some(LibraryController::from_library(Library::Plain(library))?);
+                    self.inspect()?;
+                    self.plain_repair_available = false;
+                    snapshot.message =
+                        Some("Plaintext recall rebuilt and verified. Library reopened.".into());
+                }
+            }
+            Command::ChangeRecallProfile(target) => {
+                self.recall_profile = Some(self.controller()?.change_recall_profile(target)?);
+                snapshot.message = Some(match target {
+                    RecallProfile::HanPhraseV1 => "Chinese phrase search enabled. Earlier clients require the legacy search format and a compatible library.".into(),
+                    RecallProfile::LegacyUnicode61 => "Legacy search restored. Chinese short-term recall is limited again. Other library formats are unchanged.".into(),
+                });
+            }
+            Command::UpgradeDeletionEvidence => {
+                if !self.view_valid {
+                    return Err(recovery_required());
+                }
+                self.controller()?
+                    .backend()
+                    .upgrade_deletion_evidence()
+                    .map_err(app_error)?;
+                self.deletion_evidence_upgrade_required = false;
+                snapshot.message = Some(
+                    "Deletion receipts upgraded. Existing receipts and requests were preserved."
+                        .into(),
+                );
+            }
             Command::Refresh => {
                 if self.encrypted {
                     let read_snapshot = self.controller()?.refresh_encrypted_snapshot()?;
+                    self.recall_profile = Some(read_snapshot.recall_profile);
+                    self.deletion_evidence_upgrade_required =
+                        read_snapshot.deletion_evidence_upgrade_required;
                     self.target = read_snapshot.abandonment_target;
                     self.deletions = read_snapshot.deletion_requests;
                     self.recovery_known = true;
                 } else {
                     self.controller()?.refresh_sources()?;
+                    self.recall_profile = self
+                        .controller()?
+                        .backend()
+                        .plain_recall_profile()
+                        .map_err(app_error)?;
+                    self.deletion_evidence_upgrade_required = self
+                        .controller()?
+                        .backend()
+                        .plain_evidence_upgrade_required()
+                        .map_err(app_error)?;
                     self.inspect()?;
                 }
             }
@@ -316,24 +596,86 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                 self.controller()?.update_selected(&request)?;
                 snapshot.message = Some("Capture committed; original request released.".into());
             }
+            Command::SaveNote(format, title, body) => {
+                self.controller()?.save_note(format, title, body)?;
+                snapshot.capture_completed = true;
+                snapshot.message = Some("Note saved to the library.".into());
+            }
+            Command::CorrectNote(lineage, base, body) => {
+                let receipt = self.controller()?.correct_note(&lineage, &base, body)?;
+                snapshot.capture_completed = true;
+                snapshot.message = Some(
+                    match receipt.outcome() {
+                        FileCaptureOutcome::Idempotent => "The note already has this text.",
+                        _ => "Note corrected. The previous version is in Version history.",
+                    }
+                    .into(),
+                );
+            }
+            Command::ReadOriginal { edit } => {
+                if !self.view_valid {
+                    return Err(recovery_required());
+                }
+                let controller = self.controller()?;
+                if edit
+                    && !controller.selected_version().is_some_and(|version| {
+                        version.current() && is_note_producer(version.producer())
+                    })
+                {
+                    return Err(crate::controller::selection_invalid());
+                }
+                snapshot.original = controller.selected_original()?;
+                snapshot.edit_original = edit && snapshot.original.is_some();
+                if snapshot.original.is_none() {
+                    snapshot.message = Some(SOURCE_CHANGED.into());
+                }
+            }
             Command::Export(request) => {
                 self.controller()?.export_selected(&request)?;
                 snapshot.message = Some("Managed bytes exported without overwrite.".into());
             }
             Command::Search(query) => {
-                self.controller()?.search(&query)?;
+                self.controller()?
+                    .search_filtered(&query.text, query.filters)?;
             }
+            Command::CatalogPage(offset) => self.controller()?.show_catalog_page(offset)?,
             Command::SelectLineage(id) => self.controller()?.select_lineage(&id)?,
             Command::SelectVersion(id) => self.controller()?.select_source_version(&id)?,
-            Command::SelectResult(lineage, source) => {
-                self.controller()?.select_lineage(&lineage)?;
-                self.controller()?.select_source_version(&source)?;
+            Command::SelectResult(lineage, source, fragment) => {
+                if !self
+                    .controller()?
+                    .select_search_result(&lineage, &source, &fragment)?
+                {
+                    snapshot.message = Some(SOURCE_CHANGED.into());
+                }
             }
+            Command::AddComparison(id) => self.controller()?.add_to_comparison(&id)?,
+            Command::RemoveComparison(id) => self.controller()?.remove_from_comparison(&id),
+            Command::RefreshComparison => self.controller()?.refresh_comparison()?,
+            Command::OpenComparisonSource(id) => {
+                if let Some((original, offset)) = self.controller()?.open_comparison_source(&id)? {
+                    snapshot.original = Some(original);
+                    snapshot.original_offset = offset;
+                }
+            }
+            Command::PreviewQuestion(input, filters) => {
+                self.controller()?.preview_question(input, filters)?
+            }
+            Command::RunLocalAnswer => self.controller()?.run_local_answer()?,
+            Command::OpenQuestionSource(index) => {
+                if let Some((original, offset)) = self.controller()?.open_question_source(index)? {
+                    snapshot.original = Some(original);
+                    snapshot.original_offset = offset;
+                }
+            }
+            Command::DismissQuestion => {}
             Command::Delete => {
                 snapshot.last_deletion = Some(self.controller()?.delete_selected_lineage()?);
             }
             Command::RetryOriginal => {
+                let was_capture = self.controller()?.backend().holds_capture();
                 snapshot.last_deletion = self.controller()?.backend().retry()?;
+                snapshot.capture_completed = was_capture;
                 snapshot.message =
                     Some("Original request executed; inspect deletion evidence if present.".into());
                 self.refresh_after_write(snapshot);
@@ -348,8 +690,14 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                     .find(|r| r.params().delete_request_id == id)
                     .cloned()
                     .ok_or_else(recovery_required)?;
-                snapshot.last_deletion = self.controller()?.backend().resume_delete(request)?;
-                self.refresh_after_write(snapshot);
+                let controller = self.controller()?;
+                snapshot.last_deletion = controller.backend().resume_delete(request)?;
+                // The receipt is committed. A failed catalog read must end this action
+                // before recovery discovery can ask for credentials again.
+                snapshot.refresh_error = controller
+                    .refresh_sources()
+                    .and_then(|()| self.inspect())
+                    .err();
             }
             Command::InspectRecovery => self.inspect()?,
             Command::Abandon => {
@@ -371,24 +719,31 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
         Ok(())
     }
     pub(crate) fn execute(&mut self, command: Command) -> Snapshot {
+        if command.withdraws_question()
+            && let Some(controller) = &mut self.controller
+        {
+            controller.clear_question();
+        }
         let refreshes = matches!(
             command,
-            Command::OpenPlain
+            Command::StartLibrary
+                | Command::OpenPlain
                 | Command::OpenEncrypted
                 | Command::Refresh
+                | Command::RebuildPlainRecall
+                | Command::ChangeRecallProfile(_)
                 | Command::RetryOriginal
                 | Command::ResumeDelete(_)
                 | Command::Abandon
         );
+        let resuming_deletion = matches!(command, Command::ResumeDelete(_));
         let mut snapshot = Snapshot::default();
         snapshot.error = self.perform(command, &mut snapshot).err();
         if snapshot.error.is_some() {
             self.view_valid = false;
             if self.observation {
                 self.controller = None;
-                self.target = None;
-                self.deletions.clear();
-                self.recovery_known = false;
+                self.invalidate_recovery();
             }
         } else if refreshes {
             self.view_valid = true;
@@ -407,7 +762,22 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
             snapshot.view = None;
             self.view_valid = false;
         }
+        if resuming_deletion && !self.view_valid {
+            // Discovery is stale on failure, including a rejected pinned profile.
+            // The backend retains any original request that still needs an explicit retry.
+            self.invalidate_recovery();
+        }
+        snapshot.recall_profile = if snapshot.view.is_some() {
+            self.recall_profile
+        } else {
+            None
+        };
+        snapshot.deletion_evidence_upgrade_required =
+            snapshot.view.is_some() && self.deletion_evidence_upgrade_required;
         snapshot.encrypted = self.encrypted;
+        snapshot.startup = self.startup;
+        snapshot.plain_repair_available = self.plain_repair_available;
+        snapshot.plain_repair_checked = self.checked_plain_repair.is_some();
         snapshot.abandonment_available = self.target.is_some();
         snapshot.recovery_known = self.recovery_known;
         snapshot.deletion_requests = self
@@ -417,6 +787,14 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
             .collect();
         snapshot
     }
+}
+
+fn missing_database() -> DesktopError {
+    DesktopError::without_source(
+        DesktopErrorCode::ApplicationDirectory,
+        DesktopErrorReason::DatabaseMissing,
+        false,
+    )
 }
 
 pub(crate) struct Worker {

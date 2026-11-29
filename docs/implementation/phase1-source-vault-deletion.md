@@ -34,6 +34,92 @@ SQLite 专项通过真实 deferred foreign-key COMMIT 失败验证请求 / schem
 
 上述测试只使用隔离合成库及测试 key，不访问真实系统密钥库。子进程退出不等于真实断电；磁盘满、真实 OS 凭据、Windows / Linux 当前代码和宿主生命周期仍待验收。全量认证与库大小相关，未完成大库性能验收。本批独立维护入口不等于普通产品已使用加密 Source Vault。
 
+<a id="deletion-evidence-digest-review"></a>
+
+## 2026-11-15 删除回执摘要契约审阅
+
+状态：离线审阅及现有回归通过。完整回执摘要和兼容策略待所有者确认。
+
+### 生成、持久化和回读
+
+| 路径 | 实际契约与影响 |
+| --- | --- |
+| 当前明文 v6、当前显式加密与旧宿主 | 两个 application 入口共用 `compute_deletion_evidence_digest`。从 `a4150ce` 的明文宿主及 `bd0c11b` 的加密接入即可追到相同投影。以 `deletion-evidence-v1` 对回执 ID、请求 ID、总状态与按原计划顺序排列的组件键、处理数和状态做 SHA-256。未覆盖前一回执、namespace、device、时间、校验者、组件目标、动作、outcome、验证方法、错误及保留依据 |
+| M0 fixture 合同和 runner | [摘要契约](../evaluation/m0-fixture-contract.md#摘要-profile)为同名 profile 定义完整 `DeletionEvidence` 移除摘要字段后的 canonical JSON，集合使用稳定次序。M0 runner 实际自行构造与 application 相同的缩减投影。现有 core / SQLite 测试还有用空对象或测试标记生成的摘要，属于合成占位，不能据此认定所有历史产品回执可复算或有效 |
+| 写入与物理执行 | `store_evidence` 核对请求、计划组件、最新 attempt 的持久化结果、整体状态和原链头。加密写入另做对象与数据库复验并回读同一回执；对象退役和历史缺失有各自 checkpoint 与执行凭据。存储过程接受有合法形状的摘要值，未将值与内容比对 |
+| 回读与恢复 | 共用 `load_evidence` 由请求和指定 attempt 重建各组件结果，并调用 `DeletionEvidence::new` 和 `validate_deletion_evidence` 校验结构。SHA-256 字段只验 profile 与十六进制格式，未重算。此限制同时影响直接回读、加密 latest / unfinished 查询与同请求重试返回既有 `Completed`，以及用该状态判定完成的召回格式切换条件 |
+
+### 离线对账
+
+在 `85d97fe` 的应用入口为独立合成库各执行两版本 lineage 删除。关闭重开后，明文 v6、加密 v11、v6 删除后再迁移到 v8 的旧回执均读回原 `Completed` 和十项成功结果，加密入口的同请求显式重试返回同一回执。检查了删除词零命中、行内正文及 FTS 行为零、原组件目标计数和正文验证方法。
+
+对三个独立回执做过四次只读 SQLite 快照对账，含历史回执迁移前后。用独立 JSON / SHA-256 实现按持久化组件 ordinal 复算，四次均等于存储值。按组件键排序则四次均不同。明文与加密合成用例的投影输入相同，因此得到相同摘要，两条真实正文结果的验证方法却不同。迁移前后历史回执字段、摘要和各组件结果保持一致。因而已知运行时格式可从现有持久事实复算，历史兼容必须保留原有顺序。证据来自合成执行和只读复核，未评估未知旧生产者的历史资料。
+
+M0 fixture 契约与嵌入 runner 通过，覆盖 12 场景、86 操作及 12 个指标 gate。core、SQLite、Source Vault 删除与 application 定向回归 74 项通过，含原请求历史接管、已有回执保留和结构损坏拒绝。这些是当前行为的基线。
+
+### 对有限验收的判断
+
+既有通过场景中，原请求、真实组件结果和正文缺失的证据继续适用。当前实现缺少对回执摘要的值复验，且运行时字段覆盖比规范窄，因此 `Completed` 仍缺完整摘要可复验的证据。它影响当前新写回执，也影响以旧回执状态判断恢复是否结束。将其列为本批删除回执验收的阻塞，之前的实际删除和重建无复活结果继续按原场景记录。无密钥摘要只支持一致性比对，信任边界仍限本地执行和存储。
+
+### 待确认的兼容方案
+
+先冻结已知旧投影的规范输入及原 ordinal 顺序，提供覆盖生成、写入、读回的 golden vector。新回执使用明确的版本标识与统一全字段 codec，区分已验证旧投影和已验证全字段回执，并保留现有请求 / attempt / 组件证据校验。实现前需确认 profile 命名、明文 v6 与加密库的读写兼容、记录版本的持久化位置，以及已知旧生产者的兼容资格。全字段 codec 须冻结可选字段、引用、时间及集合排序规则。未知或不匹配的历史记录保留原字节，以有界错误报告核验失败，既不当作已验证完成，也不以失败回执推导重做删除的授权。
+
+实施验证覆盖当前明文与加密生成、旧回执迁移前后、失败后重试追加链、未知或不匹配摘要、仅修改被旧投影遗漏的字段，以及回读与恢复发现的失败关闭。此审阅不修改 canonical schema、profile、业务代码或既有回执。
+
+<a id="deletion-evidence-v2-proposal"></a>
+
+## 2026-11-15 删除回执摘要 v2 提案
+
+项目所有者已确认 `deletion-evidence-v2` 的公开摘要契约、历史校验规则和本地库回执表升级。本节保留批准前的合成验证，并记录实现验收。
+
+### 摘要输入与校验
+
+- `deletion-evidence-v2` 用 `radishmemory-canonical-json-v1` 编码 [M0 DeletionEvidence](../schema/m0-canonical-schema.md#deletionevidence) 移除顶层 `evidence_digest` 后的完整对象，以小写十六进制保存 SHA-256。原字段形状和 `schema_version = radishmemory.m0/1` 继续适用。覆盖 `schema_version`、`object_type`、回执与请求 ID、可选的前一回执 ID、namespace、scope、device、总状态、全部组件结果、开始与结束时间及 `verified_by`。
+- `component_results` 按 `component_key` 升序，键必须唯一。每项覆盖规范中的所有字段，含完整 `target_ref`、已冻结闭包的 `target_refs` 与 `target_refs_digest`、操作、计数、状态、outcome、复验方法与时间，以及条件性的 `error_code`、布尔 `retryable` 和 `retention_basis`。单目标使用 `ObjectRef`。闭包沿用既有 core `ObjectRef` 顺序与闭包摘要验证规则。所有可选字段在缺失时省略。时间使用原始 RFC3339 文本，保留偏移与分数秒写法。编码输入限 canonical 对象字段，正文、密钥、路径、数据库行号和 attempt 序号不进入摘要。
+- 明文、显式加密和 M0 runner 共用 core 编码与复算。SQLite 写入沿用请求、组件计划、最新 attempt、总状态和链头校验，同一事务以持久化的计划和 attempt 重建组件输入再复算。`Timestamp` 的结构相等可接受同一时刻的不同文本，因此摘要不能仅依赖调用方对象通过结构比较。回读、latest、unfinished、幂等返回、恢复和召回格式切换完成判断统一走值复验。
+- `deletion-evidence-v1` 仅按已经复现的旧运行时投影复验。输入为回执 ID、请求 ID、总状态和按已存计划 ordinal 排列的 `component_key`、`processed_count`、`status`。在请求、计划、关联 attempt 与回执结构校验通过后才接受匹配值，标记为已复验旧投影。`verified_by` 可由调用方提供，无法单独识别生产者。有效的旧 `Completed` 可原样用于同请求幂等返回。合法重试可以在旧链头之后追加 v2 回执。
+- 未知 profile、v1 投影不匹配或 v2 全字段不匹配均保留原记录并返回明确的完整性错误。回读错误须传到恢复和完成判断，防止它成为缺回执、待处理或重新执行删除的依据。当前 fixture 规范写过同名 v1 全字段配方，但本次未确认有这一配方生成的历史运行时回执。将来若取得可追溯样本，再单独评审其兼容资格。摘要只提供已知输入的一致性复验，删除保证仍取决于原组件验证。
+
+### 库格式与升级
+
+- 保留 `PRAGMA user_version` 6–12 的正文格式与维护含义。回执表升级作为独立变更记录在现有 `radishmemory_schema_migrations`，采用精确记录 `(13, 0013_deletion_evidence_v2, radishmemory.m0/1)`。预检对每个受支持的正文版本核对完整的基础迁移历史，以及独立记录的有无与对应的精确 DDL。记录、DDL 或版本不匹配时失败关闭。编号 13 专用于回执迁移，后续正文迁移使用独立编号，保留已有回执迁移记录并验证目标形态。
+- 新建库在初始建库事务内采用 v2。已有库先用新版本读取并复验已有回执，再经显式维护升级。升级前需停写、退出使用该库的旧进程并保留可恢复副本。v7 与正文迁移未完成的 v8 先完成各自正文维护。已冻结的删除请求与删除 checkpoint 可原样留存至回执表升级后，并沿原请求继续。实现须证明回执升级可在既有协调锁与合法 checkpoint 边界完成，避免互相要求先完成。升级成功前，新请求及需要追加回执的原请求在任何删除副作用前被阻止。仍可只读复验回执及幂等返回已复验的 `Completed`。
+- 在单个独占 SQLite 事务内重建回执表，保留主键、唯一约束、请求与 attempt 外键以及前一回执自引用。新表同时容纳 v1 和 v2，逐列核对复制结果后才替换原表，校验外键与精确 schema 后提交迁移记录。全程以原值保留旧快照。事务失败时整批回滚。提交后现有版本按 `SchemaDrift` 拒绝重新打开。回退需按升级前隔离副本恢复，并先处理升级后的新业务写入。
+
+### 已完成的离线验证
+
+沿用上批三份合成库，在明文 v6、加密 v11 和旧回执迁移前后四份只读快照中，按持久化字段生成草案 canonical JSON。Python 独立复算的四个结果与现有 Rust canonical JSON 实现一致。调换组件输入顺序，按 `component_key` 规范化后结果相同。单独改动复验方法、前一回执 ID 或同一时刻的时间文本时，v2 草案值改变，旧投影值保持原值。
+
+| 合成快照 | 草案全字段 SHA-256 |
+| --- | --- |
+| 明文 v6、旧回执迁移前 v6 与迁移后 v8 | `de84f3dfa068ea5b683454e7654274d84af3e6870aadd981e06368364fec8083` |
+| 加密 v11 | `a3a9908b06c13ba0ff1ffb6280fe95d9363431dc4215ffc4cfe2edb45b0379c9` |
+
+在 v6、v8 和 v11 合成副本上用 SQLite 验证回执表重建。从重建完成点整批回滚后，原 schema、迁移记录、回执和 attempt 均可读回原值。重新执行并提交后，正文版本、原回执及 attempt 各列一致，外键与 SQLite 完整性检查通过。另用仅验证表约束的三回执链确认两条前序引用跨表重建保留，全程启用外键。当前 Rust 库格式探测识别三份原库，均以 `SchemaDrift` 拒绝升级副本。原库文件逐字节复核无变化。
+
+从同一 v6 合成快照分别在回执表重建前后重放仓库现有 v7–v12 正文 DDL。每个目标版本的 `sqlite_schema`、迁移记录、回执与 attempt 一致，表约束接受 v2 并拒绝未知 profile。这项试验只覆盖 SQL 层，应用的正文迁移、绑定复验和恢复 checkpoint 仍需集成验证。
+
+### 确认后的实施验收
+
+同步 M0 schema、fixture 契约和 core codec，并将 v1 读回资格与 v2 新写入规则固化为合成向量。覆盖明文 v6、已迁移加密 v8–v12、两种回执表形态与正文迁移的组合，以及新建、旧读、迁移事务中断、同请求追加混合版本链和重复开启。验证仅编辑旧投影未覆盖字段的 v2 回执在写入与回读被拒绝，v1 结果明确保持有限覆盖，且历史摘要不匹配拦住恢复与完成判断。加密对象、索引和原请求的检查沿用现有契约。原生操作按有限批次另行审批。
+
+<a id="deletion-evidence-v2-implementation"></a>
+
+### v2 实施与验收
+
+生产明文、显式加密和 M0 runner 都使用 core 的全字段编码。SQLite 在写入事务内分别校验输入和从持久化 attempt 重建的对象，旧库按原计划顺序复验 v1。回执摘要错误沿直接读回、恢复查询、幂等重试和召回格式切换的完成判定传播。已校验回执的 profile 表明覆盖范围。
+
+已有库在桌面工作线程对应的维护入口显示 `Upgrade deletion receipts…`。确认界面说明停写、升级前备份和旧客户端重开限制。库 bootstrap、普通打开、刷新与正文迁移沿原入口执行，已有库的回执升级由确认动作单独触发。加密升级在对象认证和已有排他会话下提交，保留原请求及删除 checkpoint。删除在显式升级前报告 `EvidenceUpgradeRequired`，已复验完成的原请求仍可幂等返回原回执。
+
+用新版 SQLite adapter 打开上批由旧应用实际生成的 v6、v8 和 v11 合成副本。原 v1 均通过复验。由相同资料重新计算的 v2 得到上述独立向量，调换组件输入顺序后的结果一致。显式升级后重开得到原 v1 回执。上一版只读格式探测拒绝三个应用了实际迁移的副本，原合成库的完整文件摘要一致。这项复验只涉及 SQLite 与 core。加密认证与协调由使用合成 provider 的应用回归覆盖。
+
+加密应用回归覆盖 v8 迁移后尚有失败 v1 回执的原请求、v11 删除意图已提交和执行后尚未写入回执的两种 checkpoint。升级前尝试继续均返回错误，升级后原对象状态和 attempt 计数与升级前一致。用原请求重试可完成删除，v8 原请求的新 v2 回执引用既有 v1 链头。仅改动持久化的复验方法时，直接读回、恢复查询和幂等重试都发现摘要错误。另有 760×520 headless 确认回归。macOS 实窗与真实 Keychain 在原生批次单独取证。
+
+本轮 `CARGO_NET_OFFLINE=true ./scripts/check-repo.sh` 通过，467 项 Rust 测试通过、14 项忽略。M0 fixture 契约通过 12 场景、86 操作和 12 个指标 gate。`git diff --check` 通过。
+
+11 月 23 日在 macOS 分别验证了两种旧库取消、确认升级和重开。明文 v6 保留原 v1，随后一次新删除写出可复算的 v2。加密 v11 使用既有 Keychain 测试项，重开后原 v1 可复算，活动来源可逐字节回读。两库的正文 `user_version` 均保持原值。已执行但尚无回执的加密请求另有封存检查点，其原生恢复待验。[明文升级结果](../evaluation/phase1-local-library-quality.md#macos-plaintext-receipt-result)、[加密升级结果](../evaluation/phase1-encrypted-receipt-upgrade-native.md#native-result)、[原请求恢复](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-checkpoint-result)
+
 ## 工作区与下一步
 
 上一批 verify / rebuild 已提交为 `543108e`，本批删除实现随后提交为 `292ed57`；未 push、未执行远程 CI、未启动 GUI / VM / 长期服务。测试清理各自的隔离库、子进程和端口，保留常规编译缓存与任务专用临时验证日志，不纳入 Git。当批下一步为历史未完成删除请求的迁移兼容，再按当前状态评估并推进 application 数据流接入，再完成 macOS 宿主、真实 Keychain 及集中跨平台验收；具体系统操作须另行授权。

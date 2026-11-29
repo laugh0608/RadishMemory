@@ -6,6 +6,8 @@ use radishmemory_core::DeleteRequest;
 /// Owned read results, released only after the final key and object checks.
 /// Contains no key/session and does not authorize abandonment or deletion.
 pub struct LibraryReadSnapshot {
+    pub deletion_evidence_upgrade_required: bool,
+    pub recall_profile: radishmemory_sqlite::RecallProfile,
     pub sources: Vec<SourceLineageSummary>,
     pub selected_lineage_id: Option<Identifier>,
     pub selected_source_id: Option<Identifier>,
@@ -31,6 +33,9 @@ pub(crate) fn snapshot(
     preferred_lineage: Option<&Identifier>,
     mut load_existing: impl FnMut() -> std::result::Result<KeyEncryptionKey, SourceVaultError>,
 ) -> Result<LibraryReadSnapshot> {
+    let _cost = radishmemory_sqlite::read_cost::span(
+        radishmemory_sqlite::read_cost::Stage::SnapshotRefresh,
+    );
     if request.namespace_id().as_str() != namespace {
         return Err(SourceVaultError::new(
             SourceVaultErrorCode::MetadataMismatch,
@@ -62,10 +67,14 @@ pub(crate) fn snapshot(
         reader.database.pending_abandonment_target()
     })?;
     let deletion_requests = reader.unfinished_delete_requests(request.namespace_id())?;
-    let rechecked_key = crate::key_read_observation::call(
-        crate::key_read_observation::Operation::Release,
-        &mut load_existing,
-    )?;
+    let rechecked_key = {
+        let _cost =
+            radishmemory_sqlite::read_cost::span(radishmemory_sqlite::read_cost::Stage::KeyLoad);
+        crate::key_read_observation::call(
+            crate::key_read_observation::Operation::Release,
+            &mut load_existing,
+        )?
+    };
     if !reader.key.same_key(&rechecked_key) {
         return Err(SourceVaultError::new(
             SourceVaultErrorCode::KeyReadbackMismatch,
@@ -77,6 +86,8 @@ pub(crate) fn snapshot(
     // Recheck after any potentially long system prompt, before result release.
     reader.authenticated_sources()?;
     Ok(LibraryReadSnapshot {
+        deletion_evidence_upgrade_required: reader.database.deletion_evidence_upgrade_required()?,
+        recall_profile: reader.database.recall_profile()?,
         sources,
         selected_lineage_id,
         selected_source_id,

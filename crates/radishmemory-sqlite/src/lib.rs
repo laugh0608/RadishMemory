@@ -14,10 +14,17 @@ mod error;
 #[cfg(feature = "fixture-runner")]
 mod fixture_runner;
 mod legacy_deletion;
+mod library_format;
 mod memory_store;
 mod migration;
+#[doc(hidden)]
+pub mod read_cost;
+mod recall_codec;
+mod recall_profile;
+mod recall_repair;
 mod source_capture;
 mod source_catalog;
+mod source_citation;
 mod source_store;
 mod source_vault_key;
 mod source_vault_migration;
@@ -41,7 +48,10 @@ pub use error::{
 };
 #[cfg(feature = "fixture-runner")]
 pub use fixture_runner::FixtureDeletionFailure;
+pub use library_format::{LibraryFormat, inspect_library_format};
 pub use migration::SQLITE_SCHEMA_VERSION;
+pub use recall_profile::RecallProfile;
+pub use source_citation::ResolvedSourceCitation;
 pub use source_vault_key::{KeyInitializationTransaction, SourceVaultKeyDatabase};
 pub use source_vault_migration::{BodyMigrationDatabase, BodyMigrationItem, BodyMigrationState};
 
@@ -52,24 +62,89 @@ pub struct SqliteDatabase {
 }
 
 impl SqliteDatabase {
+    pub fn deletion_evidence_upgrade_required(&self) -> Result<bool, SqliteError> {
+        Ok(!migration::evidence_v2_enabled(&self.connection)?)
+    }
+
+    /// Upgrade an existing bound plaintext library under its writer lock.
+    pub fn upgrade_deletion_evidence(
+        &mut self,
+        namespace: &radishmemory_core::Identifier,
+    ) -> Result<(), SqliteError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Exclusive)
+            .map_err(SqliteError::storage)?;
+        library_format::require_v6(&tx)?;
+        source_vault_key::verify_plaintext_facts(&tx, namespace.as_str())?;
+        migration::upgrade_evidence(&tx, SQLITE_SCHEMA_VERSION)?;
+        tx.commit().map_err(SqliteError::storage)
+    }
+
     /// Opens or creates a database, verifies the runtime, and applies migrations.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, SqliteError> {
+        let _cost = read_cost::span(read_cost::Stage::ReaderOpen);
         let connection = Connection::open(path).map_err(SqliteError::open)?;
         Self::initialize(connection)
     }
 
-    fn initialize(mut connection: Connection) -> Result<Self, SqliteError> {
+    fn initialize(connection: Connection) -> Result<Self, SqliteError> {
         let schema_version = migration::preflight(&connection)?;
+        Self::initialize_from(connection, schema_version)
+    }
+
+    fn initialize_from(
+        mut connection: Connection,
+        schema_version: i64,
+    ) -> Result<Self, SqliteError> {
         configure_connection(&connection)?;
         let capabilities = capability::probe(&connection)?;
         migration::migrate_from(&mut connection, schema_version)?;
-        derived_index::verify(&connection)?;
-        source_capture::verify_origin_bindings(&connection)?;
+        Self::verify_initialized(&connection)?;
 
         Ok(Self {
             connection,
             capabilities,
         })
+    }
+
+    /// Opens an existing v6 library without creating or upgrading a database.
+    pub fn open_current(path: &Path) -> Result<Self, SqliteError> {
+        let mut connection =
+            library_format::open_existing(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        library_format::require_delete_journal(&connection)?;
+        configure_connection(&connection)?;
+        let capabilities = capability::probe(&connection)?;
+        let readback = connection.transaction().map_err(SqliteError::storage)?;
+        library_format::require_v6(&readback)?;
+        Self::verify_initialized(&readback)?;
+        readback.commit().map_err(SqliteError::storage)?;
+        Ok(Self {
+            connection,
+            capabilities,
+        })
+    }
+
+    /// Initializes a new file, failing if its name is already occupied.
+    pub fn create_new(path: &Path) -> Result<Self, SqliteError> {
+        let path = library_format::resolve_database_path(path)?;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(SqliteError::open_path)?;
+        let connection =
+            library_format::open_existing(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        let version = migration::preflight(&connection)?;
+        if version != 0 {
+            return Err(SqliteError::unsupported_schema_version(version, 0));
+        }
+        Self::initialize_from(connection, version)
+    }
+
+    fn verify_initialized(connection: &Connection) -> Result<(), SqliteError> {
+        derived_index::verify(connection)?;
+        source_capture::verify_origin_bindings(connection)
     }
 
     /// Returns the adapter schema version established by migration.
@@ -100,6 +175,60 @@ impl SqliteDatabase {
     pub fn verify_recall_derivations(&self) -> Result<(), SqliteError> {
         source_capture::verify_origin_bindings(&self.connection)?;
         derived_index::verify(&self.connection)
+    }
+
+    pub fn recall_profile(&self) -> Result<RecallProfile, SqliteError> {
+        recall_profile::read(&self.connection)
+    }
+
+    /// Explicit atomic upgrade/downgrade of a healthy library's derived FTS.
+    /// Historical body versions, facts and receipts are never changed.
+    pub fn change_recall_profile(
+        &mut self,
+        target: RecallProfile,
+    ) -> Result<RecallProfile, SqliteError> {
+        self.change_recall_profile_with_check(target, |_| Ok(()))
+    }
+
+    fn change_recall_profile_with_check(
+        &mut self,
+        target: RecallProfile,
+        before_commit: impl FnOnce(&Connection) -> Result<(), SqliteError>,
+    ) -> Result<RecallProfile, SqliteError> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(SqliteError::storage)?;
+        if migration::preflight(&transaction)? != i64::from(SQLITE_SCHEMA_VERSION) {
+            return Err(SqliteError::schema_drift(None));
+        }
+        source_vault_key::verify_plaintext_bodies(&transaction)?;
+        recall_profile::require_completed_deletions(&transaction)?;
+        recall_profile::verify_index(&transaction)?;
+        if recall_profile::read(&transaction)? != target {
+            recall_profile::replace_schema(&transaction, target)?;
+            derived_index::rebuild(&transaction)?;
+        }
+        migration::verify_schema_definition(&transaction, SQLITE_SCHEMA_VERSION)?;
+        derived_index::verify(&transaction)?;
+        recall_profile::verify_index(&transaction)?;
+        before_commit(&transaction)?;
+        transaction.commit().map_err(SqliteError::storage)?;
+        let readback = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(SqliteError::storage)?;
+        migration::preflight(&readback)?;
+        source_capture::verify_origin_bindings(&readback)?;
+        derived_index::verify(&readback)?;
+        let actual = recall_profile::read(&readback)?;
+        if actual != target {
+            return Err(SqliteError::conflict(
+                SqliteStorageReason::RecallProfileChanged,
+            ));
+        }
+        readback.commit().map_err(SqliteError::storage)?;
+        Ok(actual)
     }
 
     #[cfg(test)]

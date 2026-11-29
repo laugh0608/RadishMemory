@@ -124,6 +124,7 @@ impl Candidate {
     }
 }
 
+#[derive(Default)]
 struct Catalog {
     recall_rows: BTreeMap<RecallKey, RecallRow>,
     projections: BTreeMap<String, ProjectionRow>,
@@ -132,21 +133,23 @@ struct Catalog {
 
 impl Catalog {
     fn load(connection: &Connection) -> Result<Self, SqliteError> {
-        Self::load_with(connection, &load_source_artifact)
+        Self::load_with(connection, &load_source_artifact, None)
     }
 
     fn load_with(
         connection: &Connection,
         load_source: SourceLoader<'_>,
+        request: Option<&LocalSearchRequest>,
     ) -> Result<Self, SqliteError> {
+        let _cost = crate::read_cost::span(crate::read_cost::Stage::CatalogLoad);
         verify_source_tips(connection, load_source)?;
-        let mut catalog = Self {
-            recall_rows: BTreeMap::new(),
-            projections: BTreeMap::new(),
-            candidates: BTreeMap::new(),
-        };
-        catalog.load_sources(connection, load_source)?;
-        catalog.load_memories(connection, load_source)?;
+        let mut catalog = Self::default();
+        catalog.load_sources(connection, load_source, request)?;
+        catalog.load_memories(
+            connection,
+            load_source,
+            request.is_some_and(LocalSearchRequest::includes_memories),
+        )?;
         Ok(catalog)
     }
 
@@ -154,6 +157,7 @@ impl Catalog {
         &mut self,
         connection: &Connection,
         load_source: SourceLoader<'_>,
+        request: Option<&LocalSearchRequest>,
     ) -> Result<(), SqliteError> {
         let mut statement = connection
             .prepare(
@@ -196,11 +200,13 @@ impl Catalog {
                 content: fragment.params().content.as_str().to_owned(),
             };
             insert_unique(&mut self.recall_rows, key.clone(), row)?;
-            insert_unique(
-                &mut self.candidates,
-                key,
-                Candidate::source(fragment, &source),
-            )?;
+            if request.is_some_and(|request| request.includes_source(&source)) {
+                insert_unique(
+                    &mut self.candidates,
+                    key,
+                    Candidate::source(fragment, &source),
+                )?;
+            }
         }
         Ok(())
     }
@@ -209,6 +215,7 @@ impl Catalog {
         &mut self,
         connection: &Connection,
         load_source: SourceLoader<'_>,
+        include_candidates: bool,
     ) -> Result<(), SqliteError> {
         let mut statement = connection
             .prepare(
@@ -255,7 +262,9 @@ impl Catalog {
                 content: value.content.text().as_str().to_owned(),
             };
             insert_unique(&mut self.recall_rows, key.clone(), row)?;
-            insert_unique(&mut self.candidates, key, Candidate::memory(record))?;
+            if include_candidates {
+                insert_unique(&mut self.candidates, key, Candidate::memory(record))?;
+            }
         }
         Ok(())
     }
@@ -283,7 +292,7 @@ pub(crate) fn rebuild_with_sources(
             )
             .map_err(SqliteError::storage)?;
     }
-    let expected = Catalog::load_with(connection, load_source)?;
+    let expected = Catalog::load_with(connection, load_source, None)?;
     connection
         .execute("DELETE FROM radishmemory_recall_fts", [])
         .map_err(SqliteError::storage)?;
@@ -316,11 +325,21 @@ pub(crate) fn verify(connection: &Connection) -> Result<(), SqliteError> {
     verify_catalog(connection, &expected)
 }
 
+/// Check the canonical inputs that produce tips and memory projections without
+/// using their persisted derivations. Managed source fragments are checked separately.
+pub(crate) fn verify_rebuild_inputs(connection: &Connection) -> Result<(), SqliteError> {
+    expected_source_tips_with(connection, &load_source_artifact)?;
+    Catalog::default().load_memories(connection, &load_source_artifact, false)
+}
+
 pub(crate) fn verify_with_sources(
     connection: &Connection,
     load_source: SourceLoader<'_>,
 ) -> Result<(), SqliteError> {
-    verify_catalog(connection, &Catalog::load_with(connection, load_source)?)
+    verify_catalog(
+        connection,
+        &Catalog::load_with(connection, load_source, None)?,
+    )
 }
 
 fn verify_source_tips(
@@ -423,8 +442,19 @@ pub(crate) fn search_with_sources(
     request: &LocalSearchRequest,
     load_source: SourceLoader<'_>,
 ) -> Result<Vec<LocalSearchHit>, SqliteError> {
-    let catalog = Catalog::load_with(connection, load_source)?;
+    let catalog = Catalog::load_with(connection, load_source, Some(request))?;
     verify_catalog(connection, &catalog)?;
+    let preparation_cost = crate::read_cost::span(crate::read_cost::Stage::QueryPreparation);
+    let expression = match crate::recall_profile::read(connection)? {
+        crate::RecallProfile::LegacyUnicode61 => fts_expression(request.query().as_str()),
+        crate::RecallProfile::HanPhraseV1 => {
+            let Some(expression) = crate::recall_codec::expression(request.query().as_str())?
+            else {
+                return Ok(Vec::new());
+            };
+            expression
+        }
+    };
     let eligible = catalog
         .candidates
         .iter()
@@ -435,8 +465,8 @@ pub(crate) fn search_with_sources(
         return Ok(Vec::new());
     }
     populate_search_eligibility(connection, &eligible)?;
-
-    let expression = fts_expression(request.query().as_str());
+    drop(preparation_cost);
+    let match_cost = crate::read_cost::span(crate::read_cost::Stage::FtsMatch);
     let query_result = (|| {
         let mut statement = connection
             .prepare(
@@ -465,6 +495,7 @@ pub(crate) fn search_with_sources(
         .map_err(SqliteError::search);
     let keys = query_result?;
     cleanup_result?;
+    drop(match_cost);
 
     let mut hits = Vec::with_capacity(request.top_k().min(eligible.len()));
     for key in keys {
@@ -639,10 +670,14 @@ pub(crate) fn update_memory_record(
 }
 
 fn verify_catalog(connection: &Connection, expected: &Catalog) -> Result<(), SqliteError> {
+    let _cost = crate::read_cost::span(crate::read_cost::Stage::DerivedValidation);
     let actual_projections = load_actual_projections(connection)?;
     let actual_recall_rows = load_actual_recall_rows(connection)?;
     if actual_projections != expected.projections || actual_recall_rows != expected.recall_rows {
         return Err(derived_mismatch());
+    }
+    if crate::recall_profile::read(connection)? == crate::RecallProfile::HanPhraseV1 {
+        crate::recall_profile::verify_index(connection)?;
     }
     Ok(())
 }
@@ -675,6 +710,27 @@ fn load_actual_projections(
 fn load_actual_recall_rows(
     connection: &Connection,
 ) -> Result<BTreeMap<RecallKey, RecallRow>, SqliteError> {
+    let profile = crate::recall_profile::read(connection)?;
+    if profile == crate::RecallProfile::HanPhraseV1 {
+        let mut statement = connection
+            .prepare("SELECT content, han_terms, word_terms FROM radishmemory_recall_fts")
+            .map_err(SqliteError::storage)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(SqliteError::storage)?;
+        for row in rows {
+            let (content, han, words) = row.map_err(SqliteError::storage)?;
+            if crate::recall_codec::fields(&content) != (han, words) {
+                return Err(derived_mismatch());
+            }
+        }
+    }
     let mut statement = connection
         .prepare(
             "SELECT object_kind, object_id, namespace_id, sensitivity, content
@@ -729,20 +785,19 @@ fn insert_recall_row(
     key: &RecallKey,
     row: &RecallRow,
 ) -> Result<(), SqliteError> {
-    let changed = connection
-        .execute(
-            "INSERT INTO radishmemory_recall_fts (
-                 object_kind, object_id, namespace_id, sensitivity, content
-             ) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![
-                key.object_kind,
-                key.object_id,
-                row.namespace_id,
-                row.sensitivity,
-                row.content,
-            ],
-        )
-        .map_err(SqliteError::storage)?;
+    let changed = match crate::recall_profile::read(connection)? {
+        crate::RecallProfile::LegacyUnicode61 => connection.execute(
+            "INSERT INTO radishmemory_recall_fts (object_kind, object_id, namespace_id, sensitivity, content) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![key.object_kind, key.object_id, row.namespace_id, row.sensitivity, row.content],
+        ),
+        crate::RecallProfile::HanPhraseV1 => {
+            let (han, words) = crate::recall_codec::fields(&row.content);
+            connection.execute(
+                "INSERT INTO radishmemory_recall_fts (object_kind, object_id, namespace_id, sensitivity, content, han_terms, word_terms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![key.object_kind, key.object_id, row.namespace_id, row.sensitivity, row.content, han, words],
+            )
+        }
+    }.map_err(SqliteError::storage)?;
     if changed != 1 {
         return Err(derived_mismatch());
     }

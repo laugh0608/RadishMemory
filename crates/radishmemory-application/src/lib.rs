@@ -18,24 +18,43 @@ use radishmemory_core::{
     ActorRef, ActorType, ComponentStatus, DeleteRequestParams, DeletionEvidenceParams,
     DeletionState, DeletionStore, EgressPolicy, EvidenceRef, EvidenceType, Governance,
     LocalDeletionExecution, ProducerRef, ProducerType, RequestedGuarantee, RetentionMode,
-    RetentionRule, SourceCaptureStore, SourceCatalog, SourceFragment, SourceVault, Version,
-    build_local_purge_targets, compute_deletion_evidence_digest,
+    RetentionRule, SourceCaptureStore, SourceCatalog, SourceFragment, SourceLineageState,
+    SourceVault, Version, build_local_purge_targets,
 };
 pub use radishmemory_core::{
-    DeleteRequest, DeletionEvidence, DeletionOverallStatus, Identifier, NonEmptyText, Sensitivity,
-    SourceArtifact, SourceCapture, SourceLineageSummary, SourceVersionSummary, Timestamp,
+    Citation, DeleteRequest, DeletionEvidence, DeletionOverallStatus, Identifier, MediaType,
+    NonEmptyText, Sensitivity, SourceArtifact, SourceCapture, SourceLineageSummary,
+    SourceVersionSummary, Timestamp,
 };
 pub use radishmemory_file_entry::{
     FileCaptureOutcome, FileCaptureReceipt, FileExportReceipt, FileExportRequest, FileReadRequest,
 };
 use radishmemory_sqlite::SqliteDatabase;
 
+pub use capture::{NoteFormat, is_note_producer, note_body_is_valid};
 pub use encrypted::{EncryptedLibrary, EncryptedLibraryLocation};
 pub use error::{
     ApplicationError, ApplicationErrorCode, ApplicationErrorReason, ApplicationOperation,
 };
+pub use radishmemory_sqlite::{LibraryFormat, RecallProfile};
+pub use read::{SOURCE_COMPARISON_LIMIT, SourceCitationEvidence};
+pub use read::{SourceEntry, SourceSavedWithin, SourceSearchFilters};
 
 pub const LOCAL_LIBRARY_HOST_CONTRACT_ID: &str = "radishmemory.phase1-local-library-host/1";
+
+/// Inspect the selected database without opening a library or accessing keys.
+pub fn inspect_library_format(
+    path: &Path,
+    config: &LocalLibraryConfig,
+) -> Result<LibraryFormat, ApplicationError> {
+    radishmemory_sqlite::inspect_library_format(
+        path,
+        config.namespace_id.as_str(),
+        config.deletion.device_id.as_str(),
+        radishmemory_source_vault::PROVIDER_PROFILE,
+    )
+    .map_err(|source| ApplicationError::storage(ApplicationOperation::OpenLibrary, source))
+}
 
 /// Identifier roles requested from the production host runtime.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -162,7 +181,9 @@ impl LocalLibraryConfig {
         segmenter: ProducerRef,
         deletion: LocalDeletionConfig,
     ) -> Result<Self, ApplicationError> {
-        if governance.deletion_state() != DeletionState::Active {
+        if governance.deletion_state() != DeletionState::Active
+            || is_note_producer(&source_producer)
+        {
             return Err(ApplicationError::invalid_configuration());
         }
         Ok(Self {
@@ -196,27 +217,22 @@ impl fmt::Debug for LocalLibraryConfig {
 /// One source-only search hit with a resolvable citation and redacted Debug.
 #[derive(Clone, Eq, PartialEq)]
 pub struct SourceSearchResult {
-    source_id: Identifier,
+    citation: Citation,
     lineage_id: Identifier,
     version: Version,
-    fragment_id: Identifier,
-    byte_start: u64,
-    byte_end: u64,
     title: Option<NonEmptyText>,
     content: NonEmptyText,
 }
 
 impl SourceSearchResult {
     fn from_resolved(fragment: &SourceFragment, source: &SourceArtifact) -> Self {
+        let citation = Citation::for_fragment(fragment);
         let fragment = fragment.params();
         let source = source.params();
         Self {
-            source_id: source.source_id.clone(),
+            citation,
             lineage_id: source.lineage_id.clone(),
             version: source.version,
-            fragment_id: fragment.fragment_id.clone(),
-            byte_start: fragment.byte_start,
-            byte_end: fragment.byte_end,
             title: source.title.clone(),
             content: fragment.content.clone(),
         }
@@ -224,7 +240,12 @@ impl SourceSearchResult {
 
     #[must_use]
     pub const fn source_id(&self) -> &Identifier {
-        &self.source_id
+        self.citation.source_id()
+    }
+
+    #[must_use]
+    pub const fn citation(&self) -> &Citation {
+        &self.citation
     }
 
     #[must_use]
@@ -239,17 +260,17 @@ impl SourceSearchResult {
 
     #[must_use]
     pub const fn fragment_id(&self) -> &Identifier {
-        &self.fragment_id
+        self.citation.fragment_id()
     }
 
     #[must_use]
     pub const fn byte_start(&self) -> u64 {
-        self.byte_start
+        self.citation.byte_start()
     }
 
     #[must_use]
     pub const fn byte_end(&self) -> u64 {
-        self.byte_end
+        self.citation.byte_end()
     }
 
     #[must_use]
@@ -267,12 +288,12 @@ impl fmt::Debug for SourceSearchResult {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("SourceSearchResult")
-            .field("source_id", &self.source_id)
+            .field("source_id", self.source_id())
             .field("lineage_id", &self.lineage_id)
             .field("version", &self.version)
-            .field("fragment_id", &self.fragment_id)
-            .field("byte_start", &self.byte_start)
-            .field("byte_end", &self.byte_end)
+            .field("fragment_id", self.fragment_id())
+            .field("byte_start", &self.byte_start())
+            .field("byte_end", &self.byte_end())
             .field("has_title", &self.title.is_some())
             .field("content_length", &self.content.utf8_len())
             .finish()
@@ -298,6 +319,82 @@ where
         let database = SqliteDatabase::open(database_path).map_err(|source| {
             ApplicationError::storage(ApplicationOperation::OpenLibrary, source)
         })?;
+        Ok(Self {
+            database,
+            runtime,
+            config,
+        })
+    }
+
+    /// Opens an existing v6 library after startup inspection, with no creation or upgrade.
+    pub fn open_current(
+        database_path: &Path,
+        runtime: R,
+        config: LocalLibraryConfig,
+    ) -> Result<Self, ApplicationError> {
+        let database = SqliteDatabase::open_current(database_path).map_err(|source| {
+            ApplicationError::storage(ApplicationOperation::OpenLibrary, source)
+        })?;
+        Ok(Self {
+            database,
+            runtime,
+            config,
+        })
+    }
+
+    /// Create the first local library at a previously unoccupied path.
+    pub fn create_new(
+        database_path: &Path,
+        runtime: R,
+        config: LocalLibraryConfig,
+    ) -> Result<Self, ApplicationError> {
+        let database = SqliteDatabase::create_new(database_path).map_err(|source| {
+            ApplicationError::storage(ApplicationOperation::OpenLibrary, source)
+        })?;
+        Ok(Self {
+            database,
+            runtime,
+            config,
+        })
+    }
+
+    /// Check an existing v6 library without opening it for ordinary reads or writes.
+    pub fn check_recall_repair(
+        database_path: &Path,
+        config: &LocalLibraryConfig,
+    ) -> Result<(), ApplicationError> {
+        SqliteDatabase::check_recall_repair(database_path, &config.namespace_id).map_err(|source| {
+            ApplicationError::storage(ApplicationOperation::CheckRecallRepair, source)
+        })
+    }
+
+    /// Explicitly repair recall after a failed v6 open. A fresh check under
+    /// the writer lock is required even when the host checked before confirmation.
+    pub fn repair_recall(
+        database_path: &Path,
+        runtime: R,
+        config: LocalLibraryConfig,
+    ) -> Result<Self, ApplicationError> {
+        let database = SqliteDatabase::repair_recall(database_path, &config.namespace_id).map_err(
+            |source| ApplicationError::storage(ApplicationOperation::RebuildRecall, source),
+        )?;
+        Ok(Self {
+            database,
+            runtime,
+            config,
+        })
+    }
+
+    pub fn reopen_after_recall_failure(
+        database_path: &Path,
+        runtime: R,
+        config: LocalLibraryConfig,
+    ) -> Result<Self, ApplicationError> {
+        let database =
+            SqliteDatabase::reopen_after_recall_failure(database_path, &config.namespace_id)
+                .map_err(|source| {
+                    ApplicationError::storage(ApplicationOperation::OpenLibrary, source)
+                })?;
         Ok(Self {
             database,
             runtime,
@@ -334,6 +431,43 @@ where
         request: &FileReadRequest,
     ) -> Result<FileCaptureReceipt, ApplicationError> {
         let operation = ApplicationOperation::UpdateSource;
+        let current = self.current_source_for_update(lineage_id)?;
+        let capture = capture::prepare(&mut self.runtime, &self.config, request, Some(current))?;
+        self.capture(&capture, operation)
+    }
+
+    pub fn save_note(
+        &mut self,
+        format: NoteFormat,
+        title: Option<NonEmptyText>,
+        body: String,
+    ) -> Result<FileCaptureReceipt, ApplicationError> {
+        let capture = capture::prepare_note(&mut self.runtime, &self.config, format, title, body)?;
+        self.capture(&capture, ApplicationOperation::ImportNewSource)
+    }
+
+    pub fn correct_note(
+        &mut self,
+        lineage_id: &Identifier,
+        base_source_id: &Identifier,
+        body: String,
+    ) -> Result<FileCaptureReceipt, ApplicationError> {
+        let current = self.current_source_for_update(lineage_id)?;
+        let capture = capture::prepare_note_correction(
+            &mut self.runtime,
+            &self.config,
+            base_source_id,
+            body,
+            current,
+        )?;
+        self.capture(&capture, ApplicationOperation::UpdateSource)
+    }
+
+    fn current_source_for_update(
+        &self,
+        lineage_id: &Identifier,
+    ) -> Result<(SourceLineageState, SourceArtifact), ApplicationError> {
+        let operation = ApplicationOperation::UpdateSource;
         let state = self
             .database
             .resolve_source_lineage(&self.config.namespace_id, lineage_id)
@@ -344,13 +478,7 @@ where
             .load_source_artifact(&self.config.namespace_id, state.current_source_id())
             .map_err(|source| ApplicationError::storage(operation, source))?
             .ok_or_else(|| ApplicationError::source_not_found(operation))?;
-        let capture = capture::prepare(
-            &mut self.runtime,
-            &self.config,
-            request,
-            Some((state, current)),
-        )?;
-        self.capture(&capture, operation)
+        Ok((state, current))
     }
 
     pub fn list_sources(
@@ -375,21 +503,52 @@ where
         read::get_source(&self.database, &self.config, source_id)
     }
 
+    pub fn resolve_source_citations(
+        &mut self,
+        citations: &[Citation],
+        allowed: &[Sensitivity],
+    ) -> Result<Vec<Option<SourceCitationEvidence>>, ApplicationError> {
+        let operation = ApplicationOperation::ResolveSourceCitations;
+        read::validate_citation_batch(citations, allowed)?;
+        let now = self.now(operation)?;
+        let resolved = self
+            .database
+            .resolve_source_citations(&self.config.namespace_id, citations)
+            .map_err(|error| ApplicationError::storage(operation, error))?;
+        Ok(read::visible_citations(resolved, allowed, &now))
+    }
+
     pub fn search_sources(
         &mut self,
         query: NonEmptyText,
         top_k: usize,
         allowed_sensitivities: impl IntoIterator<Item = Sensitivity>,
     ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
+        self.search_sources_filtered(
+            query,
+            top_k,
+            allowed_sensitivities,
+            SourceSearchFilters::default(),
+        )
+    }
+
+    pub fn search_sources_filtered(
+        &mut self,
+        query: NonEmptyText,
+        top_k: usize,
+        allowed_sensitivities: impl IntoIterator<Item = Sensitivity>,
+        filters: SourceSearchFilters,
+    ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
         let now = self.now(ApplicationOperation::SearchSources)?;
-        read::search_sources(
-            &self.database,
+        let request = read::source_search_request(
             &self.config,
             query,
             now,
             top_k,
             allowed_sensitivities,
-        )
+            filters,
+        )?;
+        read::search_sources(&self.database, &request)
     }
 
     pub fn export_source(
@@ -463,14 +622,7 @@ where
         } else {
             DeletionOverallStatus::Failed
         };
-        let evidence_digest = compute_deletion_evidence_digest(
-            &deletion_evidence_id,
-            &request.params().delete_request_id,
-            overall_status,
-            &component_results,
-        )
-        .map_err(|source| ApplicationError::canonical(operation, source))?;
-        let evidence = DeletionEvidence::new(DeletionEvidenceParams {
+        let evidence = DeletionEvidence::seal(DeletionEvidenceParams {
             deletion_evidence_id,
             delete_request_id: request.params().delete_request_id.clone(),
             previous_evidence_id: None,
@@ -481,13 +633,30 @@ where
             started_at,
             finished_at: Some(finished_at),
             verified_by: self.config.deletion.verified_by.clone(),
-            evidence_digest,
+            evidence_digest: (),
         })
         .map_err(|source| ApplicationError::canonical(operation, source))?;
         self.database
             .store_deletion_evidence(&evidence)
             .map_err(|source| ApplicationError::storage(operation, source))?;
         Ok(evidence)
+    }
+
+    pub fn deletion_evidence_upgrade_required(&self) -> Result<bool, ApplicationError> {
+        self.database
+            .deletion_evidence_upgrade_required()
+            .map_err(|source| {
+                ApplicationError::storage(ApplicationOperation::UpgradeDeletionEvidence, source)
+            })
+    }
+
+    /// Explicit maintenance. The caller must first suspend other users of the library.
+    pub fn upgrade_deletion_evidence(&mut self) -> Result<(), ApplicationError> {
+        self.database
+            .upgrade_deletion_evidence(&self.config.namespace_id)
+            .map_err(|source| {
+                ApplicationError::storage(ApplicationOperation::UpgradeDeletionEvidence, source)
+            })
     }
 
     pub fn get_deletion_evidence(
@@ -511,6 +680,23 @@ where
             .rebuild_recall_derivations()
             .map_err(|source| {
                 ApplicationError::storage(ApplicationOperation::RebuildRecall, source)
+            })
+    }
+
+    pub fn recall_profile(&self) -> Result<RecallProfile, ApplicationError> {
+        self.database.recall_profile().map_err(|source| {
+            ApplicationError::storage(ApplicationOperation::InspectRecallProfile, source)
+        })
+    }
+
+    pub fn change_recall_profile(
+        &mut self,
+        target: RecallProfile,
+    ) -> Result<RecallProfile, ApplicationError> {
+        self.database
+            .change_recall_profile(target)
+            .map_err(|source| {
+                ApplicationError::storage(ApplicationOperation::ChangeRecallProfile, source)
             })
     }
 

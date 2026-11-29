@@ -1,5 +1,7 @@
 # RadishMemory MVP 路线图
 
+能力归属、原实施单元与验收读取链见[专题地图](topics.md)；实际能力与近期顺位只以[current](status/current.md)为入口。本文保留阶段目标、依赖与出口，历史实现流水见[整理前快照](status/planning-before-alignment-2026-11-01.md#radishmemory-mvp-路线图)。
+
 ## MVP 要证明的事情
 
 MVP 不以功能数量为目标，而要证明一个可信闭环：
@@ -32,7 +34,7 @@ MVP 不以功能数量为目标，而要证明一个可信闭环：
 
 范围：
 
-- 快速保存短语和 Markdown；
+- [在桌面直接保存短语和 Markdown](adr/0010-phase1-desktop-text-entry.md)，支持原文查看和更正历史；
 - 导入文本、PDF 和常见图片；
 - 原始对象与派生文本分离保存；
 - 全文检索和一个可替换向量索引；
@@ -48,15 +50,25 @@ MVP 不以功能数量为目标，而要证明一个可信闭环：
 - `local_only` 内容在云端调用前失败关闭；
 - 无模型时仍能采集、浏览和搜索。
 
-阶段 1 不把上述范围一次性展开为大批次。首个评审单元已通过 [ADR 0006](adr/0006-phase1-text-markdown-file-entry.md) 冻结用户显式选择的 UTF-8 文本 / Markdown 文件入口、来源身份 / 版本、幂等导入、精确导出、派生重建、删除边界和 18 个合成验收场景；该入口已经通过 Linux、macOS、Windows locked CI 并合入稳定主线。下一评审单元由 [ADR 0007](adr/0007-phase1-local-library-host.md) 冻结本地桌面宿主、一次性文件授权、application service、来源目录、基础 UI 和十二项宿主验收；P1-H02 至 P1-H05 已完成本机实现、三平台真实 picker、当前 `wgpu` locked CI 和 [third-party notices 与条件平台依赖](implementation/phase1-third-party-notices.md)。阶段评审随后通过 [ADR 0008](adr/0008-phase1-encrypted-source-vault.md) 冻结受管原始对象认证加密、一 source version 一密文对象、设备本地 KEK 包装、文件系统 / SQLite 提交协调、v6 inline body migration、删除边界和十八项合成验收；`P1-S02 dependency and cipher review` 又由[专项评审](implementation/phase1-encrypted-source-vault-dependency-review.md)选定 XChaCha20-Poly1305 + STREAM-BE32、AEAD DEK wrap、系统随机、secret zeroization 和 macOS Keychain / Windows Credential Manager / Linux Secret Service 精确 provider。[P1-S03a portable crypto dependency landing](implementation/phase1-source-vault-portable-crypto.md)现已完成 manifest / lockfile / notices 变化、portable dependency graph、AAD codec、known-answer / tamper tests 和合成 random / key seam；[P1-S03b immutable object filesystem adapter](implementation/phase1-source-vault-filesystem.md)现已实现 versioned envelope、应用专用 object / staging capability、durable no-overwrite publish、认证 read-back 与精确 attempt 检查，通过 macOS 本机合成验证及 Windows ARM64 / NTFS 提升权限、普通用户与 ACL 验收，文件身份替换缺陷已修复；Linux ARM64 / ext4 普通用户验收也已通过，对象 filesystem 范围收口；这些证据不代表所有文件系统、真实断电或产品加密链路已通过。[P1-S03c-2 独立 key provider](implementation/phase1-source-vault-key-provider.md) 已完成依赖与实现落地，已有 macOS 构建、合成测试及最小真实 Keychain / GUI 正常链路证据；恢复 / 失败扩展和其它平台真实 key store 与宿主验收仍须按具体范围批准；SQLite 正文迁移已按下述 P1-S04b 切片推进。PDF / 图片解析只能在 encrypted Source Vault 的 adapter、migration 和 host acceptance 完成后另行评审；向量实现和模型 adapter 继续分别审查隐私失败关闭和质量指标。
+阶段 1 不把上述范围一次性展开为大批次。首个评审单元已通过 [ADR 0006](adr/0006-phase1-text-markdown-file-entry.md) 冻结用户显式选择的文本 / Markdown 文件入口、身份 / 版本、导出与删除边界及 18 个合成验收场景；[ADR 0007](adr/0007-phase1-local-library-host.md) 冻结 application service、来源目录、桌面 UI 与十二项宿主验收。[ADR 0008](adr/0008-phase1-encrypted-source-vault.md) 冻结一 source version 一密文对象、认证加密、密钥包装、提交协调、迁移和删除边界；P1-S02 的密码套件和精确 provider 沿用[专项评审](implementation/phase1-encrypted-source-vault-dependency-review.md)。这些是正式合同与进入条件，实际完成范围不在路线图重复维护。
 
-[P1-S04a 密钥初始化协调](implementation/phase1-source-vault-key-bootstrap.md)已建立 SQLite 事务资格证明和 v7 维护 checkpoint；[P1-S04b](implementation/phase1-source-vault-body-migration.md) 已完成维护专用正文迁移 / 恢复首个合成切片；[加密 capture 切片](implementation/phase1-source-vault-capture.md) 又完成维护 v9 的新来源 / 版本提交、认证回读与恢复；[inventory reconciliation](implementation/phase1-source-vault-reconciliation.md) 已完成独立核对、pending 保留和 committed staging link 清理；[显式放弃切片](implementation/phase1-source-vault-abandonment.md) 已完成维护 v10 的放弃决定、精确 orphan retirement 与终态防重放；[verify / rebuild 切片](implementation/phase1-source-vault-maintenance.md) 已完成独立对象认证与派生行修复；[删除执行切片](implementation/phase1-source-vault-deletion.md) 已完成维护 v11 的请求冻结、精确清理及十组件结果；[历史请求兼容](implementation/phase1-source-vault-legacy-deletion.md) 已完成维护 v12 的原请求接管与旧执行凭据验证；[读取切片](implementation/phase1-source-vault-reader.md) 已完成独立认证读取、目录与检索适配；精确导出组合验收已通过；[application 加密用例](implementation/phase1-source-vault-application.md) 已接入显式打开、准备 / 恢复及完整读取 / 导出会话，并已接入保留原请求的 import / update、lineage 删除及 verify / rebuild；[桌面宿主接线](implementation/phase1-source-vault-host.md) 已实现 worker、恢复 UI 与日志抑制并具备合成测试；macOS 最小真实 Keychain / GUI 正常链路已在隔离合成库通过；搜索布局缺陷已修复，派生损坏重启恢复及密文损坏拒绝也已通过；2026-10-09 又完成权限故障下的原请求重试、重启精确放弃与原删除授权恢复，并完成外部 SQLite 持锁下的 GUI 失败恢复及测试 Keychain 项的只读核对。随后不同 bundle ID 的双 GUI 交替和精确导出通过；Prompt 首次误加的常许许可已按追加授权精确撤销，重新交接后真实 `KeyStoreCancelled` 空库打开失败关闭与原 A 读取对照通过。其它系统错误 / 操作阶段、提交 / evidence 中断窗口和集中跨平台检查按[当前状态](status/current.md)推进。该切片不改变默认桌面产品仍以 SQLite v6 inline plaintext body 运行的事实。
+[P1-S03a portable crypto dependency landing](implementation/phase1-source-vault-portable-crypto.md)负责 manifest / lockfile / notices 变化、portable dependency graph、AAD 与密码向量；[P1-S03b immutable object filesystem adapter](implementation/phase1-source-vault-filesystem.md)负责 versioned envelope、对象 / staging capability、durable no-overwrite publish 与认证 read-back。provider、P1-S04a / S04b、capture、维护、删除、读取、application 和 host 的原切片由[专题地图](topics.md#子专题主要归属)串联；平台和完整 P1-S05 验收以原记录与 current 为准，不从独立 adapter 通过推导产品可用。
 
-2026-10-13 已修复 busy 关闭竞争并合并显式加密打开 / 刷新的只读认证会话；macOS secret 查询切换 `SecItemCopyMatching` 后仍有八次提示。2026-10-18 的受限观测保留四读及全部认证检查，D02 确认入口第一读同一调用区间双提示并在第二提示拒绝后失败关闭，系统内部原因仍未知。M01 首次尝试在静态身份前置失败、目标查询为零；后续副本范围 v2 已合成验证并冻结，尚未执行真实 Keychain 访问，不能代表原 app 授权。下一步按[当前后续事项](status/current.md#后续事项)限定是否进行该元数据观察，再补剩余宿主窗口与跨平台检查；P1-S05 未关闭，完整回顾见[10 月 18 日日终记录](status/2026-10-18-source-vault.md)。
+PDF / 图片解析只能在 encrypted Source Vault 的 adapter、migration 和 host acceptance 完成后另行评审；向量实现和模型 adapter 继续分别审查隐私失败关闭和质量指标。默认桌面产品仍以 SQLite v6 inline plaintext body 运行；显式维护 / 加密入口与默认入口的版本和保护范围见 current，不因组织整理改变。M01 身份绑定与暂缓条件、真实系统调用权限、原生失败窗口和跨平台差异继续沿[current 后续事项](status/current.md#后续事项)处理，不能以旧合成、正常退出或历史授权替代。
+
+### 当前有限交付与完整阶段的区别
+
+2026-11-10 所有者确认先收口 macOS 文本资料库的既有用户路径：保存、找回、回源、更正、再次查询、精确导出 / 删除和重开；默认明文与显式加密对象入口按各自证据报告。范围、适用失败路径和出口统一在[质量验收](evaluation/phase1-local-library-quality.md#finite-desktop-closeout)，排期只见[current](status/current.md#后续事项)。启动引导优先，所选质量和成本有界收口后，再作长期项目场景的价值复核。
+
+这一有限批次不等于阶段 1 全部完成，不删除原计划中的 PDF / 图片、向量或直接模型 adapter，也不提前它们的依赖。完整 P1-S05、Q01 / Q04 等跨平台范围与支持矩阵仍独立验收；PDF / 图片继续等待 ADR 0008 原门槛。当前本地摘录式 mock 只验证来源链，不能代替真实模型问答或阶段 2 记忆生命周期。
+
+技术出口后先判断找回、引用、更正 / 删除和维护负担是否满足选定场景，再选一个下一能力或修正当前路径。外部试用、真实个人资料、密钥 / 平台操作和发行仍按各自范围授权；不以继续增加 UI、性能档位或故障实验代替价值判断。
 
 ### 阶段 1 的用户路径与质量补齐
 
-阶段 1 不以格式数量或模型数量证明完成。当前文本能力应先能通过 production 入口完成保存、中文找回、完整目录访问、回源、版本更新、导出与删除，并能在派生损坏后进入受限修复。具体计划见[本地资料库质量验收](evaluation/phase1-local-library-quality.md)，这些场景尚未因文档加入而通过。
+阶段 1 先通过 production 入口验证文本保存、中文找回、完整目录访问、回源、版本更新、导出和删除，并在派生异常时验证受限修复。带出处的本地 mock 问答也沿这条资料路径验收。各场景的实现、合成回归、原生结果及剩余范围见[本地资料库质量验收](evaluation/phase1-local-library-quality.md)。
+
+[ADR 0009](adr/0009-versioned-chinese-recall.md)定义版本化中文短语检索与显式升级 / 降级边界，实施与局部结果见[生产切片](implementation/phase1-chinese-recall.md)。人工标签、原生切换、跨平台和规模成本按 Q01 / Q04 原标准分别验证；实际接续顺序见 current，不从固定样本通过关闭完整质量场景。
 
 扩大资料规模前先建立启动、搜索、导入、重建和内存基线；原始对象加密接入后分别报告对象文件、SQLite / FTS 正文与恢复能力。既有文件 / 宿主合成证据仍按各自实际场景解释，不替代新增质量验收。
 
@@ -150,6 +162,10 @@ MVP 不以功能数量为目标，而要证明一个可信闭环：
 - 所有产品面共用同一个 Memory Engine。
 
 停止线：虚拟形象不能创建独立画像；主动行为不能绕过通知、权限和时间策略。
+
+## 长期研究与连续性验证
+
+[长期记忆研究专题](long-term-memory-research.md)将跨会话找回、更正与历史解释、跨模型使用和受控删除映射到阶段 1 至 3，并将设备 / 恢复连续性归入阶段 4。参数个性化与推理时神经记忆是后置可选研究，不是 MVP 的新增依赖；只有现有基线与评测揭示明确缺口后，才另行评审实验范围。该专题不修改当前阶段顺位、schema 或权限契约。
 
 ## 首批评测指标
 

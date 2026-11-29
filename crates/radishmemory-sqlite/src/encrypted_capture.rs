@@ -49,6 +49,24 @@ pub struct EncryptedCaptureDatabase {
 }
 
 impl EncryptedCaptureDatabase {
+    pub fn deletion_evidence_upgrade_required(&self) -> Result<bool> {
+        Ok(!migration::evidence_v2_enabled(&self.connection)?)
+    }
+
+    /// Preserve authenticated object/deletion checkpoints while upgrading the receipt table.
+    pub fn upgrade_deletion_evidence<E: From<SqliteError>>(
+        &self,
+        before_commit: impl FnOnce() -> std::result::Result<(), E>,
+    ) -> std::result::Result<(), E> {
+        let tx =
+            rusqlite::Transaction::new_unchecked(&self.connection, TransactionBehavior::Exclusive)
+                .map_err(SqliteError::storage)?;
+        migration::upgrade_evidence(&tx, self.version)?;
+        before_commit()?;
+        tx.commit().map_err(SqliteError::storage)?;
+        Ok(())
+    }
+
     pub fn open(
         path: impl AsRef<Path>,
         namespace: &str,
@@ -146,6 +164,7 @@ impl EncryptedCaptureDatabase {
         item: &CaptureObject,
         body: &[u8],
     ) -> Result<Option<SourceArtifact>> {
+        let _cost = crate::read_cost::span(crate::read_cost::Stage::CanonicalValidation);
         if item.state != CaptureObjectState::Committed
             || body.len() as u64 != item.content_length
             || compute_exact_bytes_digest(body).value() != item.digest_value
@@ -167,6 +186,7 @@ impl EncryptedCaptureDatabase {
     /// No inline-body fallback: every active source must be provided by the
     /// authenticated object reader and agree with the stored canonical fields.
     pub fn verify_facts(&self, sources: &[SourceArtifact]) -> Result<()> {
+        let _cost = crate::read_cost::span(crate::read_cost::Stage::CanonicalValidation);
         self.verify_structure()?;
         verify_facts(&self.connection, sources)
     }
@@ -174,10 +194,48 @@ impl EncryptedCaptureDatabase {
     /// Check FTS5's internal index as well as its separately stored content rows.
     /// This FTS5 command performs verification; it does not rebuild the index.
     pub fn verify_recall_index_structure(&self) -> Result<()> {
-        self.connection.execute(
-            "INSERT INTO radishmemory_recall_fts(radishmemory_recall_fts) VALUES('integrity-check')",
-            [],
-        ).map_err(SqliteError::storage)?;
+        let _cost = crate::read_cost::span(crate::read_cost::Stage::DerivedValidation);
+        crate::recall_profile::verify_index(&self.connection)
+    }
+
+    pub fn recall_profile(&self) -> Result<crate::RecallProfile> {
+        crate::recall_profile::read(&self.connection)
+    }
+
+    /// The authenticated coordinator holds this exclusive session through
+    /// pre-commit object revalidation. No body/key/schema-version transition.
+    pub fn change_recall_profile<E: From<SqliteError>>(
+        &self,
+        sources: &[SourceArtifact],
+        target: crate::RecallProfile,
+        before_commit: impl FnOnce() -> std::result::Result<(), E>,
+    ) -> std::result::Result<(), E> {
+        self.verify_facts(sources)?;
+        if self.objects()?.iter().any(|object| {
+            matches!(
+                object.state,
+                CaptureObjectState::Prepared
+                    | CaptureObjectState::Abandoning
+                    | CaptureObjectState::Deleting
+            )
+        }) {
+            return Err(crate::recall_profile::pending().into());
+        }
+        let tx =
+            rusqlite::Transaction::new_unchecked(&self.connection, TransactionBehavior::Exclusive)
+                .map_err(SqliteError::storage)?;
+        crate::recall_profile::require_completed_deletions(&tx)?;
+        self.verify_recall_index_structure()?;
+        if crate::recall_profile::read(&tx)? != target {
+            let load = source_loader(sources)?;
+            crate::recall_profile::replace_schema(&tx, target)?;
+            crate::derived_index::rebuild_with_sources(&tx, &|_, ns, id| load(ns, id))?;
+        }
+        migration::verify_schema_definition(&tx, self.version)?;
+        verify_facts(&tx, sources)?;
+        self.verify_recall_index_structure()?;
+        before_commit()?;
+        tx.commit().map_err(SqliteError::storage)?;
         Ok(())
     }
 
@@ -396,26 +454,10 @@ impl EncryptedCaptureDatabase {
 
     fn verify_structure(&self) -> Result<()> {
         crate::source_vault_key::verify_database_facts(&self.connection, &self.namespace)?;
-        let state: String = self
-            .connection
-            .query_row(
-                "SELECT state FROM radishmemory_source_vault_migration WHERE singleton=1",
-                [],
-                |r| r.get(0),
-            )
-            .map_err(SqliteError::storage)?;
-        if state != "objects_ready" {
+        if !crate::source_vault_migration::body_migration_complete(&self.connection)? {
             return Err(invalid());
         }
-        if self
-            .connection
-            .prepare("SELECT 1 FROM radishmemory_source_bodies LIMIT 1")
-            .map_err(SqliteError::storage)?
-            .exists([])
-            .map_err(SqliteError::storage)?
-        {
-            return Err(invalid());
-        }
+        require_no_inline_bodies(&self.connection)?;
         let deletion_rows = if self.version >= 11 {
             "SELECT source_id FROM radishmemory_source_vault_deletions"
         } else {
@@ -451,6 +493,18 @@ impl EncryptedCaptureDatabase {
         }
         Ok(())
     }
+}
+
+pub(crate) fn require_no_inline_bodies(connection: &Connection) -> Result<()> {
+    if connection
+        .prepare("SELECT 1 FROM radishmemory_source_bodies LIMIT 1")
+        .map_err(SqliteError::storage)?
+        .exists([])
+        .map_err(SqliteError::storage)?
+    {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 fn verify_facts(connection: &Connection, sources: &[SourceArtifact]) -> Result<()> {

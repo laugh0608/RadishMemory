@@ -41,8 +41,27 @@ impl<R: ApplicationRuntime, P: LibraryProvider> Library<R, P> {
         query: NonEmptyText,
         limit: usize,
         sensitivity: [Sensitivity; 1],
+        filters: SourceSearchFilters,
     ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
-        read!(self, search_sources(query, limit, sensitivity))
+        read!(
+            self,
+            search_sources_filtered(query, limit, sensitivity, filters)
+        )
+    }
+    pub(crate) fn get_source(
+        &self,
+        id: &Identifier,
+    ) -> Result<Option<SourceArtifact>, ApplicationError> {
+        read!(self, get_source(id))
+    }
+    pub(crate) fn resolve_source_citations(
+        &mut self,
+        citations: &[Citation],
+    ) -> Result<Vec<Option<SourceCitationEvidence>>, ApplicationError> {
+        read!(
+            self,
+            resolve_source_citations(citations, &[Sensitivity::Personal])
+        )
     }
     pub(crate) fn export_source(
         &self,
@@ -63,6 +82,34 @@ impl<R: ApplicationRuntime, P: LibraryProvider> Library<R, P> {
             Self::Encrypted { library, .. } => library.rebuild_recall().map(|_| ()),
         }
     }
+    pub(crate) fn plain_recall_profile(&self) -> Result<Option<RecallProfile>, ApplicationError> {
+        match self {
+            Self::Plain(library) => library.recall_profile().map(Some),
+            Self::Encrypted { .. } => Ok(None), // Obtained from the authenticated read snapshot.
+        }
+    }
+    pub(crate) fn plain_evidence_upgrade_required(&self) -> Result<bool, ApplicationError> {
+        match self {
+            Self::Plain(library) => library.deletion_evidence_upgrade_required(),
+            Self::Encrypted { .. } => Ok(false), // Encrypted state comes from the authenticated snapshot.
+        }
+    }
+
+    pub(crate) fn upgrade_deletion_evidence(&mut self) -> Result<(), ApplicationError> {
+        read!(self, upgrade_deletion_evidence())
+    }
+
+    pub(crate) fn change_recall_profile(
+        &mut self,
+        target: RecallProfile,
+    ) -> Result<RecallProfile, ApplicationError> {
+        match self {
+            Self::Plain(library) => library.change_recall_profile(target),
+            Self::Encrypted { library, .. } => library
+                .change_recall_profile(target)
+                .map(|report| report.recall_profile),
+        }
+    }
     pub(crate) fn import_new_source(
         &mut self,
         request: &FileReadRequest,
@@ -72,12 +119,8 @@ impl<R: ApplicationRuntime, P: LibraryProvider> Library<R, P> {
             Self::Encrypted {
                 library, capture, ..
             } => {
-                // Worker rejects new mutations while any original request is retained.
-                *capture = Some(Box::new(library.prepare_import_new_source(request)?));
-                let receipt =
-                    library.capture_source(capture.as_ref().expect("prepared capture"))?;
-                *capture = None;
-                Ok(receipt)
+                let prepared = library.prepare_import_new_source(request)?;
+                commit_prepared(library, capture, prepared)
             }
         }
     }
@@ -91,11 +134,40 @@ impl<R: ApplicationRuntime, P: LibraryProvider> Library<R, P> {
             Self::Encrypted {
                 library, capture, ..
             } => {
-                *capture = Some(Box::new(library.prepare_update_source(id, request)?));
-                let receipt =
-                    library.capture_source(capture.as_ref().expect("prepared capture"))?;
-                *capture = None;
-                Ok(receipt)
+                let prepared = library.prepare_update_source(id, request)?;
+                commit_prepared(library, capture, prepared)
+            }
+        }
+    }
+    pub(crate) fn save_note(
+        &mut self,
+        format: NoteFormat,
+        title: Option<NonEmptyText>,
+        body: String,
+    ) -> Result<FileCaptureReceipt, ApplicationError> {
+        match self {
+            Self::Plain(library) => library.save_note(format, title, body),
+            Self::Encrypted {
+                library, capture, ..
+            } => {
+                let prepared = library.prepare_save_note(format, title, body)?;
+                commit_prepared(library, capture, prepared)
+            }
+        }
+    }
+    pub(crate) fn correct_note(
+        &mut self,
+        lineage: &Identifier,
+        base: &Identifier,
+        body: String,
+    ) -> Result<FileCaptureReceipt, ApplicationError> {
+        match self {
+            Self::Plain(library) => library.correct_note(lineage, base, body),
+            Self::Encrypted {
+                library, capture, ..
+            } => {
+                let prepared = library.prepare_correct_note(lineage, base, body)?;
+                commit_prepared(library, capture, prepared)
             }
         }
     }
@@ -201,6 +273,18 @@ impl<R: ApplicationRuntime, P: LibraryProvider> Library<R, P> {
         Ok(())
     }
 }
+fn commit_prepared<R: ApplicationRuntime, P: LibraryProvider>(
+    library: &EncryptedLibrary<R, P>,
+    capture: &mut Option<Box<SourceCapture>>,
+    prepared: SourceCapture,
+) -> Result<FileCaptureReceipt, ApplicationError> {
+    // The worker gates new writes while an original request is held.
+    let request = capture.insert(Box::new(prepared));
+    let receipt = library.capture_source(request)?;
+    *capture = None;
+    Ok(receipt)
+}
+
 pub(crate) fn app_error(error: ApplicationError) -> DesktopError {
     DesktopError::application(&error)
 }

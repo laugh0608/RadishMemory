@@ -4,6 +4,12 @@
 
 客户端与同步服务的产品方向见[官方客户端与同步服务器连接规划](client-server-connection-plan.md)：同一安装包运行时选择官方端点或用户自部署后端，无需重新编译；详细模式、域隔离与后续验收以该专题为准。
 
+长期研究入口：[长期记忆：参数、外部存储与可验证连续性](long-term-memory-research.md)，用于理解参数记忆、持久化边界和后续评测；不替代当前状态或已冻结契约。
+
+整体目标、阶段与能力关系见[专题地图](topics.md)；近期任务由[current 后续事项](status/current.md#后续事项)进入。下列实现 / 平台条目保留原切片导航，历史摘要不作为另一份当前任务状态。
+
+用浏览器打开[架构与进度图](architecture/architecture-map.html)，可以按模块浏览阶段、上下游与验收证据。导图支持单文件离线使用；从仓库内打开可继续查阅节点依据。
+
 ## 建议阅读顺序
 
 1. [当前状态](status/current.md)：现在处于什么阶段、下一步、停止线和当前验证入口。
@@ -26,11 +32,14 @@
 18. [Phase 1 Windows 桌面宿主交互验收](implementation/phase1-windows-host-acceptance.md)：Windows ARM64 可见窗口、原生 picker、重启、脱敏与应用数据 ACL 证据。
 19. [Phase 1 Linux 桌面宿主交互验收](implementation/phase1-linux-host-acceptance.md)：Debian ARM64 / GNOME Wayland 可见窗口、XDG Portal / GTK picker、重启、脱敏与 Unix ACL / mode 证据。
 20. [Phase 1 第三方 notices 与条件平台依赖复核](implementation/phase1-third-party-notices.md)：P1-H05 的 333 项、P1-S03a 的 344 项历史基线及当前两个分发根的 366 项清单、license option、默认字体、bundled SQLite 与 OS 条件面。
+    - [Phase 1 桌面中文显示切片](implementation/phase1-desktop-chinese-display.md)：固定随包字体、来源 / 许可证、字形与排版证据，及独立于中文检索的验收边界。
 21. [ADR 0006：阶段 1 文本 / Markdown 文件入口](adr/0006-phase1-text-markdown-file-entry.md)：显式选择、路径边界、字节、版本、导出、删除和合成验收。
 22. [ADR 0007：阶段 1 本地资料库宿主与显式文件授权](adr/0007-phase1-local-library-host.md)：本地桌面宿主、一次性授权、application service、来源目录、UI 与宿主验收。
 23. [ADR 0008：阶段 1 加密内容寻址 Source Vault](adr/0008-phase1-encrypted-source-vault.md)：原始对象认证加密、内容地址、密钥边界、SQLite 协调、迁移、删除与合成验收。
-24. [Phase 1 加密 Source Vault 依赖与密码套件评审](implementation/phase1-encrypted-source-vault-dependency-review.md)：XChaCha20-Poly1305 / STREAM、DEK wrap、系统随机、secret memory、三平台 key provider 与实现前供应链门禁。
-25. [Phase 1 Source Vault portable crypto 落地记录](implementation/phase1-source-vault-portable-crypto.md)：P1-S03a package、向量、负向测试、三目标依赖图、许可证 / notices 与 advisory 证据。
+24. [ADR 0009：版本化中文检索](adr/0009-versioned-chinese-recall.md)：冻结字符规则、显式派生索引升级、旧客户端拒绝与降级边界。
+25. [ADR 0010：阶段 1 桌面手输资料](adr/0010-phase1-desktop-text-entry.md)：应用内保存、来源绑定、正文更正和历史查阅。
+25. [Phase 1 加密 Source Vault 依赖与密码套件评审](implementation/phase1-encrypted-source-vault-dependency-review.md)：XChaCha20-Poly1305 / STREAM、DEK wrap、系统随机、secret memory、三平台 key provider 与实现前供应链门禁。
+26. [Phase 1 Source Vault portable crypto 落地记录](implementation/phase1-source-vault-portable-crypto.md)：P1-S03a package、向量、负向测试、三目标依赖图、许可证 / notices 与 advisory 证据。
     - [Phase 1 Source Vault filesystem adapter 落地记录](implementation/phase1-source-vault-filesystem.md)：P1-S03b envelope、目录 capability、不可覆盖发布、认证回读、attempt 状态与平台证据限制。
     - [Phase 1 Source Vault key provider 落地记录](implementation/phase1-source-vault-key-provider.md)：精确平台依赖、严格读取、私有 bootstrap 编排与真实密钥库分批验收边界。
     - [Phase 1 Source Vault 密钥初始化协调](implementation/phase1-source-vault-key-bootstrap.md)：P1-S04a SQLite 事务资格、v7 维护 checkpoint、并发、提交失败与恢复限制。
@@ -44,10 +53,16 @@
     - [加密资料库读取切片](implementation/phase1-source-vault-reader.md)：认证读取会话、目录 / 检索复用、精确导出衔接与宿主接入限制。
     - [Phase 1 Source Vault inventory reconciliation](implementation/phase1-source-vault-reconciliation.md)：独立 inventory 核对、pending 状态报告、committed staging link 清理与失败关闭边界。
     - [Phase 1 Source Vault 加密 capture 协调](implementation/phase1-source-vault-capture.md)：v9 请求绑定、原子提交、认证回读、幂等恢复与剩余协调范围。
-26. [参考系统与研究问题](references.md)：可借鉴的公开实现和需要自行验证的问题。
+27. [参考系统与研究问题](references.md)：可借鉴的公开实现和需要自行验证的问题。
 
 ## 质量与历史记录
 
+- 11 月 23 日收尾前的七个提交、两类旧库升级结果、B2 拒绝后的回执与待办行为，以及下次原生回读入口，见[删除回执升级与恢复日终记录](status/2026-11-23-deletion-recovery.md)。
+- [2026-11-15 macOS 文本资料库日终记录](status/2026-11-15-macos-library.md)：当天实现、验收和审阅提交，含启动分流、Q01 / Q03 / Q04、删除回执 v2 与下次准备范围。
+- [2026-11-10 有限交付规划收口](status/2026-11-10-planning-closeout.md)：macOS 文本资料库批次、技术与价值出口、验收缺口分工和静态 / 仓库检查结果。
+- [收口前的接续流水](status/2026-11-10-planning-history.md)：从 current 提取的原接入进展与历史安排，不作为当前排期或授权。
+
+- [2026-10-24 Source Vault 日终记录与后续事项](status/2026-10-24-source-vault.md)：当天九个既有提交、三平台有限原生证据、文档勘误、虚拟机收尾和下一次建议。
 - [2026-10-18 Source Vault 日终记录与后续事项](status/2026-10-18-source-vault.md)：当天四个既有提交、受限观测代码与相关文档复核、D01 / D02 和 M01 副本范围证据，以及下一次继续时的建议。
 - [2026-10-13 Source Vault 日终记录与明日事项](status/2026-10-13-source-vault.md)：当天八个既有提交、busy 关闭 / 只读认证会话 / SecItem 读取的代码与文档复核，以及提示未减少后的有限诊断建议。
 - [2026-10-09 Source Vault 日终记录与明日事项](status/2026-10-09-source-vault.md)：当天四个提交、原请求恢复 / 锁竞争回归与真实系统取消证据复核，以及 10 月 10 日剩余宿主窗口和跨平台检查建议。
@@ -57,14 +72,24 @@
 
 - [2026-09-26 Source Vault 日终记录与明日事项](status/2026-09-26-source-vault.md)：当天七个实现提交、代码与文档复核、读取 / 导出验收及 application 生命周期接入安排。
 - [P1-S05 隔离原生验收计划](evaluation/phase1-source-vault-native-acceptance.md)：显式验收入口、合成 profile 绑定、真实 Keychain / GUI 授权材料及待验场景。
-- [Keychain 重复提示有限诊断与原生关闭方案](evaluation/phase1-keychain-prompt-diagnostic-plan.md)：2026-10-18 受限观测实现、D01 / D02 实测、M01 身份前置失败与副本范围 v2 冻结；空库关闭切片仍仅准备。
-- [阶段 1 本地资料库质量验收计划](evaluation/phase1-local-library-quality.md)：production 入口、中文检索、完整目录、维护恢复、性能、证据与回源的待执行场景。
+- [旧检索格式与最小窗口验收](evaluation/phase1-recall-native-acceptance.md)：独立 LegacyUnicode61 旧库、明文 / 加密切换、中文命中、重开和四份精确导出的 macOS 局部结果。[11 月 15 日复验](evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport)实测双入口 760×520 原生内容区与选定工作流。
+- [Windows / Linux 真实 provider 与 GUI 验收方案](evaluation/phase1-windows-linux-provider-gui-plan.md)：专用普通账户、独立合成库 / slot、串行会话、凭据确认与分层清理范围，以及两平台真实正常链路、重登、导出、删除与保留结果。
+- [Keychain 重复提示有限诊断与原生关闭方案](evaluation/phase1-keychain-prompt-diagnostic-plan.md)：2026-10-18 受限观测实现、D01 / D02 实测、M01 身份前置失败与副本范围 v2 冻结；M01 因源码摘要漂移暂缓，当前构建的空库自然 busy 关闭结果见宿主记录。
+- [阶段 1 本地资料库质量验收](evaluation/phase1-local-library-quality.md)：production 入口、中文检索、目录、派生修复、性能与回源的关闭条件和实际证据，含明文与加密正文的 macOS 原生问答。
+    - [Phase 1 中文找回基线](evaluation/phase1-chinese-retrieval-baseline.md)：固定合成语料、候选相关来源、两种 production 入口与重开 / 重建对照；记录真实漏召回，不替代 Q01 质量门禁。
+    - [Phase 1 中文检索候选与兼容方案](evaluation/phase1-chinese-retrieval-candidates.md)：四种候选的固定语料比较与相邻短语反例；接受范围见 ADR 0009。
+    - [Phase 1 版本化中文检索落地](implementation/phase1-chinese-recall.md)：双入口质量、显式升级 / 降级、旧代码兼容与长文成本。
+- [2026-10-28 中文显示与检索日终记录](status/2026-10-28-chinese-recall.md)：当天全部提交、代码与文档核对、性能限制和下次建议。
+- [2026-11-02 中文找回、成本与原生验收日终记录](status/2026-11-02-chinese-recall.md)：当天四个代码 / 验收提交及最后文档收口、按代码核对的证据更新、保留范围与下次建议。
+- [2026-11-08 桌面资料库与加密问答日终记录](status/2026-11-08-desktop-library.md)：当天的实现和原生验收提交、代码与文档复核及保留范围。
 - [2026-09-15 Source Vault 日终记录与明日事项](status/2026-09-15-source-vault.md)：当天四批提交、文档复核、密钥初始化证据及正文迁移的下一批范围。
 - [2026-09-10 Source Vault 日终记录与明日事项](status/2026-09-10-source-vault.md)：当天提交、代码与文档核对、平台验证、环境收尾及 Linux 下一步。
 - [2026-09-05 项目审阅记录](implementation/2026-09-05-project-review.md)：已复现问题、静态发现、风险、验证边界与待决策事项。
 - [2026-09-03 阶段基线归档](status/2026-09-03-baseline.md)：M0 至 P1-S03a 的历史批次、CI 与依赖证据，不作为当前任务授权或顺位。
 
 ## 治理入口
+
+- [界面与交互评审](governance/agent-collaboration.md#界面与交互评审)记录可选设计工具及源稿、预览和恢复的留档方式。
 
 - [Agent 协作与执行规则](governance/agent-collaboration.md)：工作区、授权、数据边界、验证和交接细则。
 - [仓库治理](governance/repository-governance.md)：规则层级、仓库资产、PR、CI、Ruleset 和同步矩阵。

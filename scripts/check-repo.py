@@ -9,6 +9,8 @@ import json
 import re
 import subprocess
 import sys
+import tomllib
+from datetime import date
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -18,6 +20,7 @@ MAX_PATH_LENGTH = 180
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_AGENT_LINES = 180
 MAX_ACTIVE_DOC_LINES = 500
+ARCHITECTURE_MAP = "docs/architecture/architecture-map.html"
 # Reviewed sink-free logger + panic-payload suppression and isolated regression.
 HOST_LOGGING_POLICY_SHA256 = "22230b4a43bf5637a0522d75b5a2f1ed676b721a15834c9ecb519f95c2922a57"
 # Reviewed fixed-field, opt-in acceptance trace; does not exempt any log/print sink.
@@ -133,6 +136,7 @@ REQUIRED_FILES = (
     "crates/radishmemory-sqlite/src/object_deletion/tests.rs",
     "crates/radishmemory-sqlite/migrations/0011_source_vault_deletion.sql",
     "crates/radishmemory-sqlite/migrations/0012_legacy_body_retirement.sql",
+    "crates/radishmemory-sqlite/migrations/0013_deletion_evidence_v2.sql",
     "crates/radishmemory-sqlite/src/legacy_deletion.rs",
     "crates/radishmemory-source-vault/src/deletion/legacy_tests.rs",
     "docs/implementation/phase1-source-vault-legacy-deletion.md",
@@ -187,6 +191,7 @@ REQUIRED_FILES = (
     "docs/implementation/phase1-source-vault-portable-crypto.md",
     "docs/implementation/phase1-source-vault-filesystem.md",
     "docs/architecture.md",
+    ARCHITECTURE_MAP,
     "docs/evaluation/m0-fixture-contract.md",
     "docs/evaluation/m0-local-memory-loop.md",
     "docs/governance/agent-collaboration.md",
@@ -446,7 +451,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-acceptance-test-support = []
+acceptance-test-support = ["radishmemory-sqlite/acceptance-test-support"]
 
 [dependencies]
 aead-stream.workspace = true
@@ -487,6 +492,7 @@ workspace = true
 
 [features]
 fixture-runner = []
+acceptance-test-support = []
 
 [dependencies]
 radishmemory-core.workspace = true
@@ -834,6 +840,69 @@ def check_markdown_links(
                 )
 
 
+def check_architecture_map(repo_root: Path, errors: list[str]) -> None:
+    path = repo_root / ARCHITECTURE_MAP
+    if not path.is_file():
+        return  # The required-files check reports the missing map.
+    match = re.search(
+        r'<script type="application/json" id="map-data">(.*?)</script>',
+        path.read_text(encoding="utf-8"), re.DOTALL,
+    )
+    if not match:
+        errors.append(f"{ARCHITECTURE_MAP}: missing map-data")
+        return
+    try:
+        data = json.loads(match[1])
+        date.fromisoformat(data["reviewed"])
+        nodes = data["nodes"]
+        by_id = {node["id"]: node for node in nodes}
+        if len(nodes) != len(by_id) or sum(node["parent"] is None for node in nodes) != 1:
+            raise ValueError("expected unique node IDs and one root")
+        for key, (label, href) in data["sources"].items():
+            target = href.partition("#")[0]
+            resolved = (path.parent / target).resolve()
+            if (not label or Path(target).is_absolute()
+                    or not resolved.is_relative_to(repo_root.resolve()) or not resolved.is_file()):
+                raise ValueError(f"{key}: broken repository evidence link {href}")
+        for node_id, node in by_id.items():
+            if not all(isinstance(node[key], str) and node[key].strip()
+                       for key in ("id", "title", "stage", "note", "state")):
+                raise ValueError(f"{node_id}: missing node description or status")
+            if node["state"] not in data["states"]:
+                raise ValueError(f"{node_id}: unknown status")
+            refs = node["refs"]
+            if not isinstance(refs, list) or not refs or set(refs) - data["sources"].keys():
+                raise ValueError(f"{node_id}: missing or unknown evidence")
+            upstream = node["up"]
+            if (not isinstance(upstream, list) or node_id in upstream or
+                    len(set(upstream)) != len(upstream) or set(upstream) - by_id.keys()):
+                raise ValueError(f"{node_id}: invalid upstream references")
+            seen = {node_id}
+            parent = node["parent"]
+            while parent is not None:
+                if parent not in by_id or parent in seen:
+                    raise ValueError(f"{node_id}: missing or cyclic parent {parent}")
+                seen.add(parent)
+                parent = by_id[parent]["parent"]
+        package_nodes = {node["title"]: node for node in nodes if node["parent"] == "packages"}
+        if package_nodes.keys() != FIRST_PARTY_RUST_PACKAGES:
+            raise ValueError("workspace package nodes differ from reviewed Cargo workspace")
+        for name in EXPECTED_CARGO_MANIFESTS:
+            manifest_path = repo_root / name
+            if name == "Cargo.toml" or not manifest_path.is_file():
+                continue
+            manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+            package = manifest["package"]["name"]
+            runtime_deps = set(manifest.get("dependencies", {}))
+            for target in manifest.get("target", {}).values():
+                runtime_deps.update(target.get("dependencies", {}))
+            mapped = {by_id[up]["title"] for up in package_nodes[package]["up"]}
+            if mapped & FIRST_PARTY_RUST_PACKAGES != runtime_deps & FIRST_PARTY_RUST_PACKAGES:
+                raise ValueError(f"{package}: upstream packages differ from Cargo runtime dependencies")
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        errors.append(f"{ARCHITECTURE_MAP}: invalid map-data: {exc}")
+
+
 def check_document_budgets(repo_root: Path, errors: list[str]) -> None:
     for name in ("AGENTS.md", "CLAUDE.md"):
         path = repo_root / name
@@ -859,6 +928,7 @@ def check_agent_contract(repo_root: Path, errors: list[str]) -> None:
 
     required_fragments = (
         "docs/status/current.md",
+        ARCHITECTURE_MAP,
         "docs/governance/agent-collaboration.md",
         "docs/governance/repository-governance.md",
         "MemoryProposal",
@@ -1587,9 +1657,11 @@ def check_phase1_encrypted_source_vault_contract(
         "README.md": (
             "[ADR 0008]",
             "Phase 1 encrypted desktop integration; macOS minimal native loop verified; extended acceptance pending",
-            "一 source version 一密文对象",
+            "每个来源版本独立加密",
             "SQLite v6 inline plaintext body",
-            "不能声明加密 Source Vault 已可用或整个资料库已静态加密",
+            "通过显式入口打开加密对象库",
+            "对象静态加密覆盖受管原始正文",
+            "SQLite FTS 仍保存整文件片段的完整可读正文",
         ),
         "docs/README.md": (
             "ADR 0008：阶段 1 加密内容寻址 Source Vault",
@@ -2015,22 +2087,21 @@ def check_workflow_contract(repo_root: Path, errors: list[str]) -> None:
         "uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0",
         "name: Repo Hygiene",
         "python scripts/check-repo.py --base-ref",
-        "name: Rust Quality (${{ matrix.platform }})",
+        "name: Rust Quality (${{ matrix.platform }} / ${{ matrix.test_scope }})",
+        "        platform: [Linux, macOS, Windows]",
+        "        test_scope: [remaining-workspace, application-and-vault]",
         "          - platform: Linux\n            os: ubuntu-latest",
         "          - platform: macOS\n            os: macos-latest",
         "          - platform: Windows\n            os: windows-latest",
-        "          - platform: Linux\n            os: ubuntu-latest\n            test_scope: workspace\n",
-        "          - platform: macOS\n            os: macos-latest\n            test_scope: workspace\n",
-        "          - platform: Windows\n            os: windows-latest\n            test_scope: workspace-without-source-vault\n",
-        "          - platform: Windows Source Vault\n            os: windows-latest\n            test_scope: source-vault\n",
         "rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt",
         "cargo fmt --all --check",
         "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
-        "cargo test --workspace --all-targets --all-features --locked",
+        "name: Check Rust formatting\n        if: matrix.test_scope == 'remaining-workspace'",
+        "name: Lint Rust workspace\n        if: matrix.test_scope == 'remaining-workspace'",
         "TEST_SCOPE: ${{ matrix.test_scope }}",
         'case "${TEST_SCOPE}" in',
-        "workspace-without-source-vault)\n              cargo test --workspace --exclude radishmemory-source-vault --all-targets --all-features --locked",
-        "source-vault)\n              cargo test --package radishmemory-source-vault --all-targets --all-features --locked",
+        "remaining-workspace)\n              cargo test --workspace --exclude radishmemory-application --exclude radishmemory-source-vault --all-targets --all-features --locked",
+        "application-and-vault)\n              cargo test --package radishmemory-application --package radishmemory-source-vault --all-targets --all-features --locked",
         'echo "Unknown Rust test scope: ${TEST_SCOPE}" >&2\n              exit 1',
         "name: Candidate Quality",
         "RUST_QUALITY_RESULT: ${{ needs.rust-quality.result }}",
@@ -2137,6 +2208,7 @@ def main() -> int:
     check_text_files(REPO_ROOT, paths, errors)
     check_json_files(REPO_ROOT, paths, errors)
     check_markdown_links(REPO_ROOT, paths, errors)
+    check_architecture_map(REPO_ROOT, errors)
     check_document_budgets(REPO_ROOT, errors)
     check_agent_contract(REPO_ROOT, errors)
     check_m0_contract(REPO_ROOT, errors)
