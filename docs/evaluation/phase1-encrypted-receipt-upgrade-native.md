@@ -20,7 +20,7 @@
 
 - 两版分别检查关闭后的原生起始库快照。回执升级前的 SQLite adapter（`0ce38b00e25f87bf7408bf221dce8743fcd0f436`）返回 `EncryptedObjects`，新版按原 ID 复算 v1 成功。数据库完整性与外键检查通过。
 - 在独立的合成 provider 库，匹配绑定能认证读取完整 60 字节。缺失凭据、错误设备绑定、相同绑定下的错密钥分别返回 `KeyMissing`、`KeyMetadataMismatch`、`AuthenticationFailed`。拒绝前后文件摘要一致，合成 provider 创建密钥次数为零。相同的 namespace 和 device 不使两套密文或密钥可以互换。
-- 在该预演库调用显式升级后，`user_version` 仍为 11，只新增迁移记录 `0013_deletion_evidence_v2`。原有业务行、FTS 行、profile 与密文一致，重开可复算原 v1 并读回原文。旧格式探针在升级后返回 `SchemaDrift`。旧版 GUI 兼容性尚未实测。合成应用的逐项结果保存在本机包的 `evidence/rehearsal.txt`。
+- 在该预演库调用显式升级后，`user_version` 仍为 11，只新增迁移记录 `0013_deletion_evidence_v2`。原有业务行、FTS 行、profile 与密文一致，重开可复算原 v1 并读回原文。旧格式探针在升级后返回 `SchemaDrift`，后续桌面窗口结果见[旧客户端重开](#legacy-desktop-reopen)。合成应用的逐项结果保存在本机包的 `evidence/rehearsal.txt`。
 
 ## 原生执行与判定
 
@@ -52,3 +52,18 @@
 系统提示分别出现在 A1 显式打开、A2 显式打开和确认升级，以及 A3 显式打开、搜索和查看原文时。每次均暂停操作，待所有者处理后从原窗口读取结果。A3 输入时曾出现中文输入法候选面板，提交搜索前已核对英文检索词。本批验证了凭据可用时的路径。A 单结束时，有资料时的凭据拒绝、持久化原请求恢复和旧版 GUI 重开仍分别待验。后续[B 单原生结果](phase1-encrypted-deletion-recovery-native.md#native-window-result)记录了已执行但缺回执的原请求恢复。
 
 本机操作包的 `evidence/A-native-session/` 保存了各轮控件状态。三次退出后的快照依次为 `evidence/A-seed-d8mzvn3r/data/`、`evidence/A-upgraded-0cm_6j04/data/` 和 `evidence/A-upgraded-yfekg469/data/`。收尾时 A 清单摘要及其 19 项文件全部复核通过。
+
+<a id="legacy-desktop-reopen"></a>
+
+## 2026-11-29 macOS 旧客户端重开已升级的库
+
+从回执升级实现的父提交 `0ce38b0` 离线构建默认桌面程序，SHA-256 为 `bc6a8146413837db988d54c8eddac7ad2685cac8e3c54f7d8a3dd233927c5cb3`。从[明文 B 窗升级快照](phase1-local-library-quality.md#macos-plaintext-receipt-result)和本页加密 A3 快照各建一份独立副本。两个库都已有迁移记录 `0013_deletion_evidence_v2`，各保留一条已完成的历史 v1 回执。旧格式探针在升级前的对照上分别返回 `Plaintext` 和 `EncryptedObjects`。
+
+| 升级后的输入 | 旧客户端启动结果 | 关闭后的复验 |
+| --- | --- | --- |
+| 明文 v6，数据库 SHA-256 为 `3ec0dcba59038e3fd11076006830985ff29e6414694e4d363dcb69c7adad8c61` | `Local library unavailable`，详细原因为 `database=SchemaDrift / None / SQLite None` | 数据库、profile 均与封存件逐字节一致 |
+| 加密对象 v11，数据库 SHA-256 为 `7194a21470ad9b40103de8c145c5e882a18c36be5f3dccfd2ebce6eea7a43958` | 同一格式错误，未显示来源或显式打开加密对象的入口 | 数据库、profile 和唯一密文与封存件逐字节一致，staging 为空 |
+
+两窗串行，各启动一次，只观察启动结果并正常关闭。窗口中的 Verify 和 Rebuild recall 均禁用。两进程退出码均为 0，副本句柄归零，SQLite 完整性和外键检查通过。原生观察期间未见 Keychain 提示。在独立的无窗口对照中，将同一旧版 worker 的启动命令指向相同内容的副本，两次均返回 `SchemaDrift`，合成 Provider 的构造、读取与创建计数均为 0。
+
+本机 `.tmp/2026-11-29-receipt-old-client.v6SvOxc9/evidence/` 保留构建摘要、升级前后探针对照、两窗控件状态、退出后文件摘要和合成 Provider 计数。此结果覆盖该旧客户端对上述两种升级后格式的启动拒绝。当前客户端刷新遇到系统凭据拒绝后的画面仍待单独验证。
