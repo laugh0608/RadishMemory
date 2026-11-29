@@ -133,6 +133,7 @@ Workflow 使用最小 `contents: read` 权限、禁用 checkout 凭据持久化�
 | Agent 协作或执行边界 | `AGENTS.md`、`CLAUDE.md`、Agent 协作专题、相关检查器或模板 |
 | 当前阶段或临时门禁 | `docs/status/current.md`；公开摘要变化时再更新 README |
 | 产品、架构或记忆语义 | 对应真相源、PR 影响面、兼容与评测 |
+| 模块归属、上下游、阶段或验收范围 | 对应专题与证据、[架构与进度图](../architecture/architecture-map.html)；周期复核见[协作规则](agent-collaboration.md#规划层级与状态维护) |
 | 隐私、同步、外发或删除承诺 | 威胁模型、架构 / 记忆专题、SECURITY、测试与 PR 模板 |
 | RadishMind 协议或所有权 | RadishMind 边界、架构、契约和集成测试 |
 | 许可证或贡献授权 | `LICENSE`、CONTRIBUTING、README |

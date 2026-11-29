@@ -32,6 +32,7 @@ RadishMemory 不是“无限聊天记录”，也不只是向量数据库或传�
 - [协作入口](AGENTS.md)
 - [文档索引](docs/README.md)
 - [当前状态](docs/status/current.md)
+- [架构与进度图（单文件 HTML）](docs/architecture/architecture-map.html)
 - [产品范围](docs/product-scope.md)
 - [系统架构](docs/architecture.md)
 - [记忆模型](docs/memory-model.md)

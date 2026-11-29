@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>RadishMemory · 架构与进度图</title>
+<style>
+:root {
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #202338; background: #f8f9fc; --ink: #202338; --muted: #60667d;
+  --accent: #4948a3; --line: #d8dce7; --paper: #fff; --canvas: #f2f4f9;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header, main, footer { max-width: 1760px; margin: auto; padding-inline: clamp(14px, 3vw, 54px); }
+header { height: 58px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 760; font-size: 19px; letter-spacing: -.04em; }
+.mark { display: grid; gap: 3px; transform: skewY(-12deg); }
+.mark i { display: block; width: 18px; height: 5px; background: var(--accent); border-radius: 2px; }
+.mark i:nth-child(2) { background: #7274cd; }
+.mark i:nth-child(3) { background: #abaee2; }
+nav { margin-left: auto; display: flex; gap: 18px; }
+a { color: var(--accent); text-underline-offset: 3px; }
+nav a { font-size: 13px; text-decoration: none; }
+nav a:hover, .source:hover { text-decoration: underline; }
+.intro { display: flex; gap: 18px; align-items: end; justify-content: space-between; padding-block: 22px 17px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(28px, 3.1vw, 46px); letter-spacing: -.055em; line-height: 1.16; }
+.intro p { margin-top: 7px; color: var(--muted); font-size: 14px; }
+.date { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; }
+button, select { cursor: pointer; }
+button { background: white; color: var(--ink); border: 1px solid var(--line); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, #viewport:focus-visible { outline: 3px solid #6661c8; outline-offset: 2px; }
+button:hover:not(:disabled) { border-color: #8e90b2; }
+button:disabled { cursor: default; opacity: .52; }
+#phases { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; margin: 2px 0 15px; }
+.phase { text-align: left; padding: 8px 12px 9px; border: 0; border-top: 3px solid var(--tone); background: #eef0f6; }
+.phase:hover, .phase[aria-pressed="true"] { background: #e5e6f3; }
+.phase[data-state="partial"] { background: #e8e6fa; }
+.phase small { display: block; color: var(--muted); font-size: 11px; }
+.phase b { display: block; margin-top: 3px; font-size: 14px; font-weight: 650; }
+[data-state] { --tone: #71778c; }
+[data-state="partial"] { --tone: #6255ae; }
+[data-state="verified"] { --tone: #23765e; }
+[data-state="built"] { --tone: #39718e; }
+[data-state="open"] { --tone: #9f601a; }
+[data-state="decided"] { --tone: #5e689c; }
+[data-state="paused"] { --tone: #a65360; }
+[data-state="planned"] { --tone: #858b9c; }
+.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+input, select, .action { background: white; border: 1px solid var(--line); border-radius: 7px; padding: 7px 11px; font-size: 13px; min-height: 35px; color: var(--ink); }
+input { width: clamp(210px, 27vw, 400px); min-width: 0; }
+#expand { margin-left: auto; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) clamp(270px, 25vw, 365px); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: white; }
+.board { min-width: 0; }
+.board-head { display: flex; gap: 8px; align-items: center; padding: 7px 14px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.board-head strong { font-size: 14px; }
+#count { color: var(--muted); font-size: 12px; margin-right: auto; }
+.zoom { width: 29px; height: 27px; border-radius: 5px; font-size: 15px; }
+#percent { min-width: 4ch; font: 12px ui-monospace, monospace; text-align: center; }
+#viewport { height: clamp(405px, calc(100vh - 353px), 960px); overflow: auto; overscroll-behavior: contain; position: relative;
+  background: radial-gradient(circle, #d2d6e4 .85px, transparent 1px) 0 0/16px 16px, var(--canvas); cursor: grab; }
+#viewport.dragging { cursor: grabbing; user-select: none; }
+#tree { display: flex; align-items: center; width: max-content; min-width: 100%; min-height: 100%; padding: 14px 22px; }
+.twig, .children > li { display: flex; align-items: center; position: relative; }
+.children { list-style: none; margin: 0; padding: 0 0 0 24px; position: relative; }
+.children > li { padding: 3px 0 3px 18px; }
+.children::before, .children > li::before, .children > li::after { content: ""; position: absolute; pointer-events: none; }
+.children::before, .children > li::before { left: 0; top: 50%; width: 24px; border-top: 1px solid #a6acc5; }
+.children > li::before { width: 18px; }
+.children > li::after { left: 0; inset-block: 0; border-left: 1px solid #a6acc5; }
+.children > li:first-child::after { top: 50%; }
+.children > li:last-child::after { bottom: 50%; }
+.children > li:only-child::after { display: none; }
+.card { display: flex; background: var(--paper); border: 1px solid #c9cede; border-radius: 7px; width: 226px; flex: none; }
+.card[data-level="0"] { width: 166px; color: white; background: #414185; border-color: #414185; }
+.card[data-level="1"] { width: 178px; background: #f0f0fa; border-color: #b9bdd5; }
+.card.selected { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card button { border: 0; background: transparent; color: inherit; }
+.card button:hover { background: #8788ae20; }
+.pick { border-radius: 7px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-width: 0; flex: 1; text-align: left; padding: 6px 9px; }
+.pick strong { display: block; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.card .fold { border-left: 1px solid #aeb1c54d; min-width: 28px; border-radius: 0 7px 7px 0; }
+.badge { display: inline-flex; align-items: center; gap: 5px; color: #555d74; font-size: 11px; line-height: 1.4; }
+.badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tone); flex: none; }
+.card[data-level="0"] .badge { color: #f3f3ff; }
+.card[data-level="0"] .badge::before { box-shadow: 0 0 0 1px #ffffff83; }
+#detail { border-left: 1px solid var(--line); max-height: calc(clamp(405px, 100vh - 353px, 960px) + 44px); overflow: auto; padding: 18px 20px; }
+.path { margin-bottom: 10px; font-size: 11px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+h2 { font-size: 23px; line-height: 1.3; overflow-wrap: anywhere; letter-spacing: -.03em; }
+.meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--muted); margin: 10px 0; }
+.meta .badge { background: #f0f1f7; padding: 3px 7px; border-radius: 4px; }
+.note { font-size: 14px; line-height: 1.75; }
+.detail-section { margin-top: 14px; padding-top: 11px; border-top: 1px solid #e3e5ee; }
+h3 { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.source { display: block; width: fit-content; font-size: 13px; text-decoration: none; margin-top: 5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { padding: 4px 7px; border-radius: 5px; font-size: 12px; color: #474979; text-align: left; overflow-wrap: anywhere; }
+.empty { padding: 25px; color: var(--muted); }
+footer { margin-block: 10px 22px; font-size: 12px; color: var(--muted); }
+summary { width: fit-content; cursor: pointer; }
+footer p { margin-top: 7px; line-height: 1.7; }
+#legend { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 8px; }
+.mobile-jump { display: none; }
+@media (max-width: 800px) {
+  .workspace { grid-template-columns: minmax(0, 1fr) 240px; }
+  #detail { padding: 15px; }
+  .phase { padding-inline: 7px; }
+}
+@media (max-width: 680px) {
+  header { height: 45px; } nav { gap: 10px; } nav a { font-size: 12px; }
+  .intro { padding-block: 15px 12px; align-items: start; flex-direction: column; gap: 5px; }
+  #phases { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .phase { padding-block: 5px; } .phase b { font-size: 12px; }
+  .toolbar input { flex: 1 1 170px; } #expand { margin-left: 0; }
+  .workspace { display: block; } #detail { border-left: 0; border-top: 1px solid var(--line); max-height: none; }
+  #viewport { height: 53vh; min-height: 280px; }
+  #tree { padding: 12px; } .card { width: 166px; } .card[data-level="0"] { width: 147px; } .card[data-level="1"] { width: 154px; }
+  .children { padding-left: 13px; } .children > li { padding-left: 13px; }
+  .children::before, .children > li::before { width: 13px; }
+  .mobile-jump { display: inline-block; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>RadishMemory</span>
+  <nav aria-label="项目文档"><a href="../architecture.md">系统架构 ↗</a><a href="../status/current.md#后续事项">当前顺位 ↗</a></nav>
+</header>
+<main>
+  <div class="intro">
+    <div><h1>架构与进度图</h1><p>沿树查看模块归属，点选节点追踪上下游与验收依据。</p></div>
+    <span class="date">最近核对 <time id="reviewed"></time></span>
+  </div>
+  <div id="phases" role="group" aria-label="阶段路线，点击定位阶段"></div>
+  <div class="toolbar" role="group" aria-label="架构树工具">
+    <input type="search" id="query" aria-label="搜索模块、阶段或实现" placeholder="搜索模块、阶段或实现">
+    <select id="status" aria-label="筛选节点状态"><option value="">全部状态</option></select>
+    <button class="action" id="reset">返回总览</button>
+    <button class="action" id="expand">展开全树</button>
+  </div>
+  <div class="workspace">
+    <section class="board" aria-label="模块归属树">
+      <div class="board-head"><strong>模块关系</strong><span id="count" role="status"></span><a class="mobile-jump" href="#detail">详情</a>
+        <button class="zoom" id="minus" aria-label="缩小">−</button><span id="percent">100%</span><button class="zoom" id="plus" aria-label="放大">＋</button>
+      </div>
+      <div id="viewport" tabindex="0" aria-label="架构画布，可横向和纵向滚动"><div id="tree"></div></div>
+    </section>
+    <aside id="detail" aria-label="所选节点详情" tabindex="-1"></aside>
+  </div>
+  <noscript>请启用 JavaScript 浏览交互树，或从页首打开系统架构和当前状态。</noscript>
+</main>
+<footer><details><summary>如何读图与维护状态</summary>
+  <div id="legend"></div>
+  <p>树线表示归属。上游提供数据、接口或验收前提，下游列出直接使用方。包与包之间列第一方运行依赖。节点总数包含专题、模块和验收项。</p>
+  <p>图内数据随 HTML 一起保存，可离线浏览。证据链接按仓库目录定位。更新节点与来源、维护频率见<a href="../governance/agent-collaboration.md#规划层级与状态维护">协作规则</a>。</p>
+</details></footer>
+<script type="application/json" id="map-data">
+{
+  "reviewed": "2026-11-29",
+  "states": {
+    "partial": ["部分交付","已有可用切片，节点范围仍有缺口。"],
+    "verified": ["范围已验","所述版本、平台或样本已达到该项判据。"],
+    "built": ["已实现","代码和接口已落地，验收范围见依据。"],
+    "open": ["待验收","已有判据，所列结果仍待取证。"],
+    "decided": ["方案已定","边界或合同已接受，实现按各切片判断。"],
+    "planned": ["规划中","路线图列出了目标，尚待实施。"],
+    "paused": ["暂缓","已有工作因列明的条件暂停。"]
+  },
+  "sources": {
+    "current": ["当前状态与证据","../status/current.md"],
+    "next": ["近期顺位与停止线","../status/current.md#后续事项"],
+    "topics": ["能力专题与验收地图","../topics.md"],
+    "arch": ["系统架构","../architecture.md"],
+    "modules": ["模块与读取维护边界","../architecture.md#当前模块与读取维护边界"],
+    "product": ["产品范围与价值场景","../product-scope.md"],
+    "road": ["MVP 路线图","../mvp-roadmap.md"],
+    "memory": ["记忆模型","../memory-model.md"],
+    "schema": ["M0 Canonical Schema","../schema/m0-canonical-schema.md"],
+    "privacy": ["隐私与威胁模型","../privacy-threat-model.md"],
+    "mind": ["RadishMind 集成边界","../radishmind-boundary.md"],
+    "server": ["客户端与服务器连接规划","../client-server-connection-plan.md"],
+    "research": ["长期记忆与连续性研究","../long-term-memory-research.md"],
+    "govern": ["分支与仓库治理","../governance/repository-governance.md"],
+    "collab": ["协作与进度维护","../governance/agent-collaboration.md"],
+    "m0": ["M0 本地记忆闭环","../adr/0002-m0-local-memory-loop.md"],
+    "zk": ["首个同步信任模式 · ADR 0003","../adr/0003-zero-knowledge-sync-first.md"],
+    "gateway": ["可选 Gateway · ADR 0004","../adr/0004-radishmind-optional-gateway-entry.md"],
+    "stack": ["Rust 模块化单体 · ADR 0005","../adr/0005-m0-implementation-stack.md"],
+    "file": ["文件入口 · ADR 0006","../adr/0006-phase1-text-markdown-file-entry.md"],
+    "host": ["本地资料库宿主 · ADR 0007","../adr/0007-phase1-local-library-host.md"],
+    "vault": ["对象加密合同 · ADR 0008","../adr/0008-phase1-encrypted-source-vault.md"],
+    "han": ["版本化中文检索 · ADR 0009","../adr/0009-versioned-chinese-recall.md"],
+    "note": ["桌面手输资料 · ADR 0010","../adr/0010-phase1-desktop-text-entry.md"],
+    "fixture": ["Fixture 与指标契约","../evaluation/m0-fixture-contract.md"],
+    "m0base": ["M0 至文件入口验收基线","../status/2026-09-03-baseline.md"],
+    "q": ["本地资料库质量验收","../evaluation/phase1-local-library-quality.md"],
+    "finite": ["macOS 有限批次与退出条件","../evaluation/phase1-local-library-quality.md#finite-desktop-closeout"],
+    "startup": ["启动引导原生验收","../evaluation/phase1-local-library-quality.md#desktop-startup-native"],
+    "catalog": ["分页与最小窗口原生记录","../evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport"],
+    "texts": ["手输、筛选与对照原生记录","../evaluation/phase1-local-library-quality.md#macos-text-workflows-760"],
+    "repair": ["明文修复遇读锁后的恢复","../evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native"],
+    "closeout": ["Source Vault 整合清单","../evaluation/phase1-local-library-quality.md#source-vault-closeout"],
+    "credential": ["有资料库的凭据观察","../evaluation/phase1-local-library-quality.md#macos-populated-key-failure-attempt"],
+    "plainreceipt": ["明文旧库回执升级验收","../evaluation/phase1-local-library-quality.md#macos-plaintext-receipt-result"],
+    "encreceipt": ["加密旧库回执升级验收","../evaluation/phase1-encrypted-receipt-upgrade-native.md#native-result"],
+    "resume": ["删除恢复 · 修复后的续跑步骤","../evaluation/phase1-encrypted-deletion-recovery-native.md#native-resume-after-fix"],
+    "labels": ["固定中文语料与人工复核","../evaluation/phase1-chinese-retrieval-baseline.md#q01-human-recheck"],
+    "scale": ["百来源离线性能复验","../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest"],
+    "native": ["P1-S05 原生验收清单","../evaluation/phase1-source-vault-native-acceptance.md"],
+    "platform": ["Windows / Linux 系统凭据与 GUI","../evaluation/phase1-windows-linux-provider-gui-plan.md"],
+    "keyobs": ["Keychain 提示诊断","../evaluation/phase1-keychain-prompt-diagnostic-plan.md"],
+    "deps": ["第一方包与依赖基线","../implementation/m0-rust-dependency-baseline.md"],
+    "notice": ["第三方许可与分发清单","../implementation/phase1-third-party-notices.md"],
+    "font": ["桌面中文显示","../implementation/phase1-desktop-chinese-display.md"],
+    "recall": ["中文检索生产实现","../implementation/phase1-chinese-recall.md"],
+    "cipher": ["密码套件与依赖评审","../implementation/phase1-encrypted-source-vault-dependency-review.md"],
+    "crypto": ["Portable crypto 实现","../implementation/phase1-source-vault-portable-crypto.md"],
+    "fs": ["不可变对象文件系统","../implementation/phase1-source-vault-filesystem.md"],
+    "key": ["三平台 key provider","../implementation/phase1-source-vault-key-provider.md"],
+    "bootstrap": ["密钥初始化协调","../implementation/phase1-source-vault-key-bootstrap.md"],
+    "migrate": ["正文迁移与恢复","../implementation/phase1-source-vault-body-migration.md"],
+    "capture": ["加密 capture 协调","../implementation/phase1-source-vault-capture.md"],
+    "inventory": ["对象清单与引用核对","../implementation/phase1-source-vault-reconciliation.md"],
+    "abandon": ["显式放弃与精确清理","../implementation/phase1-source-vault-abandonment.md"],
+    "maint": ["派生验证与重建","../implementation/phase1-source-vault-maintenance.md"],
+    "delete": ["对象删除与执行证据","../implementation/phase1-source-vault-deletion.md"],
+    "legacy": ["历史删除请求兼容","../implementation/phase1-source-vault-legacy-deletion.md"],
+    "reader": ["认证读取会话","../implementation/phase1-source-vault-reader.md"],
+    "app": ["显式加密 application 用例","../implementation/phase1-source-vault-application.md"],
+    "desktop": ["桌面 worker 与恢复","../implementation/phase1-source-vault-host.md"],
+    "workspace": ["Cargo workspace 清单","../../Cargo.toml"],
+    "cargo-core": ["radishmemory-core · Cargo.toml","../../crates/radishmemory-core/Cargo.toml"],
+    "cargo-file": ["radishmemory-file-entry · Cargo.toml","../../crates/radishmemory-file-entry/Cargo.toml"],
+    "cargo-sqlite": ["radishmemory-sqlite · Cargo.toml","../../crates/radishmemory-sqlite/Cargo.toml"],
+    "cargo-win": ["radishmemory-windows-filesystem · Cargo.toml","../../crates/radishmemory-windows-filesystem/Cargo.toml"],
+    "cargo-vault": ["radishmemory-source-vault · Cargo.toml","../../crates/radishmemory-source-vault/Cargo.toml"],
+    "cargo-app": ["radishmemory-application · Cargo.toml","../../crates/radishmemory-application/Cargo.toml"],
+    "cargo-desktop": ["radishmemory-desktop · Cargo.toml","../../apps/radishmemory-desktop/Cargo.toml"],
+    "cargo-m0": ["radishmemory-m0 · Cargo.toml","../../apps/radishmemory-m0/Cargo.toml"]
+  },
+  "nodes": [
+    {"id": "project", "parent": null, "title": "RadishMemory", "state": "partial", "stage": "阶段 1 · macOS 有限验收", "note": "单机文本资料库已能保存、找回和更正资料。明文与加密旧库的回执升级已在 macOS 验证，新包继续原删除请求的原生回读与恢复仍待验。", "refs": ["current", "finite", "resume"], "up": []},
+    {"id": "library", "parent": "project", "title": "资料库与安全存储", "state": "partial", "stage": "M0 → 阶段 1", "note": "原始字节、来源版本和本机删除证据归资料库管理。当前默认 v6 明文库与显式加密对象库有各自的打开和恢复入口。", "refs": ["arch", "current"], "up": []},
+    {"id": "intake", "parent": "library", "title": "采集入口 · Capture Gateway", "state": "partial", "stage": "M0 / 阶段 1", "note": "文件选取和桌面手输已接入版本化写入。网页、媒体、对话和应用事件属于后续采集范围。", "refs": ["file", "note", "arch"], "up": []},
+    {"id": "snapshot", "parent": "intake", "title": "显式选择与文件快照", "state": "verified", "stage": "P1-I01 · P1-F01–F18", "note": "一次选择一个 .txt 或 .md。快照保留至多 8 MiB 的合法 UTF-8 原始字节，路径留在本次授权范围。文件入口合同有三平台证据。", "refs": ["file", "current"], "up": ["pkg-file"]},
+    {"id": "write", "parent": "intake", "title": "原子写入与版本沿袭", "state": "verified", "stage": "P1-I02 · 默认 v6", "note": "同一 binding 和字节返回既有来源，内容变化新增版本。正文、片段、当前版本和索引在同一事务提交。", "refs": ["file", "arch", "current"], "up": ["snapshot", "pkg-sqlite"]},
+    {"id": "manual", "parent": "intake", "title": "手输资料与正文更正", "state": "verified", "stage": "阶段 1 · ADR 0010", "note": "显式保存笔记或 Markdown，更正后保留原版本。明文常规窗口与加密 760×520 已获 macOS 证据，跨平台手输仍待验。", "refs": ["note", "texts", "current"], "up": ["pkg-app"]},
+    {"id": "later-input", "parent": "intake", "title": "网页、对话与应用事件", "state": "planned", "stage": "后续采集", "note": "长期入口包括 URI、网页、对话和应用事件。各类来源须保留来源身份、用户授权和原始资料。", "refs": ["product", "arch"], "up": []},
+    {"id": "ingest", "parent": "library", "title": "导入处理 · Ingestion Pipeline", "state": "partial", "stage": "M0 → 后续", "note": "现有文本路径建立可回源片段。面向其他媒介的解析、结构化切分与候选提取按各自输入扩展。", "refs": ["arch", "file"], "up": ["intake"]},
+    {"id": "fragments", "parent": "ingest", "title": "文本分段与字节定位", "state": "built", "stage": "M0 / 阶段 1", "note": "M0 合成资料使用确定性片段，当前文件入口保存整文件片段。SourceFragment 绑定来源版本、范围与摘要。", "refs": ["schema", "file"], "up": ["source"]},
+    {"id": "media", "parent": "ingest", "title": "PDF、图片解析与 OCR", "state": "planned", "stage": "阶段 1 · 后置", "note": "计划把页码、图像位置与提取文本绑定。进入评审须先满足加密 Source Vault 的适配器、迁移与宿主验收门槛。", "refs": ["road", "vault"], "up": ["s05"]},
+    {"id": "audio", "parent": "ingest", "title": "音频转写与时间码", "state": "planned", "stage": "后续媒体导入", "note": "将音频原件转为带时间位置的可检索材料，保留到原件的引用。", "refs": ["arch", "product"], "up": ["source"]},
+    {"id": "extract", "parent": "ingest", "title": "分类、实体提取与风险标记", "state": "planned", "stage": "后续处理", "note": "从片段提取语言、项目、人物和时间候选，标记不可信指令。候选进入审查流程。", "refs": ["arch", "privacy"], "up": ["fragments"]},
+    {"id": "vault", "parent": "library", "title": "原始资料 · Source Vault", "state": "partial", "stage": "P1-S01–S05", "note": "管理受管正文、来源版本和完整性。已迁移库逐对象认证加密，SQLite 元数据、整文件片段的 FTS 可读正文仍在对象保护范围外。", "refs": ["vault", "privacy", "current"], "up": ["pkg-core"]},
+    {"id": "source", "parent": "vault", "title": "SourceArtifact 与精确原件", "state": "built", "stage": "M0 / 阶段 1", "note": "每个不可变版本保留来源、字节摘要、时间与治理标签，是片段回源和精确导出的依据。", "refs": ["schema", "arch"], "up": ["pkg-core", "write", "manual"]},
+    {"id": "plain", "parent": "vault", "title": "默认明文库 · SQLite v6", "state": "verified", "stage": "阶段 1 · 默认入口", "note": "LocalLibrary 从 SQLite 行内正文读取受管原件。macOS 已核验明文资料的分页、原文、导出和重开。", "refs": ["current", "q"], "up": ["pkg-sqlite"]},
+    {"id": "crypto", "parent": "vault", "title": "密文对象与平台适配", "state": "partial", "stage": "P1-S02 / S03", "note": "按来源版本独立封装原始对象。密码、对象目录和设备密钥各自有独立实现和验证记录。", "refs": ["cipher", "vault", "current"], "up": []},
+    {"id": "suite", "parent": "crypto", "title": "Portable crypto 与密钥包装", "state": "verified", "stage": "P1-S03a", "note": "每个对象使用独立 DEK，绑定来源、长度、摘要等认证数据。已实现选定的 XChaCha20-Poly1305 STREAM 与 DEK 包装套件并核对向量。", "refs": ["cipher", "crypto"], "up": ["pkg-vault"]},
+    {"id": "objectfs", "parent": "crypto", "title": "不可变对象文件系统", "state": "verified", "stage": "P1-S03b", "note": "对象暂存、不可覆盖发布与认证回读已有 macOS、Windows ARM64 / NTFS、Linux ARM64 / ext4 限定证据。", "refs": ["fs", "current"], "up": ["suite", "pkg-win"]},
+    {"id": "provider", "parent": "crypto", "title": "系统密钥提供器", "state": "verified", "stage": "P1-S03c-2 · 正常链路", "note": "设备 KEK 由 macOS Keychain、Windows Credential Manager 或 Linux Secret Service 提供。三平台选定正常链路已验，其余错误窗口单列。", "refs": ["key", "platform", "current"], "up": ["pkg-vault"]},
+    {"id": "coord", "parent": "vault", "title": "密钥准备与对象事务", "state": "partial", "stage": "P1-S04", "note": "对象发布、SQLite 提交、认证回读依次完成。中断时依据持久化请求与引用恢复。", "refs": ["vault", "app"], "up": ["objectfs", "provider"]},
+    {"id": "bootkey", "parent": "coord", "title": "v7 密钥准备", "state": "built", "stage": "P1-S04a", "note": "在专用维护会话验证正文库与对象目录，将密钥准备资格写入 checkpoint。v7 进入维护引导。", "refs": ["bootstrap"], "up": ["provider", "plain"]},
+    {"id": "migrate", "parent": "coord", "title": "v8 正文迁移", "state": "built", "stage": "P1-S04b", "note": "逐版本验证已发布对象，再提交引用并退役行内正文。只有完成迁移的 v8–v12 才可显式加密打开。", "refs": ["migrate", "current"], "up": ["bootkey", "objectfs"]},
+    {"id": "encwrite", "parent": "coord", "title": "v9 加密写入与重试", "state": "built", "stage": "P1-S04 · capture", "note": "请求绑定到来源版本，密文先发布，引用和规范事实再原子提交，认证回读后交付结果。", "refs": ["capture"], "up": ["migrate"]},
+    {"id": "inventory", "parent": "coord", "title": "清单核对与 v10 显式放弃", "state": "built", "stage": "P1-S04 · 恢复", "note": "核对 inventory 与 committed 引用，报告 pending。明确放弃后才清理精确匹配的对象并持久化终态。", "refs": ["inventory", "abandon"], "up": ["encwrite"]},
+    {"id": "enc-read", "parent": "vault", "title": "加密读取与精确导出", "state": "verified", "stage": "P1-S04 / 阶段 1", "note": "认证读取会话为目录、检索与原件导出提供对象。已有选定平台原生导出证据，绑定、缺 key 或认证错误会关闭该入口。", "refs": ["reader", "app", "platform"], "up": ["migrate", "provider"]},
+    {"id": "export", "parent": "library", "title": "版本导出与删除", "state": "partial", "stage": "M0 / 阶段 1", "note": "导出目标精确到来源版本。本地删除按授权请求展开所管理的范围，保留分组件结果与回执。", "refs": ["file", "delete"], "up": ["source"]},
+    {"id": "exact", "parent": "export", "title": "原件逐字节导出", "state": "verified", "stage": "P1-I03 · 阶段 1", "note": "可选择当前或历史版本，校验内容并发布到空目标。已有 macOS 版本导出和 Windows / Linux 选定正常链路证据。", "refs": ["file", "texts", "platform"], "up": ["source", "pkg-file"]},
+    {"id": "purge", "parent": "export", "title": "DeleteRequest 与版本闭包", "state": "built", "stage": "M0 / P1-I04", "note": "冻结请求、同一来源的所有版本和已展开的记忆依赖，先阻止召回，再执行本机各组件处理。", "refs": ["schema", "file", "delete"], "up": ["source"]},
+    {"id": "objdel", "parent": "export", "title": "v11 删除与 v12 历史接管", "state": "built", "stage": "P1-S04 · 删除", "note": "在原 DeleteRequest 下关闭引用、退役密文并记录组件结果。历史正文缺失时按 v12 契约核对原执行凭据。", "refs": ["delete", "legacy"], "up": ["purge", "encwrite"]},
+    {"id": "receipt", "parent": "export", "title": "DeletionEvidence 与回执升级", "state": "verified", "stage": "阶段 1 · 回执 v2", "note": "v2 可绑定执行并复算摘要。明文和显式加密旧库的 macOS 升级已验，迁移 0013 独立于正文格式版本。", "refs": ["plainreceipt", "encreceipt", "delete"], "up": ["purge"]},
+    {"id": "retrieval", "parent": "project", "title": "检索与上下文", "state": "partial", "stage": "M0 → 阶段 3", "note": "在权限和来源状态约束下检索。当前以本地全文、版本化中文短语与稳定引用为基线。", "refs": ["arch", "recall", "current"], "up": ["fragments"]},
+    {"id": "policy", "parent": "retrieval", "title": "权限与外发 · Policy Engine", "state": "partial", "stage": "M0 → 阶段 3", "note": "本地读取检查 namespace、敏感度、状态与删除资格。首次真实云端调用前还须约束接收方、用途、保留和实际尝试。", "refs": ["privacy", "m0", "mind"], "up": ["pkg-core"]},
+    {"id": "local-policy", "parent": "policy", "title": "本地访问资格与失败关闭", "state": "built", "stage": "M0 / 阶段 1", "note": "删除、撤回、过期及未授权资料受本地资格规则约束。Q05 单独核对正式入口、过滤顺序与可观测证据。", "refs": ["m0", "privacy", "q"], "up": ["pkg-core"]},
+    {"id": "egress", "parent": "policy", "title": "外发授权与最小披露", "state": "decided", "stage": "首次云端调用前", "note": "先按授权过滤并编译最小上下文，限制接收方和中间网关，记录实际尝试。该规则已确定，真实调用尚未交付。", "refs": ["privacy", "road", "gateway"], "up": ["local-policy"]},
+    {"id": "untrusted", "parent": "policy", "title": "导入资料与指令隔离", "state": "partial", "stage": "M0 / 阶段 1 → 后续导入", "note": "Markdown 在现有文件入口只产生来源、片段和索引。外来内容中的指令不能取得工具权限或直接成为 Procedure，后续解析器须延续此边界。", "refs": ["file", "arch", "privacy"], "up": ["snapshot"]},
+    {"id": "audit", "parent": "policy", "title": "日志、审计与诊断", "state": "partial", "stage": "M0 / 阶段 1 → 阶段 3", "note": "采集与删除保留最小审计事实。桌面常规路径抑制敏感日志，模型调用的脱敏 trace 与用量待接入后验证。", "refs": ["desktop", "privacy", "mind"], "up": ["pkg-desktop"]},
+    {"id": "indexes", "parent": "retrieval", "title": "派生索引 · Derived Indexes", "state": "partial", "stage": "M0 → 后续", "note": "全文、当前版本和记忆状态投影可由规范事实重建。扩展索引仍须继承来源敏感度与删除范围。", "refs": ["arch", "privacy"], "up": ["fragments"]},
+    {"id": "fts", "parent": "indexes", "title": "FTS5 与版本化中文短语", "state": "verified", "stage": "阶段 1 · ADR 0009", "note": "LegacyUnicode61 与 HanPhraseV1 按显式流程切换并重建。明文与显式加密入口在固定中文语料上通过对账。", "refs": ["han", "recall", "labels"], "up": ["fragments", "pkg-sqlite"]},
+    {"id": "rebuild", "parent": "indexes", "title": "Verify / Rebuild 派生修复", "state": "verified", "stage": "阶段 1 · 选定 macOS 窗口", "note": "规范事实验真后重建派生数据。默认 v6 的正常修复及读锁失败后恢复、显式加密正常修复已有原生证据。", "refs": ["maint", "repair", "current"], "up": ["source", "fts"]},
+    {"id": "vector", "parent": "indexes", "title": "Embedding 与可替换向量索引", "state": "planned", "stage": "阶段 1 · 完整范围", "note": "向量基线须记录模型、维度和输入版本，同时接受隐私、迁移及质量评审。", "refs": ["road", "arch", "privacy"], "up": ["fragments", "local-policy"]},
+    {"id": "graph", "parent": "indexes", "title": "实体、时间与关系投影", "state": "planned", "stage": "后续派生索引", "note": "实体别名、关系边与时间线从来源和记忆重建，图存储选型取决于评测。", "refs": ["arch", "memory"], "up": ["source", "record"]},
+    {"id": "summary", "parent": "indexes", "title": "摘要、Markdown 投影与缓存", "state": "planned", "stage": "后续派生视图", "note": "摘要、画像、阅读视图与查询缓存继承原资料的治理标签，可重建和撤回。", "refs": ["arch", "memory", "privacy"], "up": ["source", "record"]},
+    {"id": "search", "parent": "retrieval", "title": "检索编排 · Retrieval Orchestrator", "state": "partial", "stage": "M0 → 阶段 3", "note": "本地全文已服务桌面资料找回。混合召回、去重归并与 rerank 仍按评测扩展。", "refs": ["arch", "recall", "road"], "up": ["local-policy", "fts"]},
+    {"id": "filter", "parent": "search", "title": "来源与时间筛选", "state": "verified", "stage": "阶段 1 · macOS", "note": "按资料类型与保存时间筛选，双入口 760×520 的组合筛选、零命中与清除筛选已有原生证据。", "refs": ["texts", "q"], "up": ["fts", "local-policy"]},
+    {"id": "rank", "parent": "search", "title": "混合召回与重排", "state": "planned", "stage": "后续检索", "note": "合并全文、向量、实体与时间候选，按相关度、时效、来源与任务覆盖排序，再向编译器交付。", "refs": ["arch", "road"], "up": ["fts", "vector", "graph", "local-policy"]},
+    {"id": "compiler", "parent": "retrieval", "title": "上下文编译 · Memory Compiler", "state": "partial", "stage": "M0 / 阶段 3", "note": "本地合成闭环已构造 ContextPack 与 citation map。产品级按任务预算选材、截断、冲突解释和跨模型编译仍在路线图中。", "refs": ["schema", "fixture", "road"], "up": ["search"]},
+    {"id": "pack", "parent": "compiler", "title": "ContextPack 与 citation map", "state": "verified", "stage": "M0 · 合成闭环", "note": "冻结对象保留任务、片段、记忆、时间与引用映射。runner 在固定样本内验证本地结果。", "refs": ["schema", "fixture", "m0base"], "up": ["local-policy", "fragments", "record"]},
+    {"id": "budget", "parent": "compiler", "title": "Token 预算与冲突说明", "state": "planned", "stage": "阶段 3", "note": "完整编译器将说明选材、截断、不确定性和证据覆盖，生成模型无关上下文。", "refs": ["arch", "road"], "up": ["pack", "search"]},
+    {"id": "manifest", "parent": "compiler", "title": "OutboundContextManifest", "state": "decided", "stage": "首次云端调用 / 阶段 3", "note": "清单约束 Gateway 与允许的 Provider，调用后记录实际 attempts。当前本地流程没有已发送清单。", "refs": ["privacy", "gateway", "road"], "up": ["pack", "egress"]},
+    {"id": "memory", "parent": "project", "title": "记忆生命周期", "state": "partial", "stage": "M0 → 阶段 2", "note": "M0 已实现候选、决定、记录与追加事件。面向用户的审查收件箱、历史查询和完整控制台属于阶段 2。", "refs": ["memory", "m0", "current"], "up": ["source"]},
+    {"id": "engine", "parent": "memory", "title": "记忆引擎 · Memory Engine", "state": "partial", "stage": "M0 / 阶段 2", "note": "用来源、时间、版本和治理状态表达观察、事实与偏好。用户确认或明确授权的确定性规则决定写入。", "refs": ["memory", "schema"], "up": ["fragments"]},
+    {"id": "proposal", "parent": "engine", "title": "MemoryProposal 候选", "state": "built", "stage": "M0", "note": "规则、解析器或未来的模型可提出 create 或 supersede 候选，携带来源、治理标签与有效时间。", "refs": ["schema", "memory"], "up": ["fragments"]},
+    {"id": "decision", "parent": "engine", "title": "MemoryDecision 审查决定", "state": "built", "stage": "M0", "note": "accept、reject、defer 形成不可变的审查事件，拒绝后保留阻止同证据反复提议所需的最小摘要。", "refs": ["schema", "memory"], "up": ["proposal"]},
+    {"id": "record", "parent": "engine", "title": "MemoryRecord 与状态事件", "state": "built", "stage": "M0", "note": "接受决定生成确认记录。MemoryStateEvent 追加更正、冲突、撤回或过期等状态变化，保留历史版本。", "refs": ["schema", "memory"], "up": ["decision"]},
+    {"id": "time", "parent": "memory", "title": "时间、更正与冲突", "state": "partial", "stage": "M0 / 阶段 2", "note": "以 supersedes、contradicts 和有效时间解释事实变化。M0 历史投影已有合成证据，正式历史查询接口仍待建设。", "refs": ["memory", "fixture", "current"], "up": ["record"]},
+    {"id": "console", "parent": "memory", "title": "记忆控制台与收件箱", "state": "planned", "stage": "阶段 2", "note": "提供候选依据、确认、更正、遗忘、重复抑制与历史视图，衡量人工维护成本。", "refs": ["road", "memory", "product"], "up": ["proposal", "decision", "time", "purge"]},
+    {"id": "types", "parent": "memory", "title": "领域类型与整理", "state": "partial", "stage": "M0 → 阶段 2", "note": "M0 的类型与阶段 2 的完整语义分期交付。海量材料的后台归纳仍只能形成候选或派生投影。", "refs": ["memory", "schema", "road"], "up": ["engine"]},
+    {"id": "rich-types", "parent": "types", "title": "Observation / Claim / Episode / Preference / Procedure", "state": "partial", "stage": "M0 schema / 阶段 2", "note": "M0 schema 定义观察、断言、经历、偏好与程序五类值。完整控制台、各类型的用户操作与评测在阶段 2 建设。", "refs": ["schema", "memory", "road"], "up": ["proposal"]},
+    {"id": "organize", "parent": "types", "title": "后台去重、压缩与整理候选", "state": "planned", "stage": "阶段 2 及后续", "note": "从近期事件归纳或合并候选，评测重复率、污染与错误个人化。", "refs": ["memory", "road"], "up": ["proposal", "record"]},
+    {"id": "continuity", "parent": "memory", "title": "长期连续性研究", "state": "planned", "stage": "长期研究", "note": "以跨会话找回、更正、删除及跨模型一致性检验连续性。参数个性化与推理时记忆留待基线暴露缺口后评审。", "refs": ["research", "road"], "up": ["time", "compiler"]},
+    {"id": "client", "parent": "project", "title": "客户端体验", "state": "partial", "stage": "阶段 1 → 阶段 5", "note": "单用户、单设备的本地桌面宿主承载文本资料工作流。伴侣体验沿用同一个记忆核心。", "refs": ["host", "q", "road"], "up": ["library", "retrieval"]},
+    {"id": "shell", "parent": "client", "title": "桌面宿主与应用用例", "state": "built", "stage": "P1-H02–H05 / P1-S04", "note": "application 组合库操作，桌面 worker 串行持有控制器，UI 只展示返回的快照。", "refs": ["host", "app", "desktop"], "up": ["pkg-app", "pkg-desktop"]},
+    {"id": "guide", "parent": "shell", "title": "格式识别与启动引导", "state": "verified", "stage": "阶段 1 · macOS", "note": "按默认 v6、维护状态、迁移完成或损坏分流。六个隔离原生窗口已覆盖四类启动状态。", "refs": ["startup", "current"], "up": ["plain", "migrate"]},
+    {"id": "picker", "parent": "shell", "title": "一次性系统文件授权", "state": "verified", "stage": "P1-H04 / H05", "note": "导入、更新和导出消费本次 picker 选择。已有 macOS、Windows ARM64、Linux ARM64 的限定交互证据。", "refs": ["host", "current"], "up": ["pkg-desktop"]},
+    {"id": "font", "parent": "shell", "title": "中文字体与最小窗口", "state": "partial", "stage": "阶段 1 · 平台验收", "note": "随包字体与 macOS 760×520 选定流程已有证据。Windows / Linux 的新字体和新增桌面流程仍待复验。", "refs": ["font", "texts", "current"], "up": ["pkg-desktop"]},
+    {"id": "workflows", "parent": "client", "title": "文本资料工作流", "state": "partial", "stage": "阶段 1 · 双入口", "note": "用户可保存、搜索、回到原文、更正、对照、摘录问答、导出和删除。各操作按入口与平台独立验收。", "refs": ["texts", "finite", "current"], "up": ["shell"]},
+    {"id": "catalog", "parent": "workflows", "title": "来源目录、分页与历史", "state": "verified", "stage": "P1-H03 / Q02", "note": "按页获取来源，再按精确版本打开详情。macOS 两种库已验证第 201 条资料、重开和页外回源。", "refs": ["catalog", "current"], "up": ["source", "pkg-app"]},
+    {"id": "citations", "parent": "workflows", "title": "片段回源与跨版本对照", "state": "verified", "stage": "阶段 1 · Q06", "note": "引用绑定版本与字节范围。历史版本仍可对照，删除或失效引用撤下正文，已有 macOS 选定窗口证据。", "refs": ["texts", "q"], "up": ["catalog", "search"]},
+    {"id": "mock", "parent": "workflows", "title": "本地摘录式问答", "state": "verified", "stage": "阶段 1 · macOS", "note": "从已重验且仍当前的证据摘录回答，支持回源及跨窗口刷新。明文和加密库均有选定原生场景。", "refs": ["q", "current"], "up": ["citations", "local-policy"]},
+    {"id": "pending", "parent": "client", "title": "原请求恢复与关闭交互", "state": "open", "stage": "阶段 1 · 失败窗口", "note": "宿主已接入按原请求恢复。新包原生回读、凭据失败后撤回正文、待办请求的取消关闭与重开均须按各自操作单取证。", "refs": ["desktop", "resume", "credential", "next"], "up": ["shell", "objdel"]},
+    {"id": "companion", "parent": "client", "title": "个人伴侣 · Companion Experience", "state": "planned", "stage": "阶段 5", "note": "同一记忆核心支撑连续会话、可编辑 persona、语音与虚拟形象。主动提醒需要用户授权。", "refs": ["road", "arch"], "up": ["engine", "compiler"]},
+    {"id": "sessions", "parent": "companion", "title": "会话恢复与可解释回答", "state": "planned", "stage": "阶段 5", "note": "恢复连续对话，向用户展示回答依据与记住某件事的原因。", "refs": ["road", "product"], "up": ["record", "pack"]},
+    {"id": "persona", "parent": "companion", "title": "Persona、语音与虚拟形象", "state": "planned", "stage": "阶段 5", "note": "用户配置表达方式，形象和语音通过受控接口取用记忆与上下文。", "refs": ["road", "arch"], "up": ["record", "compiler"]},
+    {"id": "reminders", "parent": "companion", "title": "主动提醒与回顾", "state": "planned", "stage": "阶段 5", "note": "在用户授权、通知策略和时间约束范围内触发提醒。", "refs": ["road", "privacy"], "up": ["local-policy", "time"]},
+    {"id": "integration", "parent": "project", "title": "同步与模型集成", "state": "decided", "stage": "阶段 3 / 阶段 4", "note": "模型调用与多设备同步使用独立授权。首个 Mind 接入为可选 Gateway，首个同步模式为零知识服务。两项均有 ADR，产品实现后置。", "refs": ["gateway", "zk", "current"], "up": []},
+    {"id": "model", "parent": "integration", "title": "模型适配 · Model Adapter Layer", "state": "planned", "stage": "阶段 1 直接适配候选 / 阶段 3", "note": "适配 canonical ModelRequest / ModelResponse，处理结构化输出、流、超时、错误和用量。现有桌面问答使用本地摘录 mock。", "refs": ["arch", "road", "mind"], "up": ["pack"]},
+    {"id": "direct", "parent": "model", "title": "直接 Provider 与本地模型", "state": "planned", "stage": "阶段 1–3", "note": "直接适配作为可选基线，阶段 3 比较至少两个云端 Provider 与一个本地模型。云端首次调用需要授权、清单与实际尝试记录。", "refs": ["road", "mind"], "up": ["pack", "egress", "manifest"]},
+    {"id": "mind-gateway", "parent": "model", "title": "RadishMind 可选 Gateway", "state": "decided", "stage": "阶段 3 · ADR 0004", "note": "阶段 3 在 mock 或直接 adapter 基线后接入，只接收获准的最小上下文，返回引用、用量、trace 和候选。记忆审查与写入归 RadishMemory。", "refs": ["gateway", "mind"], "up": ["model", "manifest"]},
+    {"id": "traces", "parent": "model", "title": "用量、实际 attempts 与候选回流", "state": "planned", "stage": "阶段 3", "note": "保留请求关联和脱敏错误记录。返回的模型结果须经 RadishMemory 形成 MemoryProposal，再由既有审查决定处理。", "refs": ["mind", "privacy"], "up": ["manifest"]},
+    {"id": "mind-later", "parent": "model", "title": "受控 Workflow 与共享协议包", "state": "planned", "stage": "首次 Gateway 之后", "note": "受控工作流另行定义短期、最小、可撤销的授权。共享 schema / SDK 待双方真实实现稳定后评审。", "refs": ["mind"], "up": ["mind-gateway"]},
+    {"id": "sync", "parent": "integration", "title": "零知识同步服务", "state": "decided", "stage": "阶段 4 · ADR 0003", "note": "官方或用户自部署服务中继密文对象与加密操作。受信设备持有密钥并做检索、解密和记忆计算。", "refs": ["zk", "server", "privacy"], "up": []},
+    {"id": "endpoints", "parent": "sync", "title": "官方 / 自部署端点与域隔离", "state": "decided", "stage": "阶段 4 · 连接规划", "note": "同一安装包运行时选择实例。兼容发现、凭据、cursor、恢复与删除证据按同步域绑定。服务端和选择界面尚待交付。", "refs": ["server", "zk"], "up": []},
+    {"id": "devices", "parent": "sync", "title": "设备注册、吊销与密钥分发", "state": "planned", "stage": "阶段 4", "note": "在目标域显式授权设备，撤销后阻止新读取并约束未来密钥分发。", "refs": ["zk", "server", "privacy"], "up": ["endpoints"]},
+    {"id": "oplog", "parent": "sync", "title": "密文对象与操作日志复制", "state": "planned", "stage": "阶段 4", "note": "客户端验证完整性、协议、幂等与重放，处理离线并发和冲突，保留来源及版本关系。同步数据流独立于模型调用。", "refs": ["zk", "arch", "road"], "up": ["devices", "source", "record"]},
+    {"id": "replicas", "parent": "sync", "title": "跨设备删除与备份恢复", "state": "planned", "stage": "阶段 4", "note": "传播删除与撤销状态，区分离线设备、备份保留及恢复验证。第二台设备须能复验资料、记忆版本及删除状态。", "refs": ["zk", "privacy", "road"], "up": ["oplog", "purge"]},
+    {"id": "private-server", "parent": "sync", "title": "可信私有服务器模式", "state": "planned", "stage": "首个同步批次之后", "note": "长期架构允许用户显式信任私有服务器解密与计算。首个官方和自部署端点均采用零知识模式，两种信任模式须分别声明。", "refs": ["zk", "privacy", "arch"], "up": []},
+    {"id": "trusted", "parent": "sync", "title": "可选可信计算节点", "state": "planned", "stage": "首个零知识模式之后", "note": "需要解密或语义计算的额外节点须作为独立、显式授权、可撤销的受信设备接入。", "refs": ["zk", "privacy"], "up": ["devices"]},
+    {"id": "delivery", "parent": "project", "title": "交付、质量与评测", "state": "partial", "stage": "阶段 0–5", "note": "从第一方工程包追到质量场景、平台证据和各阶段出口。技术验收、用户价值与发布分别判断。", "refs": ["topics", "finite", "road"], "up": []},
+    {"id": "packages", "parent": "delivery", "title": "Rust 工作区", "state": "built", "stage": "M0 / 阶段 1", "note": "两个应用和六个库组成模块化单体。包节点之间的上游是直接第一方运行依赖，含目标平台条件边。", "refs": ["workspace", "deps"], "up": []},
+    {"id": "pkg-core", "parent": "packages", "title": "radishmemory-core", "state": "built", "stage": "M0 / 阶段 1", "note": "定义 canonical 类型、治理约束、时间、摘要、检索和存储 ports。领域层独立于操作系统、SQLite 与 UI。", "refs": ["cargo-core", "schema"], "up": []},
+    {"id": "pkg-file", "parent": "packages", "title": "radishmemory-file-entry", "state": "built", "stage": "P1-I01–I04", "note": "在允许根约束下读取显式文件、构造快照并精确导出。该包仅引用 core。", "refs": ["cargo-file", "file"], "up": ["pkg-core"]},
+    {"id": "pkg-sqlite", "parent": "packages", "title": "radishmemory-sqlite", "state": "built", "stage": "M0 / 阶段 1", "note": "持久化 canonical facts 与事件，管理迁移、FTS、派生投影、证据及对象协调事务。", "refs": ["cargo-sqlite", "modules"], "up": ["pkg-core"]},
+    {"id": "pkg-win", "parent": "packages", "title": "radishmemory-windows-filesystem", "state": "built", "stage": "P1-S03b · Windows", "note": "从已打开的 Windows 句柄读取卷与文件身份，供对象发布和认证路径检查文件替换。", "refs": ["cargo-win", "fs"], "up": []},
+    {"id": "pkg-vault", "parent": "packages", "title": "radishmemory-source-vault", "state": "built", "stage": "P1-S03 / S04", "note": "实现 portable crypto、对象目录、平台凭据、迁移与对象读写协调。Windows 目标另依赖文件身份包。", "refs": ["cargo-vault", "deps"], "up": ["pkg-core", "pkg-sqlite", "pkg-win"]},
+    {"id": "pkg-app", "parent": "packages", "title": "radishmemory-application", "state": "built", "stage": "P1-H02 / P1-S04", "note": "提供普通和显式加密的资料库用例，组合文件入口、存储与对象库，拥有使用者可调用的生命周期。", "refs": ["cargo-app", "app"], "up": ["pkg-core", "pkg-file", "pkg-sqlite", "pkg-vault"]},
+    {"id": "pkg-desktop", "parent": "packages", "title": "radishmemory-desktop", "state": "built", "stage": "P1-H04 / P1-S04", "note": "桌面应用持有 UI、picker、profile 与串行 worker。业务用例经 application，另直接使用 Source Vault 的 provider、快照和错误类型。", "refs": ["cargo-desktop", "desktop"], "up": ["pkg-app", "pkg-vault"]},
+    {"id": "pkg-m0", "parent": "packages", "title": "radishmemory-m0", "state": "built", "stage": "M0-I04", "note": "独立运行固定合成 suite，使用 fixture-runner 模式编排真实本地 adapter，并产出指标证据。", "refs": ["cargo-m0", "fixture"], "up": ["pkg-core", "pkg-sqlite"]},
+    {"id": "quality", "parent": "delivery", "title": "质量门槛 · Q01–Q08", "state": "partial", "stage": "阶段 1", "note": "按实际生产入口、版本、平台与数据规模分别验收。百来源性能样本和 201 条目录功能各有判据。", "refs": ["q", "finite"], "up": []},
+    {"id": "q01", "parent": "quality", "title": "Q01 中文与中英混合找回", "state": "partial", "stage": "阶段 1 · 固定语料已验", "note": "12 份资料、24 个查询完成人工标签复核和双入口对账。完整 Q01 的相关性与跨平台范围仍开放。", "refs": ["labels", "current"], "up": ["fts"]},
+    {"id": "q02", "parent": "quality", "title": "Q02 完整目录访问", "state": "verified", "stage": "阶段 1 · macOS 选定范围", "note": "双入口已验证 201 条来源和页外访问，更正、导出和删除沿各自场景回读。", "refs": ["catalog", "current"], "up": ["catalog"]},
+    {"id": "q03", "parent": "quality", "title": "Q03 启动失败后的派生维护", "state": "partial", "stage": "阶段 1 · 局部原生验收", "note": "v6 读锁失败与恢复已有 macOS 窗口证据。其它故障与跨平台验证保持各自范围。", "refs": ["repair", "q"], "up": ["rebuild", "guide"]},
+    {"id": "q04", "parent": "quality", "title": "Q04 延迟与资源预算", "state": "partial", "stage": "阶段 1 · 100 来源 / 160 版本", "note": "限定 macOS 离线应用预算已通过，两轮加密五命中 p95 均低于 1 秒。GUI、真实密钥库、千 / 万来源与全平台成本待验。", "refs": ["scale", "current"], "up": ["enc-read", "fts"]},
+    {"id": "q05", "parent": "quality", "title": "Q05 评测与产品语义", "state": "partial", "stage": "阶段 1", "note": "固定中文语料已在两个生产入口对账。过滤与历史查询仍须在正式路径验证，runner 单独编排的证据仅覆盖其自身。", "refs": ["q", "fixture", "labels"], "up": ["local-policy", "pkg-m0"]},
+    {"id": "q06", "parent": "quality", "title": "Q06 回源与旧结果撤回", "state": "partial", "stage": "阶段 1 · macOS 局部", "note": "已验证正文后段、更新删除及跨窗口失效后的刷新。有资料时遇真实凭据失败后的正文撤回仍待取证。", "refs": ["q", "credential", "current"], "up": ["citations", "mock"]},
+    {"id": "q07", "parent": "quality", "title": "Q07 加密保护范围", "state": "partial", "stage": "阶段 1 · P1-S05", "note": "原始对象已认证加密，SQLite / FTS 仍留可读正文。分别核验缺 key、错误 key、损坏、取消和重启。", "refs": ["closeout", "privacy"], "up": ["crypto"]},
+    {"id": "q08", "parent": "quality", "title": "Q08 资产迁移与恢复", "state": "planned", "stage": "待独立方案", "note": "单原件可精确导出。整体迁移、密钥丢失、重装和备份恢复仍需独立契约及演练。", "refs": ["q", "road"], "up": ["exact"]},
+    {"id": "accept", "parent": "delivery", "title": "原生验收与交付出口", "state": "partial", "stage": "阶段 1", "note": "本批收口选定的 macOS 文本资料路径，再由实际使用者复核长期项目价值。完整 P1-S05 和发布保留各自出口。", "refs": ["finite", "current"], "up": []},
+    {"id": "s05", "parent": "accept", "title": "P1-S05 加密宿主整体验收", "state": "open", "stage": "阶段 1 · 扩展验收", "note": "正常链路、部分恢复与损坏窗口已有记录。所有适用失败窗口、平台差异和完整 P1-SF 合同仍待逐项收口。", "refs": ["native", "closeout", "current"], "up": ["coord", "shell"]},
+    {"id": "platforms", "parent": "accept", "title": "Windows / Linux 原生平台", "state": "partial", "stage": "阶段 1 · ARM64", "note": "两轮真实凭据与 GUI 正常链路、重登、导出及本地删除已有证据。新字体、中文格式、新桌面流程与其它故障需分平台复验。", "refs": ["platform", "current"], "up": ["provider", "shell"]},
+    {"id": "native-resume", "parent": "accept", "title": "macOS 删除恢复 · B 单", "state": "open", "stage": "阶段 1 · 原生回读待验", "note": "凭据拒绝后保留原请求已通过合成回归。新包副本离线核对为一次执行、十项结果、零回执，独立原生回读和 B1–B3 仍待验。", "refs": ["resume", "next"], "up": ["objdel", "receipt", "pending"]},
+    {"id": "m01", "parent": "accept", "title": "Keychain 提示诊断 · M01", "state": "paused", "stage": "阶段 1 · 诊断暂停", "note": "D01 / D02 留有限观测。M01 需重新核对身份、源码漂移及冻结范围后再决定恢复。", "refs": ["keyobs", "next"], "up": ["provider"]},
+    {"id": "value", "parent": "accept", "title": "长期项目价值复核", "state": "open", "stage": "有限技术出口之后", "note": "由实际使用者隔时找回保存的决定，核实引用，再更正或删除并重复查询，观察旧内容误用与维护负担。", "refs": ["product", "finite", "next"], "up": ["workflows"]},
+    {"id": "release", "parent": "accept", "title": "发行与外部试用", "state": "planned", "stage": "独立交付出口", "note": "签名发行包、试用范围、分发授权、维护与支持平台需另行确认。", "refs": ["product", "road", "current"], "up": []},
+    {"id": "engineering", "parent": "delivery", "title": "评测与工程治理", "state": "built", "stage": "跨阶段", "note": "仓库检查、依赖复核与合成验收为变更提供可复验入口。具体产品能力仍沿其验收合同判定。", "refs": ["govern", "collab", "fixture"], "up": []},
+    {"id": "suite-m0", "parent": "engineering", "title": "M0 合成评测基线", "state": "verified", "stage": "M0 · 12 个场景", "note": "冻结 fixture 覆盖 86 个有序操作、12 个指标 gate。runner 词项扩展、历史投影和部分断言的证据边界见契约。", "refs": ["fixture", "m0base", "current"], "up": ["pkg-m0"]},
+    {"id": "notices", "parent": "engineering", "title": "供应链与第三方许可", "state": "built", "stage": "P1-H05 / 跨阶段", "note": "锁定依赖图，按分发根核对第三方 notices、字体、bundled SQLite 与条件平台依赖。", "refs": ["notice", "deps"], "up": ["packages"]},
+    {"id": "repo", "parent": "engineering", "title": "分支、CI 与仓库检查", "state": "built", "stage": "跨阶段", "note": "dev 承接串行开发，master 稳定化沿 PR 治理。基线检查覆盖协作入口、文档、fixture 和 Rust 工作区。", "refs": ["govern", "collab"], "up": []},
+    {"id": "roadmap", "parent": "delivery", "title": "阶段路线与出口", "state": "partial", "stage": "阶段 0–5", "note": "路线图定义长期范围和进入条件。当前批次、顺位与停止线可从节点详情打开当前状态查阅。", "refs": ["road", "current"], "up": []},
+    {"id": "phase-0", "parent": "roadmap", "title": "评测基线", "state": "verified", "stage": "阶段 0 · M0 基线", "note": "字段、固定 fixture、Rust 模块边界及本地合成闭环已建立。此处的通过范围为 M0 基线。", "refs": ["m0", "fixture", "m0base"], "up": ["suite-m0"]},
+    {"id": "phase-1", "parent": "roadmap", "title": "单机资料库", "state": "partial", "stage": "阶段 1 · 有限验收", "note": "桌面文本资料和最小原生闭环已建立。当前 macOS 批次继续补失败与恢复证据，完整 P1-S05、PDF / 图片和向量仍开放。", "refs": ["road", "finite", "next"], "up": ["phase-0", "workflows"]},
+    {"id": "phase-2", "parent": "roadmap", "title": "记忆生命周期", "state": "planned", "stage": "阶段 2", "note": "建设完整记忆类型、候选收件箱、时态与冲突，以及用户可操作的记住、更正和遗忘。", "refs": ["road", "memory"], "up": ["phase-1", "engine"]},
+    {"id": "phase-3", "parent": "roadmap", "title": "多模型与上下文", "state": "planned", "stage": "阶段 3", "note": "比较不同 Provider 与本地模型对同一 ContextPack 的结果，扩展编译与外发治理，并按条件接入可选 Gateway。", "refs": ["road", "mind"], "up": ["phase-2", "compiler"]},
+    {"id": "phase-4", "parent": "roadmap", "title": "零知识同步", "state": "planned", "stage": "阶段 4", "note": "同一官方客户端支持官方及自部署端点。验证离线写入、设备吊销、冲突、跨设备删除与第二设备恢复。", "refs": ["road", "zk", "server"], "up": ["sync"]},
+    {"id": "phase-5", "parent": "roadmap", "title": "个人伴侣", "state": "planned", "stage": "阶段 5", "note": "通过统一记忆核心提供连续对话、可编辑 persona、解释、语音形象与获授权的提醒。", "refs": ["road", "product"], "up": ["companion"]}
+  ]
+}
+</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const map = JSON.parse(el("map-data").textContent);
+const byId = new Map(map.nodes.map(node => [node.id, node]));
+const children = new Map(map.nodes.map(node => [node.id, []]));
+const consumers = new Map(map.nodes.map(node => [node.id, []]));
+for (const node of map.nodes) {
+  if (node.parent) children.get(node.parent).push(node.id);
+  for (const id of node.up) consumers.get(id).push(node.id);
+}
+const root = map.nodes.find(node => node.parent === null);
+const branches = map.nodes.filter(node => children.get(node.id).length);
+const query = el("query"), statusFilter = el("status"), viewport = el("viewport");
+const tree = el("tree"), detail = el("detail");
+let opened = new Set();
+let active = root.id;
+let scale = 100;
+
+function element(tag, text, className) {
+  const result = document.createElement(tag);
+  if (text) result.textContent = text;
+  if (className) result.className = className;
+  return result;
+}
+function button(label, className, action) {
+  const result = element("button", label, className);
+  result.type = "button";
+  result.addEventListener("click", action);
+  return result;
+}
+function badge(state) {
+  const result = element("span", map.states[state][0], "badge");
+  result.dataset.state = state;
+  return result;
+}
+function pathTo(id) {
+  const path = [];
+  for (let node = byId.get(id); node; node = byId.get(node.parent)) path.unshift(node.id);
+  return path;
+}
+function detailSection(title) {
+  const section = element("section", "", "detail-section");
+  section.append(element("h3", title));
+  detail.append(section);
+  return section;
+}
+function relations(title, ids) {
+  if (!ids.length) return;
+  const chips = element("div", "", "chips");
+  for (const id of ids) chips.append(button(byId.get(id).title, "chip", () => jump(id)));
+  detailSection(title).append(chips);
+}
+function showDetails() {
+  detail.replaceChildren();
+  if (!active) {
+    detail.append(element("p", "可清除筛选后重新选择节点。", "note"));
+    return;
+  }
+  const node = byId.get(active);
+  const path = pathTo(active).slice(0, -1).map(id => byId.get(id).title);
+  const meta = element("div", "", "meta");
+  meta.append(badge(node.state), element("span", node.stage));
+  detail.append(element("p", path.join("  /  ") || "项目总览", "path"),
+    element("h2", node.title), meta, element("p", node.note, "note"));
+  const sources = detailSection("查阅依据");
+  for (const ref of node.refs) {
+    const [label, href] = map.sources[ref];
+    const link = element("a", label + " ↗", "source");
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener";
+    sources.append(link);
+  }
+  relations("上游 · 依赖与输入", node.up);
+  relations("下游 · 使用方", consumers.get(active));
+  relations("下级模块", children.get(active));
+  const back = button("回到所选节点", "action mobile-jump", () => reveal(active));
+  detail.append(back);
+  detail.scrollTop = 0;
+}
+function select(id) {
+  const oldCard = el("node-" + active);
+  if (oldCard) {
+    oldCard.classList.remove("selected");
+    oldCard.querySelector(".pick").setAttribute("aria-pressed", "false");
+  }
+  active = id;
+  const card = el("node-" + id);
+  card.classList.add("selected");
+  card.querySelector(".pick").setAttribute("aria-pressed", "true");
+  showDetails();
+  markPhase();
+}
+function reveal(id) {
+  const pick = el("node-" + id)?.querySelector(".pick");
+  if (!pick) return;
+  pick.focus({preventScroll: true});
+  pick.scrollIntoView({block: "nearest", inline: "nearest"});
+}
+function clearFilter() {
+  query.value = "";
+  statusFilter.value = "";
+}
+function jump(id) {
+  clearFilter();
+  for (const parent of pathTo(id).slice(0, -1)) opened.add(parent);
+  active = id;
+  draw();
+  reveal(id);
+}
+function markPhase() {
+  for (const tab of el("phases").children) tab.setAttribute("aria-pressed", String(tab.dataset.id === active));
+}
+function draw() {
+  const words = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const filtering = Boolean(words.length || statusFilter.value);
+  const hits = filtering ? map.nodes.filter(node => {
+    const content = [node.title, node.id, node.stage, node.note, map.states[node.state][0],
+      ...node.refs.map(ref => map.sources[ref][0])].join(" ").toLowerCase();
+    return (!statusFilter.value || node.state === statusFilter.value) && words.every(word => content.includes(word));
+  }) : [];
+  const visible = filtering ? new Set(hits.flatMap(node => pathTo(node.id))) : null;
+  if (filtering) {
+    const titleHits = hits.filter(node => words.every(word => (node.title + " " + node.id).toLowerCase().includes(word)));
+    const preferred = titleHits.length ? titleHits : hits;
+    if (!preferred.some(node => node.id === active)) active = preferred[0]?.id ?? null;
+  }
+  if (!filtering && !active) active = root.id;
+  if (!filtering) {
+    for (const parent of pathTo(active).slice(0, -1)) opened.add(parent);
+  }
+  let count = 0;
+  function branch(id, level) {
+    count++;
+    const node = byId.get(id);
+    const twig = element("div", "", "twig");
+    const card = element("div", "", id === active ? "card selected" : "card");
+    card.dataset.level = level;
+    card.id = "node-" + id;
+    const pick = button("", "pick", () => select(id));
+    pick.title = node.stage;
+    pick.setAttribute("aria-pressed", String(id === active));
+    pick.append(element("strong", node.title), badge(node.state));
+    card.append(pick);
+    twig.append(card);
+    const kids = children.get(id).filter(child => !visible || visible.has(child));
+    if (!kids.length) return twig;
+    const expanded = filtering || opened.has(id);
+    const fold = button(expanded ? "−" : "+", "fold", () => {
+      if (opened.has(id)) {
+        opened.delete(id);
+        if (pathTo(active).includes(id)) active = id;
+      } else {
+        opened.add(id);
+      }
+      draw();
+      el("node-" + id).querySelector(".fold").focus({preventScroll: true});
+    });
+    fold.setAttribute("aria-label", (expanded ? "收起" : "展开") + node.title);
+    fold.setAttribute("aria-expanded", String(expanded));
+    fold.disabled = filtering;
+    card.append(fold);
+    if (expanded) {
+      const group = element("ul", "", "children");
+      for (const child of kids) {
+        const item = element("li");
+        item.append(branch(child, level + 1));
+        group.append(item);
+      }
+      twig.append(group);
+    }
+    return twig;
+  }
+  tree.replaceChildren(visible && !visible.size ? element("p", "没有匹配节点，请调整关键词或状态。", "empty") : branch(root.id, 0));
+  el("count").textContent = filtering ? hits.length + " 个匹配 / " + map.nodes.length + " 个节点" : "已显示 " + count + " / " + map.nodes.length;
+  el("expand").disabled = filtering;
+  el("expand").textContent = branches.every(node => opened.has(node.id)) ? "收起全树" : "展开全树";
+  showDetails();
+  markPhase();
+  if (filtering && active) {
+    const card = el("node-" + active).getBoundingClientRect();
+    const frame = viewport.getBoundingClientRect();
+    viewport.scrollBy(Math.max(0, card.right - frame.right + 12) + Math.min(0, card.left - frame.left - 12),
+      Math.max(0, card.bottom - frame.bottom + 12) + Math.min(0, card.top - frame.top - 12));
+  }
+}
+function setScale(value) {
+  scale = Math.max(50, Math.min(160, value));
+  tree.style.zoom = scale + "%";
+  el("percent").textContent = scale + "%";
+  el("minus").disabled = scale === 50;
+  el("plus").disabled = scale === 160;
+}
+function home() {
+  clearFilter();
+  opened = new Set([root.id]);
+  if (matchMedia("(min-width: 681px) and (min-height: 800px)").matches) opened.add("library");
+  active = root.id;
+  setScale(100);
+  draw();
+  viewport.scrollTo(0, 0);
+}
+for (const [state, [label, meaning]] of Object.entries(map.states)) {
+  statusFilter.add(new Option(label, state));
+  const entry = badge(state);
+  entry.append(document.createTextNode(" · " + meaning));
+  el("legend").append(entry);
+}
+for (const id of children.get("roadmap")) {
+  const node = byId.get(id);
+  const tab = button("", "phase", () => jump(id));
+  tab.dataset.state = node.state;
+  tab.dataset.id = id;
+  tab.append(element("small", node.stage.split(" · ")[0] + " · " + map.states[node.state][0]), element("b", node.title));
+  el("phases").append(tab);
+}
+el("reviewed").textContent = map.reviewed;
+el("reviewed").dateTime = map.reviewed;
+statusFilter.addEventListener("change", draw);
+query.addEventListener("input", draw);
+el("minus").onclick = () => setScale(scale - 10);
+el("plus").onclick = () => setScale(scale + 10);
+el("expand").onclick = () => {
+  if (branches.every(node => opened.has(node.id))) {
+    opened.clear();
+    active = root.id;
+  } else {
+    opened = new Set(branches.map(node => node.id));
+  }
+  draw();
+  reveal(active);
+};
+el("reset").onclick = home;
+
+// Touchpads and touch screens use native scrolling. A mouse can drag the empty canvas.
+let drag = null;
+viewport.addEventListener("pointerdown", event => {
+  if (event.pointerType !== "mouse" || event.button !== 0 || event.target.closest("button")) return;
+  drag = {x: event.clientX, y: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop};
+  viewport.setPointerCapture(event.pointerId);
+  viewport.classList.add("dragging");
+});
+viewport.addEventListener("pointermove", event => {
+  if (drag) viewport.scrollTo(drag.left + drag.x - event.clientX, drag.top + drag.y - event.clientY);
+});
+viewport.addEventListener("lostpointercapture", () => {
+  drag = null;
+  viewport.classList.remove("dragging");
+});
+home();
+</script>
+</body>
+</html>

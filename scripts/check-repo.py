@@ -9,6 +9,8 @@ import json
 import re
 import subprocess
 import sys
+import tomllib
+from datetime import date
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -18,6 +20,7 @@ MAX_PATH_LENGTH = 180
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_AGENT_LINES = 180
 MAX_ACTIVE_DOC_LINES = 500
+ARCHITECTURE_MAP = "docs/architecture/architecture-map.html"
 # Reviewed sink-free logger + panic-payload suppression and isolated regression.
 HOST_LOGGING_POLICY_SHA256 = "22230b4a43bf5637a0522d75b5a2f1ed676b721a15834c9ecb519f95c2922a57"
 # Reviewed fixed-field, opt-in acceptance trace; does not exempt any log/print sink.
@@ -188,6 +191,7 @@ REQUIRED_FILES = (
     "docs/implementation/phase1-source-vault-portable-crypto.md",
     "docs/implementation/phase1-source-vault-filesystem.md",
     "docs/architecture.md",
+    ARCHITECTURE_MAP,
     "docs/evaluation/m0-fixture-contract.md",
     "docs/evaluation/m0-local-memory-loop.md",
     "docs/governance/agent-collaboration.md",
@@ -836,6 +840,69 @@ def check_markdown_links(
                 )
 
 
+def check_architecture_map(repo_root: Path, errors: list[str]) -> None:
+    path = repo_root / ARCHITECTURE_MAP
+    if not path.is_file():
+        return  # The required-files check reports the missing map.
+    match = re.search(
+        r'<script type="application/json" id="map-data">(.*?)</script>',
+        path.read_text(encoding="utf-8"), re.DOTALL,
+    )
+    if not match:
+        errors.append(f"{ARCHITECTURE_MAP}: missing map-data")
+        return
+    try:
+        data = json.loads(match[1])
+        date.fromisoformat(data["reviewed"])
+        nodes = data["nodes"]
+        by_id = {node["id"]: node for node in nodes}
+        if len(nodes) != len(by_id) or sum(node["parent"] is None for node in nodes) != 1:
+            raise ValueError("expected unique node IDs and one root")
+        for key, (label, href) in data["sources"].items():
+            target = href.partition("#")[0]
+            resolved = (path.parent / target).resolve()
+            if (not label or Path(target).is_absolute()
+                    or not resolved.is_relative_to(repo_root.resolve()) or not resolved.is_file()):
+                raise ValueError(f"{key}: broken repository evidence link {href}")
+        for node_id, node in by_id.items():
+            if not all(isinstance(node[key], str) and node[key].strip()
+                       for key in ("id", "title", "stage", "note", "state")):
+                raise ValueError(f"{node_id}: missing node description or status")
+            if node["state"] not in data["states"]:
+                raise ValueError(f"{node_id}: unknown status")
+            refs = node["refs"]
+            if not isinstance(refs, list) or not refs or set(refs) - data["sources"].keys():
+                raise ValueError(f"{node_id}: missing or unknown evidence")
+            upstream = node["up"]
+            if (not isinstance(upstream, list) or node_id in upstream or
+                    len(set(upstream)) != len(upstream) or set(upstream) - by_id.keys()):
+                raise ValueError(f"{node_id}: invalid upstream references")
+            seen = {node_id}
+            parent = node["parent"]
+            while parent is not None:
+                if parent not in by_id or parent in seen:
+                    raise ValueError(f"{node_id}: missing or cyclic parent {parent}")
+                seen.add(parent)
+                parent = by_id[parent]["parent"]
+        package_nodes = {node["title"]: node for node in nodes if node["parent"] == "packages"}
+        if package_nodes.keys() != FIRST_PARTY_RUST_PACKAGES:
+            raise ValueError("workspace package nodes differ from reviewed Cargo workspace")
+        for name in EXPECTED_CARGO_MANIFESTS:
+            manifest_path = repo_root / name
+            if name == "Cargo.toml" or not manifest_path.is_file():
+                continue
+            manifest = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+            package = manifest["package"]["name"]
+            runtime_deps = set(manifest.get("dependencies", {}))
+            for target in manifest.get("target", {}).values():
+                runtime_deps.update(target.get("dependencies", {}))
+            mapped = {by_id[up]["title"] for up in package_nodes[package]["up"]}
+            if mapped & FIRST_PARTY_RUST_PACKAGES != runtime_deps & FIRST_PARTY_RUST_PACKAGES:
+                raise ValueError(f"{package}: upstream packages differ from Cargo runtime dependencies")
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        errors.append(f"{ARCHITECTURE_MAP}: invalid map-data: {exc}")
+
+
 def check_document_budgets(repo_root: Path, errors: list[str]) -> None:
     for name in ("AGENTS.md", "CLAUDE.md"):
         path = repo_root / name
@@ -861,6 +928,7 @@ def check_agent_contract(repo_root: Path, errors: list[str]) -> None:
 
     required_fragments = (
         "docs/status/current.md",
+        ARCHITECTURE_MAP,
         "docs/governance/agent-collaboration.md",
         "docs/governance/repository-governance.md",
         "MemoryProposal",
@@ -2141,6 +2209,7 @@ def main() -> int:
     check_text_files(REPO_ROOT, paths, errors)
     check_json_files(REPO_ROOT, paths, errors)
     check_markdown_links(REPO_ROOT, paths, errors)
+    check_architecture_map(REPO_ROOT, errors)
     check_document_budgets(REPO_ROOT, errors)
     check_agent_contract(REPO_ROOT, errors)
     check_m0_contract(REPO_ROOT, errors)

@@ -46,6 +46,7 @@
 - [ ] 已同步 `docs/privacy-threat-model.md`
 - [ ] 已同步 `docs/radishmind-boundary.md`
 - [ ] 已同步 `docs/mvp-roadmap.md` / `docs/status/current.md`
+- [ ] 已按模块、依赖或验收变化同步 `docs/architecture/architecture-map.html`
 - [ ] 已同步 ADR、仓库治理、Ruleset、workflow 或协作入口
 
 说明不适用项或新增真相源：

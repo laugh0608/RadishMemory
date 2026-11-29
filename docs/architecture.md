@@ -1,5 +1,7 @@
 # RadishMemory 系统架构
 
+[架构与进度图](architecture/architecture-map.html)可按模块查看依赖、交付阶段与验收依据。
+
 ## 架构目标
 
 RadishMemory 必须同时满足：
@@ -128,7 +130,8 @@ macOS 显式隔离入口可选择启用[单动作调用区间观测](evaluation/
 | `radishmemory-sqlite` | 事实持久化、迁移、事件与派生索引 | 事务和 adapter-private schema 留在本层 |
 | `radishmemory-file-entry` | 显式文件 snapshot 与 exact export | 只依赖 core，不读取 SQLite |
 | `radishmemory-application` | 组合本地资料库用例 | production 业务入口，不承担桌面 toolkit 或 fixture mapping |
-| `radishmemory-desktop` | 平台目录、profile、runtime、picker 与 UI | 第一方业务依赖只到 application |
+| `radishmemory-desktop` | 平台目录、profile、runtime、picker 与 UI | 业务用例走 application，显式加密宿主还直接依赖 source-vault 的 provider、读取快照与错误类型 |
+| `radishmemory-windows-filesystem` | 从已打开的 Windows 文件句柄读取卷与文件身份 | source-vault 的 Windows 条件依赖，使用 windows-sys |
 | `radishmemory-m0` | 合成 suite 映射与证据编排 | 不将 runner 专用逻辑表述为 production API |
 | `radishmemory-source-vault` | portable crypto、immutable object filesystem adapter、platform key provider、密钥初始化、正文迁移与加密 capture 协调 | filesystem 已有三平台合成证据；provider 已有 macOS 构建、合成测试、最小真实密钥库正常链路及空库打开取消失败关闭证据，Windows / Linux ARM64 构建、合成与真实正常链路也已通过，其余失败分支待验收；显式 application / 桌面读取、capture、删除与派生维护已接入；默认桌面启动仍为 v6 inline body |
 
@@ -136,7 +139,7 @@ macOS 显式隔离入口可选择启用[单动作调用区间观测](evaluation/
 
 [ADR 0009](adr/0009-versioned-chinese-recall.md)将全文派生格式独立版本化，正文 schema v6 / v7–v12 与 canonical 字段保持。新库默认使用冻结汉字短语 profile，旧库保持旧格式；健康库仅在显式操作中验真并原子重建，升级后的额外 profile 表使旧客户端拒绝，显式降级重建旧索引后才恢复兼容。该格式同时服务来源与确认记忆，不能绕过时间、权限、状态或删除资格；新增字段仍是明文派生数据。实现与有限成本见[落地记录](implementation/phase1-chinese-recall.md)。
 
-ADR 0007 要求派生损坏时可在 canonical 完整的前提下显式 rebuild。维护入口必须在普通启动失败时仍可安全到达，并限制允许操作；canonical / binding 损坏不能被重建、空库或外部原件 fallback 掩盖。显式加密入口已有打开失败后的 verify / rebuild，且派生损坏重启恢复已有有限 macOS 原生证据；默认 v6 的 failed-open 维护入口仍未收口。历史观察见[审阅记录](implementation/2026-09-05-project-review.md)，剩余验收见[质量计划](evaluation/phase1-local-library-quality.md)；不能据显式入口的结果宣称默认路径或性能优化已完成。
+ADR 0007 要求派生损坏时可在 canonical 完整的前提下显式 rebuild。维护入口必须在普通启动失败时仍可安全到达，并限制允许操作；canonical / binding 损坏不能被重建、空库或外部原件 fallback 掩盖。显式加密入口已有打开失败后的 verify / rebuild，且派生损坏重启恢复已有有限 macOS 原生证据。默认 v6 也已实现启动失败后的显式维护入口，正常修复及读锁失败后恢复已有 macOS 窗口证据。历史观察见[审阅记录](implementation/2026-09-05-project-review.md)，实际覆盖与剩余验收见[质量记录](evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)。
 
 ## 核心组件
 

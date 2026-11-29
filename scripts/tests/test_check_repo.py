@@ -15,6 +15,36 @@ CHECK_REPO = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECK_REPO)
 
 
+class ArchitectureMapChecks(unittest.TestCase):
+    def test_rejects_broken_tree_dependency_and_evidence_links(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            path = root / CHECK_REPO.ARCHITECTURE_MAP
+            path.parent.mkdir(parents=True)
+            (path.parent / "evidence.md").write_text("# Evidence\n", encoding="utf-8")
+            base = dict(title="Local", stage="M0", note="Local test", state="built", refs=["doc"], up=[])
+            for changes, href, expected in (
+                ({"parent": "child"}, "evidence.md", "cyclic parent"),
+                ({"up": ["missing"]}, "evidence.md", "upstream references"),
+                ({"refs": ["missing"]}, "evidence.md", "unknown evidence"),
+                ({}, "missing.md", "broken repository evidence"),
+            ):
+                with self.subTest(expected=expected):
+                    child = dict(base, id="child", parent="root")
+                    child.update(changes)
+                    data = dict(reviewed="2026-11-29", states={"built": ["已实现", "代码已落地"]},
+                                nodes=[dict(base, id="root", parent=None), child],
+                                sources={"doc": ["Evidence", href]})
+                    path.write_text(
+                        '<script type="application/json" id="map-data">' + json.dumps(data) + '</script>',
+                        encoding="utf-8",
+                    )
+                    errors: list[str] = []
+                    CHECK_REPO.check_architecture_map(root, errors)
+                    self.assertEqual(1, len(errors))
+                    self.assertIn(expected, errors[0])
+
+
 class MarkdownLinkChecks(unittest.TestCase):
     def test_accepts_existing_relative_and_external_links(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
