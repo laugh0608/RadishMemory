@@ -46,19 +46,25 @@ fn rejected_authenticated_read_withdraws_the_open_original_until_explicit_recove
             fixture
                 .provider
                 .fail_on_key_load_with(loads + failed_load, code);
-            h.app.send(if reopen {
-                Command::OpenEncrypted
+            let output = if reopen {
+                h.app.send(Command::OpenEncrypted);
+                h.frame(false, vec![])
             } else {
-                Command::Refresh
-            });
+                h.click("Refresh")
+            };
             let command = h.commands.try_recv().unwrap();
-            let output = h.frame(false, vec![]);
-            let text = painted_text(&output);
-            assert!(text.contains("Working…"));
-            for stale in ["Original text", "privateviewtoken", source.as_str(), &title] {
-                assert!(!text.contains(stale), "stale data while waiting: {stale}");
+            assert!(matches!(
+                (&command, reopen),
+                (Command::OpenEncrypted, true) | (Command::Refresh, false)
+            ));
+            for frame in [output, h.frame(false, vec![])] {
+                let text = painted_text(&frame);
+                for stale in ["Original text", "privateviewtoken", source.as_str(), &title] {
+                    assert!(!text.contains(stale), "stale data while waiting: {stale}");
+                }
+                assert!(text.contains("Working…"));
+                frame.drop_without_applying_deltas();
             }
-            output.drop_without_applying_deltas();
             assert!(h.app.state.original.is_none());
             assert!(!h.app.can_mutate());
             h.no_command();
@@ -133,6 +139,48 @@ fn rejected_authenticated_read_withdraws_the_open_original_until_explicit_recove
             assert_eq!(fixture.provider.key_creations(), 1);
         }
     }
+}
+
+#[test]
+fn encrypted_refresh_withdraws_the_original_even_if_dispatch_fails() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ready(&mut engine);
+    ok(engine.execute(Command::Import(fixture.input("dispatchviewtoken"))));
+    let opened = ok(engine.execute(Command::ReadOriginal { edit: false }));
+    let source = opened
+        .view
+        .as_ref()
+        .unwrap()
+        .selected_source_id()
+        .unwrap()
+        .clone();
+    let mut h = Harness::new();
+    h.results.send(opened).unwrap();
+    let frame = h.frame(false, vec![]);
+    assert!(painted_text(&frame).contains("dispatchviewtoken"));
+    frame.drop_without_applying_deltas();
+
+    // The command receiver is gone before the UI receives a worker result.
+    drop(std::mem::replace(
+        &mut h.commands,
+        std::sync::mpsc::channel().1,
+    ));
+    let loads = fixture.provider.key_loads();
+    for frame in [h.click("Refresh"), h.frame(false, vec![])] {
+        let text = painted_text(&frame);
+        assert!(text.contains("WorkerStopped"));
+        for stale in ["Original text", "dispatchviewtoken", source.as_str()] {
+            assert!(
+                !text.contains(stale),
+                "stale data after dispatch failure: {stale}"
+            );
+        }
+        frame.drop_without_applying_deltas();
+    }
+    assert!(h.app.controller.is_none() && h.app.state.original.is_none());
+    assert!(!h.app.can_mutate());
+    assert_eq!(fixture.provider.key_loads(), loads);
 }
 
 #[test]
