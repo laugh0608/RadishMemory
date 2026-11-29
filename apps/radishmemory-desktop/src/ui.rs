@@ -109,6 +109,8 @@ impl RadishMemoryApp {
         self.worker.as_ref().is_some_and(|w| w.busy)
     }
     fn send(&mut self, command: Command) {
+        let reauthenticates_view = matches!(&command, Command::OpenEncrypted)
+            || (self.state.encrypted && matches!(&command, Command::Refresh));
         let invalidates_results = matches!(
             &command,
             Command::Import(_)
@@ -149,6 +151,12 @@ impl RadishMemoryApp {
                 Ok(()) => {
                     self.state.original = None;
                     self.original_offset = 0;
+                    if reauthenticates_view {
+                        self.controller = None;
+                        self.state.recovery_known = false;
+                        self.state.abandonment_available = false;
+                        self.state.deletion_requests.clear();
+                    }
                     // Hide cached results while the worker reads current evidence or commits a write.
                     if let Some(view) = &mut self.controller {
                         if invalidates_results {
@@ -423,6 +431,7 @@ impl RadishMemoryApp {
                 ui.label(format!("Latest local deletion: {:?}; {} real component results. Originals, exports and backups are outside this receipt.", evidence.params().overall_status, evidence.params().component_results.len()));
             }
             let Some(controller) = self.controller.as_ref() else {
+                if self.busy() { return; }
                 ui.vertical_centered(|ui| {
                     ui.add_space(80.0);
                     let waiting_to_open = self.state.startup == StartupState::Existing(LibraryFormat::EncryptedObjects)

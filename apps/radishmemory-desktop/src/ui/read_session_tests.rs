@@ -5,9 +5,14 @@ use crate::worker::tests::{Fixture, ok, ready};
 use radishmemory_source_vault::SourceVaultErrorCode;
 
 #[test]
-fn cancelled_authenticated_read_withdraws_populated_ui_until_explicit_recovery() {
+fn rejected_authenticated_read_withdraws_the_open_original_until_explicit_recovery() {
     for reopen in [false, true] {
-        for failed_load in [1, 2] {
+        for (failed_load, code) in [
+            (1, SourceVaultErrorCode::KeyStoreDenied),
+            (2, SourceVaultErrorCode::KeyStoreDenied),
+            (1, SourceVaultErrorCode::KeyStoreCancelled),
+            (2, SourceVaultErrorCode::KeyStoreCancelled),
+        ] {
             let fixture = Fixture::new();
             let mut engine = fixture.engine();
             ready(&mut engine);
@@ -28,17 +33,36 @@ fn cancelled_authenticated_read_withdraws_populated_ui_until_explicit_recovery()
             assert!(text.contains(&title));
             output.drop_without_applying_deltas();
 
+            h.click("View original").drop_without_applying_deltas();
+            let command = h.commands.try_recv().unwrap();
+            assert!(matches!(command, Command::ReadOriginal { edit: false }));
+            h.results.send(ok(engine.execute(command))).unwrap();
+            let output = h.frame(false, vec![]);
+            let text = painted_text(&output);
+            assert!(text.contains("Original text") && text.contains("privateviewtoken 中文资料"));
+            output.drop_without_applying_deltas();
+
             let loads = fixture.provider.key_loads();
-            fixture.provider.fail_on_key_load_with(
-                loads + failed_load,
-                SourceVaultErrorCode::KeyStoreCancelled,
-            );
+            fixture
+                .provider
+                .fail_on_key_load_with(loads + failed_load, code);
             h.app.send(if reopen {
                 Command::OpenEncrypted
             } else {
                 Command::Refresh
             });
-            let result = engine.execute(h.commands.try_recv().unwrap());
+            let command = h.commands.try_recv().unwrap();
+            let output = h.frame(false, vec![]);
+            let text = painted_text(&output);
+            assert!(text.contains("Working…"));
+            for stale in ["Original text", "privateviewtoken", source.as_str(), &title] {
+                assert!(!text.contains(stale), "stale data while waiting: {stale}");
+            }
+            output.drop_without_applying_deltas();
+            assert!(h.app.state.original.is_none());
+            assert!(!h.app.can_mutate());
+            h.no_command();
+            let result = engine.execute(command);
             assert_eq!(
                 result
                     .error
@@ -47,15 +71,21 @@ fn cancelled_authenticated_read_withdraws_populated_ui_until_explicit_recovery()
                     .application_failure()
                     .unwrap()
                     .vault_code(),
-                Some(SourceVaultErrorCode::KeyStoreCancelled)
+                Some(code)
             );
             h.results.send(result).unwrap();
             for _ in 0..2 {
                 let output = h.frame(false, vec![]);
                 let text = painted_text(&output);
                 assert!(text.contains("Local library unavailable"));
-                assert!(text.contains("KeyStoreCancelled"));
-                for stale in ["privateviewtoken", "中文资料", source.as_str(), &title] {
+                assert!(text.contains(&format!("{code:?}")));
+                for stale in [
+                    "Original text",
+                    "privateviewtoken",
+                    "中文资料",
+                    source.as_str(),
+                    &title,
+                ] {
                     assert!(!text.contains(stale), "stale data still painted: {stale}");
                 }
                 output.drop_without_applying_deltas();

@@ -1,5 +1,41 @@
 use super::*;
 
+#[test]
+fn encrypted_capture_refresh_reads_only_the_committed_lineage() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ready(&mut engine);
+    let mut counts = Vec::new();
+    let mut run = |command| {
+        let before = fixture.provider.key_loads();
+        let result = ok(engine.execute(command));
+        assert!(result.refresh_error.is_none());
+        counts.push(fixture.provider.key_loads() - before);
+        result.view.unwrap()
+    };
+    let imported = run(Command::Import(fixture.input("synthetic file")));
+    let file = imported.selected_lineage_id().unwrap();
+    let updated = run(Command::Update(fixture.input("updated file")));
+    assert_eq!(updated.selected_lineage_id(), Some(file));
+    assert_eq!(updated.versions().len(), 2);
+
+    let saved = run(Command::SaveNote(
+        NoteFormat::Text,
+        None,
+        "synthetic note".into(),
+    ));
+    let note = saved.selected_lineage_id().unwrap();
+    assert_ne!(note, file);
+    let corrected = run(Command::CorrectNote(
+        note.clone(),
+        saved.selected_source_id().unwrap().clone(),
+        "corrected note".into(),
+    ));
+    assert_eq!(corrected.selected_lineage_id(), Some(note));
+    assert_eq!(corrected.selected_version().unwrap().version().get(), 2);
+    assert_eq!(counts, [4, 5, 4, 5]);
+}
+
 fn assert_rejected(snapshot: Snapshot, code: SourceVaultErrorCode) {
     assert_eq!(
         snapshot
