@@ -49,6 +49,6 @@
 | A2 确认 | 点击一次 `Confirm`，窗口报告已有请求和回执已保留，升级入口消失。 | SQLite `user_version=11`，迁移表仅新增 `0013_deletion_evidence_v2`。其余受管表逐行等于备份，profile 与密文摘要一致。旧格式探针返回 `SchemaDrift`，新版按原 ID 复算出相同的 v1 摘要，状态为 `Completed`，共 10 项组件结果。 |
 | A3 重开 | 重开后升级入口已消失。搜索框核对为 `mockcontrol`，命中冻结的来源 ID。点击 `View original` 后原文窗显示 `v1 · bytes 0..60 of 60`。原文控件的 UTF-8 内容连同末尾 CRLF 与冻结输入逐字节一致。 | 仍只有一条历史 v1 和一个活动密文对象。数据库完整性和外键检查通过，数据库 SHA-256 与 A2 退出时一致，均为 `7194a21470ad9b40103de8c145c5e882a18c36be5f3dccfd2ebce6eea7a43958`。 |
 
-系统提示分别出现在 A1 显式打开、A2 显式打开和确认升级，以及 A3 显式打开、搜索和查看原文时。每次均暂停操作，待所有者处理后从原窗口读取结果。A3 输入时曾出现中文输入法候选面板，提交搜索前已核对英文检索词。本批验证了凭据可用时的路径。有资料时的凭据拒绝、持久化原请求恢复和旧版 GUI 重开仍分别待验。
+系统提示分别出现在 A1 显式打开、A2 显式打开和确认升级，以及 A3 显式打开、搜索和查看原文时。每次均暂停操作，待所有者处理后从原窗口读取结果。A3 输入时曾出现中文输入法候选面板，提交搜索前已核对英文检索词。本批验证了凭据可用时的路径。A 单结束时，有资料时的凭据拒绝、持久化原请求恢复和旧版 GUI 重开仍分别待验。后续[B 单原生结果](phase1-encrypted-deletion-recovery-native.md#native-window-result)记录了已执行但缺回执的原请求恢复。
 
 本机操作包的 `evidence/A-native-session/` 保存了各轮控件状态。三次退出后的快照依次为 `evidence/A-seed-d8mzvn3r/data/`、`evidence/A-upgraded-0cm_6j04/data/` 和 `evidence/A-upgraded-yfekg469/data/`。收尾时 A 清单摘要及其 19 项文件全部复核通过。
