@@ -71,6 +71,47 @@ fn single_source_can_show_its_original_before_one_toolbar_refresh() {
 }
 
 #[test]
+fn failed_view_original_closes_the_preparation_view_without_retrying() {
+    const BODY: &str = "synthetic encrypted preparation original";
+    for code in [
+        SourceVaultErrorCode::KeyStoreDenied,
+        SourceVaultErrorCode::KeyStoreCancelled,
+    ] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        ready(&mut engine);
+        ok(engine.execute(Command::Import(fixture.input(BODY))));
+        let opened = ok(engine.execute(Command::OpenEncrypted));
+        let view = opened.view.as_ref().unwrap();
+        let title = source_label(view.selected_lineage().unwrap().title()).to_owned();
+        let mut h = Harness::new();
+        h.results.send(opened).unwrap();
+        let output = h.frame(false, vec![]);
+        assert!(painted_text(&output).contains(&title));
+        output.drop_without_applying_deltas();
+
+        let loads = fixture.provider.key_loads();
+        fixture.provider.fail_on_key_load_with(loads + 1, code);
+        h.click("View original").drop_without_applying_deltas();
+        let command = h.commands.try_recv().unwrap();
+        assert!(matches!(command, Command::ReadOriginal { edit: false }));
+        h.results.send(engine.execute(command)).unwrap();
+        for _ in 0..2 {
+            let output = h.frame(false, vec![]);
+            let text = painted_text(&output);
+            assert!(text.contains("Local library unavailable"));
+            assert!(text.contains(&format!("{code:?}")));
+            assert!(!text.contains(&title));
+            assert!(!text.contains(BODY));
+            output.drop_without_applying_deltas();
+            assert!(h.app.state.original.is_none());
+            h.no_command();
+            assert_eq!(fixture.provider.key_loads() - loads, 1);
+        }
+    }
+}
+
+#[test]
 fn rejected_authenticated_read_withdraws_the_open_original_until_explicit_recovery() {
     for reopen in [false, true] {
         for (failed_load, code) in [
