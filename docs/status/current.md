@@ -71,6 +71,12 @@ macOS / Linux：
 ./scripts/check-m0-fixtures.py
 ```
 
+日常 PR 的可移植 Rust 回归由 Linux amd64 与现有 Windows 矩阵执行。涉及 macOS 原生桌面、文件授权或 Source Vault 的变更，在本机 macOS 另跑以下包级回归。涉及真实 Keychain 或窗口的验收须使用对应批准的合成场景。
+
+```bash
+cargo test --locked --offline --all-targets --all-features -p radishmemory-desktop -p radishmemory-source-vault -p radishmemory-application
+```
+
 Windows：
 
 ```powershell

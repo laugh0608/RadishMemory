@@ -113,13 +113,15 @@ Git 仓库只保存项目代码、文档、schema、合成 fixture 和可公开�
 - Issue、PR、Ruleset 和 workflow 合同；
 - 检查器单元测试、PR diff 空白和 Conventional Commits。
 
-`Rust Quality` 使用精确固定的 Rust `1.96.0`，分别在 Linux、macOS 和 Windows 真实执行：
+`Rust Quality` 使用精确固定的 Rust `1.96.0`，在标准 `ubuntu-24.04` Linux amd64 和 Windows 上执行：
 
 - `cargo fmt --all --check`；
 - `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`；
 - 全工作区的 locked tests，按下述两组执行，均带 `--all-targets --all-features --locked`。
 
 每个平台并行执行两个必需测试组。`application-and-vault` 测试 `radishmemory-application` 与 `radishmemory-source-vault`。`remaining-workspace` 用 `--workspace` 排除这两个包后测试其余所有成员，并为该平台执行一次全工作区 fmt 和 Clippy。新增 workspace 成员自动进入后者。每个 job 限时 10 分钟，任一组失败或取消均阻断 `Candidate Quality`。检查器及负向回归核对平台、分组和完整命令，未知测试范围报错退出。
+
+涉及 macOS 原生桌面或 Source Vault 的变更，在本机 macOS 按[当前验证入口](../status/current.md#当前验证入口)运行包级回归，并记录宿主、提交和结果。真实 Keychain 和 GUI 行为按对应验收材料单独执行。
 
 Workflow 使用最小 `contents: read` 权限、禁用 checkout 凭据持久化、为 job 设置有限超时，并把 GitHub 官方 Actions 固定到带版本注释的完整 commit SHA；升级 Action 时必须核对官方发布、同步检查器合同并通过 PR 验证。
 

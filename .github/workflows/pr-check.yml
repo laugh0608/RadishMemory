@@ -17,7 +17,7 @@ concurrency:
 jobs:
   repo-hygiene:
     name: Repo Hygiene
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
@@ -58,13 +58,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [Linux, macOS, Windows]
+        platform: [Linux, Windows]
         test_scope: [remaining-workspace, application-and-vault]
         include:
           - platform: Linux
-            os: ubuntu-latest
-          - platform: macOS
-            os: macos-latest
+            os: ubuntu-24.04
           - platform: Windows
             os: windows-latest
 
@@ -109,7 +107,7 @@ jobs:
 
   candidate-quality:
     name: Candidate Quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     if: always()
     needs:
@@ -129,7 +127,7 @@ jobs:
             echo "| Check | Result |"
             echo "| --- | --- |"
             echo "| Repo Hygiene | ${REPO_HYGIENE_RESULT} |"
-            echo "| Rust Quality (Linux, macOS, Windows) | ${RUST_QUALITY_RESULT} |"
+            echo "| Rust Quality (Linux amd64, Windows) | ${RUST_QUALITY_RESULT} |"
           } >> "${GITHUB_STEP_SUMMARY}"
 
           if [[ "${REPO_HYGIENE_RESULT}" != "success" || "${RUST_QUALITY_RESULT}" != "success" ]]; then

@@ -367,7 +367,7 @@ class GovernanceContractChecks(unittest.TestCase):
         source = CHECK_REPO.REPO_ROOT / ".github/workflows/pr-check.yml"
         original = source.read_text(encoding="utf-8")
         fragments = (
-            "        platform: [Linux, macOS, Windows]",
+            "        platform: [Linux, Windows]",
             "        test_scope: [remaining-workspace, application-and-vault]",
             "cargo test --workspace --exclude radishmemory-application --exclude radishmemory-source-vault --all-targets --all-features --locked",
             "cargo test --package radishmemory-application --package radishmemory-source-vault --all-targets --all-features --locked",

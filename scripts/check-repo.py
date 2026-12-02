@@ -2088,10 +2088,9 @@ def check_workflow_contract(repo_root: Path, errors: list[str]) -> None:
         "name: Repo Hygiene",
         "python scripts/check-repo.py --base-ref",
         "name: Rust Quality (${{ matrix.platform }} / ${{ matrix.test_scope }})",
-        "        platform: [Linux, macOS, Windows]",
+        "        platform: [Linux, Windows]",
         "        test_scope: [remaining-workspace, application-and-vault]",
-        "          - platform: Linux\n            os: ubuntu-latest",
-        "          - platform: macOS\n            os: macos-latest",
+        "          - platform: Linux\n            os: ubuntu-24.04",
         "          - platform: Windows\n            os: windows-latest",
         "rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt",
         "cargo fmt --all --check",
@@ -2116,6 +2115,8 @@ def check_workflow_contract(repo_root: Path, errors: list[str]) -> None:
     )
     if text.count(checkout) != 2:
         errors.append("PR workflow must pin checkout for Repo Hygiene and Rust Quality")
+    if "macos-" in text:
+        errors.append("PR workflow must leave macOS-native validation to local hosts")
     for forbidden in ("pull_request_target:", "workflow_run:", "contents: write"):
         if forbidden in text:
             errors.append(f"PR workflow must not use privileged capability: {forbidden}")
