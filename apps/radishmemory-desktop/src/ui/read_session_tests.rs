@@ -5,6 +5,72 @@ use crate::worker::tests::{Fixture, ok, ready};
 use radishmemory_source_vault::SourceVaultErrorCode;
 
 #[test]
+fn single_source_can_show_its_original_before_one_toolbar_refresh() {
+    const BODY: &str = "synthetic refresh rehearsal 中文正文";
+    let fixture = Fixture::new();
+    let mut setup = fixture.engine();
+    ready(&mut setup);
+    let imported = ok(setup.execute(Command::Import(fixture.input(BODY))));
+    let view = imported.view.unwrap();
+    let source = view.selected_source_id().unwrap().clone();
+    drop(setup);
+
+    let mut engine = fixture.engine();
+    let mut h = Harness::new();
+    let before_startup = fixture.provider.key_loads();
+    h.results
+        .send(ok(engine.execute(Command::StartLibrary)))
+        .unwrap();
+    h.frame(false, vec![]).drop_without_applying_deltas();
+    h.no_command();
+    assert_eq!(fixture.provider.key_loads(), before_startup);
+
+    h.click("Open encrypted objects")
+        .drop_without_applying_deltas();
+    let command = h.commands.try_recv().unwrap();
+    assert!(matches!(command, Command::OpenEncrypted));
+    let opened = ok(engine.execute(command));
+    let view = opened.view.as_ref().unwrap();
+    assert_eq!(view.sources().len(), 1);
+    assert_eq!(view.selected_source_id(), Some(&source));
+    assert!(view.search_results().is_empty());
+    h.results.send(opened).unwrap();
+    h.frame(false, vec![]).drop_without_applying_deltas();
+    h.no_command();
+    let before_original = fixture.provider.key_loads();
+    assert_eq!(before_original - before_startup, 2);
+
+    h.click("View original").drop_without_applying_deltas();
+    let command = h.commands.try_recv().unwrap();
+    assert!(matches!(command, Command::ReadOriginal { edit: false }));
+    h.results.send(ok(engine.execute(command))).unwrap();
+    let output = h.frame(false, vec![]);
+    assert!(painted_text(&output).contains(BODY));
+    output.drop_without_applying_deltas();
+    h.no_command();
+    let before_refresh = fixture.provider.key_loads();
+    assert_eq!(before_refresh - before_original, 1);
+
+    let output = h.click("Refresh");
+    assert!(!painted_text(&output).contains(BODY));
+    output.drop_without_applying_deltas();
+    let command = h.commands.try_recv().unwrap();
+    assert!(matches!(command, Command::Refresh));
+    let refreshed = ok(engine.execute(command));
+    assert_eq!(
+        refreshed.view.as_ref().unwrap().selected_source_id(),
+        Some(&source)
+    );
+    h.results.send(refreshed).unwrap();
+    let output = h.frame(false, vec![]);
+    assert!(!painted_text(&output).contains(BODY));
+    output.drop_without_applying_deltas();
+    h.no_command();
+    assert_eq!(fixture.provider.key_loads() - before_refresh, 2);
+    assert_eq!(fixture.provider.key_creations(), 1);
+}
+
+#[test]
 fn rejected_authenticated_read_withdraws_the_open_original_until_explicit_recovery() {
     for reopen in [false, true] {
         for (failed_load, code) in [

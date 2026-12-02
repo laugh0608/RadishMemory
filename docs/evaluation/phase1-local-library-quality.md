@@ -124,7 +124,7 @@ A 无 Keychain 操作。B 仅对绑定合成账户执行一次属性预检、一
 
 日常开发与故障回归使用合成凭据。真实 Keychain 只留给必须观察 macOS 行为的验收。有资料时的系统拒绝仍待原生取证，适合在能针对一个指定操作观察一次拒绝时再验，原 B 单无需重跑。以上次数统计应用调用，此前在一次系统调用中已观察到连续两次提示。[原生提示诊断记录](phase1-keychain-prompt-diagnostic-plan.md#2026-10-18-d02-首对同区间与拒绝收尾)
 
-当日首次单窗未取得打开动作记录。随后用同一原生按钮在两个独立副本上对照。持锁时返回 SQLite 错误码 5，凭据读取为零。无锁时所有者报告选择「允许」，入口与交付前各两次凭据查询全部成功，界面显示原活动来源。两份副本关闭后均与封存件一致。有资料时的真实拒绝及刷新遇拒后的正文撤回仍待验。[首次观察与合成回归](../implementation/phase1-source-vault-host.md#populated-open-observation)、[持锁对照](../implementation/phase1-source-vault-host.md#populated-open-lock-control)、[无锁打开结果](../implementation/phase1-source-vault-host.md#populated-open-unlocked)
+当日首次单窗未取得打开动作记录。随后用同一原生按钮在两个独立副本上对照。持锁时返回 SQLite 错误码 5，凭据读取为零。无锁时所有者报告选择「允许」，入口与交付前各两次凭据查询全部成功，界面显示原活动来源。两份副本关闭后均与封存件一致。有资料时的真实拒绝及刷新遇拒后的正文撤回仍待验。[首次观察与合成回归](../implementation/phase1-source-vault-host.md#populated-open-observation)、[持锁对照](../implementation/phase1-source-vault-host.md#populated-open-lock-control)、[无锁打开结果](../implementation/phase1-source-vault-host.md#populated-open-unlocked) 后续单来源预演与冻结输入见[加密库单次刷新操作单](phase1-encrypted-refresh-native.md)。
 
 <a id="macos-plaintext-receipt-upgrade"></a>
 
