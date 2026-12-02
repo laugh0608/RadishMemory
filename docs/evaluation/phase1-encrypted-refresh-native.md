@@ -2,7 +2,7 @@
 
 2026-12-02
 
-**合成预演已通过。原生窗口因准备阶段反复要求密码而停止，真实 Keychain 刷新拒绝仍待验。** 新增定向回归用新的 worker 引擎从启动引导重开只有一个活动来源的合成加密库，使用生产 egui 按钮和合成 Provider。打开后已自动选中唯一来源，直接查看原文即可。没有检索、手动选择、重复按钮动作或后台凭据重试。[原生执行结果](#native-result)
+**合成预演已通过。分步原生复验补齐了有资料库显式打开时真实取消的失败关闭证据。刷新遇拒后的正文撤回仍待验。** 定向回归用新的 worker 引擎从启动引导重开只有一个活动来源的合成加密库，使用生产 egui 按钮和合成 Provider。打开后已自动选中唯一来源，直接查看原文即可。没有检索、手动选择、重复按钮动作或后台凭据重试。[首次原生执行](#native-result) · [分步复验结果](#native-open-cancelled)
 
 | 操作 | 合成 Provider 加载增量 | 实际预演结果 |
 | --- | ---: | --- |
@@ -42,8 +42,18 @@
 
 ## 2026-12-02 准备阶段离线复核
 
-重新逐条配对 [11 月 29 日有资料库打开记录](../implementation/phase1-source-vault-host.md#populated-open-unlocked)的 128 条事件，确认一次打开完成，入口与交付前各两次 `SecretSearch` 成功。两轮关窗后的数据库、profile 和密文逐字节相同。两份可执行文件均通过离线 `codesign --verify`，都是同一标识的 ad hoc 构建，`CDHash` 不同。现有证据未核对钥匙串对这两份构建的授权判定，也未定位 12 月 2 日密码提示归属的具体动作。
+重新逐条配对 [11 月 29 日有资料库打开记录](../implementation/phase1-source-vault-host.md#populated-open-unlocked)的 128 条事件，确认一次打开完成，入口与交付前各两次 `SecretSearch` 成功。两轮关窗后的数据库、profile 和密文逐字节相同。两份可执行文件均通过离线 `codesign --verify`，都是同一标识的 ad hoc 构建，`CDHash` 不同。现有证据未核对钥匙串对这两份构建的授权判定，也未定位首次 12 月 2 日原生窗口中密码提示归属的具体动作。
 
 依当前实现，打开和刷新各使用一次目录快照，在入口和交付前各加载一次凭据。`View original` 另开一次认证 reader。macOS Provider 每次完整加载各有两次 `SecretSearch`，中间及前后保留元数据、身份和密钥一致性检查。由此得到成功路径的应用调用预算为打开 4 次、查看原文 2 次、刷新 4 次。真实系统提示按现场单独计量。[Provider 双读与快照接线](../../crates/radishmemory-source-vault/src/provider.rs) · [macOS 查询](../../crates/radishmemory-source-vault/src/provider/macos.rs) · [一次原文读取](../../crates/radishmemory-application/src/encrypted.rs)
 
-桌面合成回归单独在 `View original` 注入 `KeyStoreDenied` 和 `KeyStoreCancelled`。两种情况均在一次合成凭据加载后显示对应错误和 `Local library unavailable`，已选来源及原文不再显示，后续重绘无自动重试。该结果支持分开记录打开和查看原文的动作与画面。有资料时的真实拒绝及刷新后撤回仍待原生复验。
+桌面合成回归单独在 `View original` 注入 `KeyStoreDenied` 和 `KeyStoreCancelled`。两种情况均在一次合成凭据加载后显示对应错误和 `Local library unavailable`，已选来源及原文不再显示，后续重绘无自动重试。该结果支持分开记录打开和查看原文的动作与画面。真实钥匙串在查看原文或刷新时失败后的表现仍待原生复验。
+
+<a id="native-open-cancelled"></a>
+
+## 2026-12-02 分步复验与有资料库打开取消
+
+经所有者当次授权，用同一常规可执行文件和从 A 单封存件新建的独立副本，只启动一个窗口。本机复验包为 `.tmp/2026-12-02-encrypted-refresh-retest-bk143fts/`，清单摘要与首轮一致。启动前对照清单、验证签名，并确认新旧副本无打开句柄。
+
+本轮把打开与查看原文分开交接。所有者在单独点击 `Open encrypted objects` 后报告首次钥匙串提示，并先保持待选。随后报告第二次提示已取消，窗口显示 `KeyStoreCancelled`，资料未显示。操作止于打开，查看原文和刷新未执行。界面结果由所有者现场确认。现有证据精确到打开动作，尚无命令级 trace 可定位入口、交付前或单次 `SecretSearch` 内的提示区间。刷新前仍须能稳定展示原文，并能单独观察刷新动作。
+
+窗口正常退出，退出码为 0，副本句柄归零。可执行文件与三个库文件通过起始清单复验，数据库、profile 和密文与 A 单封存件逐字节一致。SQLite 完整性及外键检查通过，仍为 v11，保留一个活动来源、一个密文对象及空 staging。启动记录、所有者观察和退出后复验均保存在本机复验包的 `evidence/`。
