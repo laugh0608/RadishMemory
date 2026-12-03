@@ -98,3 +98,19 @@
 所有者现场确认显式打开前资料未显示。点击一次 `Open encrypted objects` 后成功打开并自动选中 `Fresh slot preparation`。点击一次 `View original` 后，读回同一原文及 `v1 · bytes 0..66 of 66`。两步均未见钥匙串提示，本轮操作止于回源和关窗。
 
 窗口退出码为 0，副本句柄归零。可执行文件、数据库、profile 和密文均通过重开清单复验。SQLite 完整性及外键检查通过，仍为 v8、一个活动来源、一个密文对象、零行内原文与空 staging。证据保存在该包的 `evidence/reopen-2026-12-03-czws30py/`。刷新遇真实钥匙串拒绝后的正文撤回继续待验。
+
+<a id="refresh-prompt-retest-gate"></a>
+
+## 2026-12-03 刷新提示归因与复验条件
+
+**刷新遇真实钥匙串拒绝仍待验。** 在保持现有签名、密钥和 ACL 的条件下，现有证据没有给出能先显示原文、再让系统在一次工具栏 `Refresh` 中发出目标提示的场景。12 月 2 日复用 A 单条目的两次尝试都止于准备阶段，已归属的取消发生在显式打开。新合成 v8 库已显示同一 66 字节原文，并分别验证了单次正常刷新和独立重开回源，均未观察到提示。复制库可隔离文件，macOS Provider 仍从默认 User 钥匙串查询该 profile 绑定的条目。现有验收入口未提供限定在刷新时改变系统授权结果的手段。[打开取消](#native-open-cancelled) · [正常刷新](#fresh-slot-native-result) · [独立重开](#fresh-slot-reopen-result) · [macOS Provider](../../crates/radishmemory-source-vault/src/provider/macos.rs)
+
+常规 worker 空闲时等待命令，逐条执行并交付结果。加密打开、`View original` 和工具栏 `Refresh` 都各自认证。单来源、无检索和对照的路径中，刷新以 `ListSources` 读取目录快照，入口和交付前各加载一次凭据。若打开与回源都已完成、worker 空闲且无待处理提示，然后唯一一次 `Refresh` 尚未返回时出现与冻结程序及目标查询匹配的提示，可将提示归属到这次刷新。应用读取次数无法推出系统提示次数或所处的读取阶段。`--acceptance-key-read-trace` 只支持单次 `OpenEncrypted` 的业务观测，无法贯通同窗回源与刷新。[worker 与观测入口](../../apps/radishmemory-desktop/src/worker.rs) · [目录快照](../../crates/radishmemory-source-vault/src/reader/snapshot.rs) · [应用操作](../../crates/radishmemory-application/src/encrypted.rs)
+
+取得满足下列条件的候选后，再编制并单独授权单窗操作单。
+
+1. 独立副本只含一个合成来源，固定冻结可执行文件的签名与摘要、profile 和既有测试条目。候选须有依据表明能在保持现有签名、密钥、ACL 和默认 User 钥匙串状态的情况下完成准备，并在回源后的单次刷新观察到目标提示。重签、锁定或切换默认钥匙串以及改密钥或 ACL 均超出本项范围。
+2. 单独记录显式打开、查看原文和工具栏 `Refresh` 的动作及结果。准备过程结束后，核对原文及字节范围已显示、worker 空闲、无待处理提示。只点击一次 `Refresh`。由所有者现场核对提示的请求者与可见 service，并以冻结 profile 和唯一进行中的命令绑定目标条目，确认归属后选拒绝。准备阶段失败、提示归属不清、刷新无提示直接返回或无法取得结果时停止新增动作，保留实际结果与待验状态。
+3. 验收须同时观察到 `ListSources` 的真实凭据错误和 `Local library unavailable`，旧正文、资料标题和来源视图撤下，后续重绘保持关闭。照录实际 `KeyStoreCancelled` 或 `KeyStoreDenied`，以及界面可见的错误细节。点击当帧与入口、交付前的细分时序继续以合成回归为据。正常关窗后确认进程退出、库句柄归零，复核数据库、profile 和密文的起始摘要，以及 SQLite 完整性、外键和空 staging。差异保留现场。
+
+本轮仅复核源码和既有结果，未启动窗口或访问钥匙串。

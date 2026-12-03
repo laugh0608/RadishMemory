@@ -122,7 +122,7 @@ A 无 Keychain 操作。B 仅对绑定合成账户执行一次属性预检、一
 
 随后通过工具栏的 `Refresh` 按钮检查松开鼠标的当帧。修复前，该帧仍画出旧原文，若 worker 恰在命令派发时断开，报错后仍能看到旧原文。修复后，从按钮激活帧起，原文、搜索摘录、资料标题和来源标识均已撤下。命令未送达时，界面显示 `WorkerStopped`，保持资料视图关闭，凭据读取增量为零。此项使用无窗口生产界面与合成凭据。
 
-日常开发与故障回归使用合成凭据。真实 Keychain 只留给必须观察 macOS 行为的验收。刷新遇真实钥匙串拒绝仍待原生取证，适合在能针对该动作单独观察拒绝时再验，原 B 单无需重跑。以上次数统计应用调用，此前在一次系统调用中已观察到连续两次提示。[原生提示诊断记录](phase1-keychain-prompt-diagnostic-plan.md#2026-10-18-d02-首对同区间与拒绝收尾)
+日常开发与故障回归使用合成凭据。真实 Keychain 只留给必须观察 macOS 行为的验收。刷新遇真实钥匙串拒绝仍待原生取证。现有场景缺少回源后在单次刷新中出现的目标提示，取得满足条件的候选后再复验，原 B 单无需重跑。以上次数统计应用调用，此前在一次系统调用中已观察到连续两次提示。[归因与复验条件](phase1-encrypted-refresh-native.md#refresh-prompt-retest-gate) · [原生提示诊断记录](phase1-keychain-prompt-diagnostic-plan.md#2026-10-18-d02-首对同区间与拒绝收尾)
 
 当日首次单窗未取得打开动作记录。随后用同一原生按钮在两个独立副本上对照。持锁时返回 SQLite 错误码 5，凭据读取为零。无锁时所有者报告选择「允许」，入口与交付前各两次凭据查询全部成功，界面显示原活动来源。两份副本关闭后均与封存件一致。[首次观察与合成回归](../implementation/phase1-source-vault-host.md#populated-open-observation)、[持锁对照](../implementation/phase1-source-vault-host.md#populated-open-lock-control)、[无锁打开结果](../implementation/phase1-source-vault-host.md#populated-open-unlocked) 12 月 2 日分步复验中，有资料库打开时取消钥匙串提示后显示 `KeyStoreCancelled`，资料未显示。同日用新合成凭据完成了原生回源和单次正常刷新，原文收起且来源保留。12 月 3 日独立重开读回同一 66 字节原文，关窗后库文件摘要保持。刷新遇拒后的正文撤回仍待验。[打开取消](phase1-encrypted-refresh-native.md#native-open-cancelled) · [原生正常刷新](phase1-encrypted-refresh-native.md#fresh-slot-native-result) · [独立重开](phase1-encrypted-refresh-native.md#fresh-slot-reopen-result)
 
