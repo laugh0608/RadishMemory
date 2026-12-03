@@ -114,3 +114,19 @@
 3. 验收须同时观察到 `ListSources` 的真实凭据错误和 `Local library unavailable`，旧正文、资料标题和来源视图撤下，后续重绘保持关闭。照录实际 `KeyStoreCancelled` 或 `KeyStoreDenied`，以及界面可见的错误细节。点击当帧与入口、交付前的细分时序继续以合成回归为据。正常关窗后确认进程退出、库句柄归零，复核数据库、profile 和密文的起始摘要，以及 SQLite 完整性、外键和空 staging。差异保留现场。
 
 本轮仅复核源码和既有结果，未启动窗口或访问钥匙串。
+
+<a id="macos-finite-exit-review"></a>
+
+## 2026-12-03 macOS 有限技术出口复核
+
+**有资料时，刷新遇真实凭据拒绝后的撤回仍阻塞有限技术出口。** 本次按原[有限批次清单](phase1-local-library-quality.md#finite-desktop-closeout)复核已有证据和剩余条件。比较 `a738eb5` 与 `7b5dcfe` 的 `apps/`、`crates/`、workspace manifest、lockfile 和 `third_party/`，仅发现两份测试文件变更。既有冻结程序的签名，以及独立重开时的数据库、profile 和密文摘要复验通过。现有构建差异没有提供新的钥匙串提示触发条件。
+
+| 所选范围 | 对账结果 |
+| --- | --- |
+| 启动、正常路径和本批性能 | [启动分流](phase1-local-library-quality.md#desktop-startup-native)、[201 条目录和最小窗口](phase1-local-library-quality.md#macos-catalog-and-min-viewport)、[双入口工作流](phase1-local-library-quality.md#macos-text-workflows-760)、[固定中文标签](phase1-chinese-retrieval-baseline.md#q01-human-recheck)和[百来源离线预算](phase1-local-library-scale.md#macos-q04-single-search-retest)均已有界结果。 |
+| 修复、待处理请求与回执 | [明文读锁修复](phase1-local-library-quality.md#q03-plaintext-busy-native)、[待处理采集关闭与重开](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)、[原删除请求继续和重开](phase1-encrypted-deletion-recovery-native.md#native-window-result)以及 [SQLite 回执提交失败](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)均沿各自验收范围成立。 |
+| 真实钥匙串拒绝后的刷新 | 现有真实取消归属于显式打开。已显示原文的独立合成库只取得正常刷新结果。桌面无窗口 `read_session` 回归复跑 12 项通过，覆盖刷新当帧撤下旧正文、合成入口和交付前错误、关闭保持与显式恢复。真实拒绝结果仍待验。 |
+
+有限技术出口继续保持开放。满足[刷新提示归因与复验条件](#refresh-prompt-retest-gate)后，按该单另行授权，确认真实错误、视图撤回和退出后的文件摘要。本轮仅执行无窗口合成回归与离线复核。
+
+长期项目复核已备好同一组合成材料、操作单与观察表，明文和加密应用入口的离线预检结果一致。按[当前顺位](../status/current.md#后续事项)，正式用户复核在技术出口后进行。完整 P1-S05、跨平台验收和真实断电证据继续遵循各自合同。
