@@ -122,6 +122,14 @@ M0 fixture 契约与嵌入 runner 通过，覆盖 12 场景、86 操作及 12 �
 
 11 月 29 日，B 单在 macOS 从已执行但缺回执的封存检查点继续原请求。升级保留第 1 次执行和 10 项结果，继续一次后追加第 2 次执行、10 项结果和唯一 v2 回执。关闭重开后无待办，目标词零命中，文件与继续操作后的终态一致。旧版 `0ce38b0` 对已升级的明文 v6 与加密 v11 均在启动时报告 `SchemaDrift`。[B 单三窗结果](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-window-result)、[旧客户端重开](../evaluation/phase1-encrypted-receipt-upgrade-native.md#legacy-desktop-reopen)
 
+<a id="evidence-commit-failure"></a>
+
+## 2026-12-03 加密回执提交失败复核
+
+在隔离的 SQLite 合成库中沿正式存储入口执行删除，生成已执行请求的 v2 回执。测试连接内的临时触发器在插入回执时写入延迟校验的外键，将失败限定在 SQLite `COMMIT`。回执存储返回 `SQLITE_CONSTRAINT_FOREIGNKEY`，读回得不到新回执，原请求和已退役对象状态保持，旧资料仍不可召回。移除触发器后直接提交同一回执，按 ID 回读与原值相等，数据库保留一次执行、十项组件结果和一条回执。
+
+本次覆盖回执存储事务。桌面在回执写入前后的中断仍由[宿主检查点](../evaluation/phase1-source-vault-native-acceptance.md#2026-10-13-剩余宿主窗口核对与有限检查点)覆盖，真实断电仍无本次证据。
+
 ## 工作区与下一步
 
 上一批 verify / rebuild 已提交为 `543108e`，本批删除实现随后提交为 `292ed57`；未 push、未执行远程 CI、未启动 GUI / VM / 长期服务。测试清理各自的隔离库、子进程和端口，保留常规编译缓存与任务专用临时验证日志，不纳入 Git。当批下一步为历史未完成删除请求的迁移兼容，再按当前状态评估并推进 application 数据流接入，再完成 macOS 宿主、真实 Keychain 及集中跨平台验收；具体系统操作须另行授权。

@@ -1,7 +1,8 @@
 use super::*;
 use radishmemory_core::{
-    ActorRef, ActorType, ComponentStatus, DeleteRequestParams, DeletionComponentType, EvidenceRef,
-    EvidenceType, ObjectRef, RequestedGuarantee, build_local_purge_targets,
+    ActorRef, ActorType, ComponentStatus, DeleteRequestParams, DeletionComponentType,
+    DeletionEvidenceParams, DeletionOverallStatus, EvidenceRef, EvidenceType, ObjectRef,
+    ProducerRef, ProducerType, RequestedGuarantee, build_local_purge_targets,
 };
 
 fn setup() -> (EncryptedCaptureDatabase, SourceCapture, DeleteRequest) {
@@ -151,6 +152,108 @@ fn actual_component_failure_is_reported_and_retry_does_not_reopen_recall() {
             .all(|r| r.params().status == ComponentStatus::Succeeded)
     );
     db.verify_facts(&[]).unwrap();
+}
+
+#[test]
+fn evidence_commit_failure_preserves_the_executed_request_for_retry() {
+    let (mut db, capture, request) = setup();
+    let at = capture.source().params().created_at.clone();
+    let execution = LocalDeletionExecution::new(
+        at.clone(),
+        EvidenceRef::new(
+            EvidenceType::PolicyBasis,
+            source_store::identifier("policy-synthetic".into()).unwrap(),
+        ),
+    )
+    .unwrap();
+    db.begin_object_deletion(&request, &[capture.source().clone()])
+        .unwrap();
+    db.finish_object_retirement(&request, "source-commit-1")
+        .unwrap();
+    let results = db.execute_object_deletion(&request, &execution).unwrap();
+    assert_eq!(results.len(), 10);
+    assert!(
+        results
+            .iter()
+            .all(|result| result.params().status == ComponentStatus::Succeeded)
+    );
+    let evidence_id = source_store::identifier("evidence-synthetic".into()).unwrap();
+    let evidence = DeletionEvidence::seal(DeletionEvidenceParams {
+        deletion_evidence_id: evidence_id.clone(),
+        delete_request_id: request.params().delete_request_id.clone(),
+        previous_evidence_id: None,
+        namespace_id: request.params().namespace_id.clone(),
+        device_id: request.params().device_id.clone(),
+        overall_status: DeletionOverallStatus::Completed,
+        component_results: results,
+        started_at: at.clone(),
+        finished_at: Some(at),
+        verified_by: ProducerRef::new(
+            ProducerType::TestFixture,
+            source_store::identifier("verifier-synthetic".into()).unwrap(),
+            source_store::non_empty_text("1".into()).unwrap(),
+        ),
+        evidence_digest: (),
+    })
+    .unwrap();
+
+    // The connection-local trigger lets the receipt insert and read-back run.
+    // Its deferred foreign key makes SQLite reject the commit itself.
+    db.connection
+        .execute_batch(
+            "CREATE TEMP TABLE evidence_parent (id INTEGER PRIMARY KEY);
+             CREATE TEMP TABLE evidence_commit_guard (
+                 parent_id INTEGER REFERENCES evidence_parent(id) DEFERRABLE INITIALLY DEFERRED
+             );
+             CREATE TEMP TRIGGER fail_evidence_commit AFTER INSERT ON main.radishmemory_deletion_evidence
+             BEGIN
+                 INSERT INTO evidence_commit_guard VALUES (1);
+             END;",
+        )
+        .unwrap();
+    let error = db.store_object_deletion_evidence(&evidence).unwrap_err();
+    assert_eq!(
+        error.sqlite_extended_code(),
+        Some(rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY)
+    );
+    assert_eq!(
+        db.load_object_deletion_evidence(&evidence_id).unwrap(),
+        None
+    );
+    assert_eq!(
+        deletion_store::load_request(
+            &db.connection,
+            &request.params().namespace_id,
+            &request.params().delete_request_id,
+        )
+        .unwrap(),
+        Some(request.clone())
+    );
+    assert_eq!(
+        db.deletion_objects(&request).unwrap()[0].state,
+        CaptureObjectState::Deleted
+    );
+    db.verify_facts(&[]).unwrap();
+
+    db.connection
+        .execute_batch("DROP TRIGGER fail_evidence_commit")
+        .unwrap();
+    db.store_object_deletion_evidence(&evidence).unwrap();
+    assert_eq!(
+        db.load_object_deletion_evidence(&evidence_id).unwrap(),
+        Some(evidence)
+    );
+    let counts: (i64, i64, i64) = db
+        .connection
+        .query_row(
+            "SELECT (SELECT count(*) FROM radishmemory_deletion_execution_attempts),
+                (SELECT count(*) FROM radishmemory_deletion_execution_results),
+                (SELECT count(*) FROM radishmemory_deletion_evidence)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(counts, (1, 10, 1));
 }
 
 #[test]
