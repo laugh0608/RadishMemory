@@ -431,3 +431,20 @@ Action end 写出前不发布快照，观测错误撤回目录、正文及恢复
 直接关闭窗口后进程退出码为 0，副本句柄归零。数据库、profile 和唯一密文与封存件逐字节一致，staging 为空，SQLite 完整性与外键检查通过。活动来源、密文对象和存储层 `mockcontrol` 命中均为 1。按钮派发、窗口结果和退出后复验分别保存在同包的 `evidence/dispatch.json`、`evidence/open-result-ax.json` 和 `evidence/final-storage.json`。
 
 本轮到打开成功即结束。真实凭据拒绝后的资料视图，以及已展示正文在刷新遇拒时的撤回，仍按[质量清单](../evaluation/phase1-local-library-quality.md#desktop-credential-loads)分别待验。
+
+<a id="macos-pending-capture-close"></a>
+
+## 2026-12-03 macOS 待处理采集的关闭与独立重开
+
+**单个文件系统发布失败留下待处理采集时，取消关闭、确认关闭与独立重开已通过。** 经所有者当次授权，从[已验证独立回源的合成 v8 库](../evaluation/phase1-encrypted-refresh-native.md#fresh-slot-reopen-result)复制独立副本。该库含一个 66 字节的 `Fresh slot preparation` v1 及其密文，staging 为空。沿用已冻结的常规桌面构建 `a738eb5`、可执行文件原路径与既有合成条目。执行前复验签名、程序及库文件摘要和副本目录身份。两个窗口串行运行，桌面控制工具未能绑定该进程，画面和动作结果由所有者逐步确认。
+
+| 步骤 | 实际结果 |
+| --- | --- |
+| W1 保存失败 | 显式打开后新建一条合成文本笔记。仅将副本对象目录从 `0700` 暂时设为 `0500`，staging 仍可写。一次保存返回 `ImportNewSource` 的 `vault=Io`。界面提示 worker 持有原文快照，并显示 `Retry original request`。 |
+| W1 取消关闭 | 首次关窗提示将丢失内存中的原请求。选择 `Cancel` 后，原窗口和重试入口仍在。此时只有一份暂存密文，既有 v1 密文摘要与起始清单一致。 |
+| W1 确认关闭 | 再次关窗并选择 `Confirm`，进程退出码为 0。恢复同一对象目录的原 `0700` 后，SQLite v9 中只有既有活动 v1 和一个 `prepared` 采集。暂存密文与取消关闭后的摘要相同，profile 和既有密文也保持。 |
+| W2 独立重开 | 显式打开后只列出既有 v1，`View original` 回读 `v1 · bytes 0..66 of 66`。界面提示有未完成采集，提供 `Abandon inspected capture…`，已无原快照和重试入口。保留待办并正常关窗，退出码为 0。 |
+
+两次关窗后均确认句柄归零。W2 结束后的数据库、profile、原密文和暂存密文摘要均与 W1 确认关闭后的记录一致。唯一 `prepared` 记录仍与暂存对象匹配，SQLite 完整性及外键检查通过，行内正文为零。对象目录的设备号、inode、所有者、恢复后的 mode 及 ACL 均与起始记录一致。冻结程序和原封存库也通过原摘要清单复验。隔离副本与逐步观察、退出回执及只读证据留本机。
+
+本批覆盖专用合成副本的发布权限故障及正常关窗。待处理采集按操作单保留，重试与放弃沿用各自既有证据。真实钥匙串拒绝后的刷新、精确同帧关闭竞争和完整 P1-S05 继续按各自范围验收。准备阶段的六项关闭回归和四项文件系统故障回归通过。
