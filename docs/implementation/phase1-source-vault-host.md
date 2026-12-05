@@ -21,7 +21,8 @@
 | Prepare key | 确认后调用既有初始化协调器；可能创建系统凭据，已有 checkpoint 缺 key 时不重新生成 |
 | Migrate / resume bodies | 确认后使用既有 key 执行 v7 / v8 正文迁移或精确恢复；之后须显式打开 |
 | Verify / Rebuild recall | 分别只核对或显式重建派生行；加密打开失败时仍使用同一目录 / profile，拒绝修复损坏 canonical 或自动推进 pending |
-| Refresh | 加密库工具栏点击当帧撤下旧目录、摘录和原文，再等待目录、版本与恢复状态通过首尾认证。命令派发时 worker 已断开也保持关闭并显示 `WorkerStopped`。[刷新回归](../evaluation/phase1-local-library-quality.md#desktop-credential-loads) |
+| View original | 加密库读取选中版本时，若凭据被拒或操作取消，关闭资料视图并显示错误。合成回归核对了后续两帧，凭据只加载一次，未见自动重试。[原文读取回归](../evaluation/phase1-encrypted-refresh-native.md#preparation-offline-review) |
+| Refresh | 加密库工具栏点击当帧撤下旧目录、摘录和原文，再等待目录、版本与恢复状态通过首尾认证。命令派发时 worker 已断开也保持关闭并显示 `WorkerStopped`。[点击帧回归](../evaluation/phase1-local-library-quality.md#desktop-credential-loads) · [macOS 单次刷新被拒后的可见结果](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) |
 | Enable Chinese phrase search / Use legacy search | 健康库确认后验真并原子重建派生格式。旧客户端拒绝新版检索格式，降级检索后还须支持库内回执表格式才能重开。busy、pending 或无有效视图时禁用 |
 | Upgrade deletion receipts… | 用户确认后升级已有库的回执表，保留历史回执、删除请求与执行记录。加密库使用既有凭据。升级后的明文 v6 和加密 v11 均已验证[旧客户端启动时拒绝](../evaluation/phase1-encrypted-receipt-upgrade-native.md#legacy-desktop-reopen) |
 

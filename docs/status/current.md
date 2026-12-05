@@ -58,7 +58,7 @@ P1-S03c-2 的独立 provider、macOS 构建与合成验证见[落地记录](../i
 | --- | --- | --- |
 | M0 / 文件 / 宿主 | 原 ADR、[fixture](../evaluation/m0-fixture-contract.md)、[能力地图](../topics.md#子专题主要归属)与原平台记录 | 固定场景、runner 与真实产品入口分列，不扩大既有验收 |
 | Source Vault 与 application / host | [宿主记录](../implementation/phase1-source-vault-host.md)、[原生验收](../evaluation/phase1-source-vault-native-acceptance.md) | 默认 v6、维护 v7 与已迁移 v8–v12 分开；FTS 明文、evidence_digest、原请求关闭及其它错误窗口仍按原边界 |
-| Windows / Linux 正常链路 | [集中平台记录](../evaluation/phase1-windows-linux-provider-gui-plan.md)及其原输入 / 构建记录 | 10 月 24 日两轮正常链路不代替新字体、中文格式切换或全部失败场景；不把历史 VM 全停当实时状态 |
+| Windows / Linux 正常链路 | [集中平台记录](../evaluation/phase1-windows-linux-provider-gui-plan.md)及其原输入 / 构建记录 | 10 月 24 日两轮正常链路已有记录。[Debian 新字体构建与无窗口回归](../implementation/phase1-desktop-chinese-display.md#debian-arm64-font)已通过，Linux 可见窗口、Windows 新字体与跨平台中文格式切换仍待验 |
 | 中文检索、显示与质量 | [检索修复](../implementation/phase1-chinese-recall.md)、[中文显示](../implementation/phase1-desktop-chinese-display.md)、[质量标准](../evaluation/phase1-local-library-quality.md) | 标签、性能、原生窗口和跨平台分别验收；Q01 / Q04 / P1-S05 继续开放 |
 | Keychain 有限诊断 | [诊断计划](../evaluation/phase1-keychain-prompt-diagnostic-plan.md)与原日期记录 | D01 / D02 观测不解释系统内部原因，M01 保持暂缓，旧冻结件不改写 |
 
@@ -100,6 +100,9 @@ pwsh ./scripts/check-repo.ps1
    - **有限技术出口已通过。** A 单 v11 副本已显示 60 字节原文，所有者确认准备提示清空后，唯一一次工具栏刷新遇拒。等待和返回后旧资料均已撤下，关窗后五项摘要匹配。此前只在打开阶段取消的窗口另有记录。点击当帧与交付前的精确时序沿用合成回归。[刷新拒绝](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-open-cancelled) · [此前的逐项复核](../evaluation/phase1-encrypted-refresh-native.md#macos-finite-exit-review)
 3. **本批离线性能预算已通过。** [单次加密检索复测](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)中，两轮各 610 条样本及正确性检查通过。加密五命中首次和 p95 均低于 1 秒，全库认证为 3 轮，其它选定操作及资源也达到预算。201 条目录继续作为功能证据。GUI、真实 Keychain、1000 / 10000 来源、物理冷缓存和全平台成本按各自范围验收。
 4. **海棠观测已完成本次有限用户复核，暂缓选择下一项新能力。** macOS 明文库含两条合成资料，首轮关窗至下次任务间隔 12 分 15 秒。参与者用「第六」找回决定、核对安排，更正后以同一查询读到 v2。观察者确认旧词零命中，显式历史仍可读，删除决定并独立重开后仅归档对照可回源。使用者暂未提出影响使用的缺口，后续根据具体使用反馈或另行选定的验收范围推进。更长时间及更大资料量仍待复核。完整 P1-S05 和平台扩展保留独立出口。[操作分工、时间与结果](../evaluation/phase1-long-project-value-review.md)
-5. **后置与暂停分别维护。** Windows / Linux 的新字体、中文格式和新增桌面流程按目标平台单独补验；支持范围不能从旧正常链路外推。M01 继续暂缓：先复核身份绑定、源码漂移与独立冻结范围，再按新精确操作单授权；不重签、不改 key / ACL、不跳过校验。无法安全构造的原生时序保留合成证据与未覆盖边界；若相关缺陷影响当前用户路径，转为对应阻塞。完整 P1-S05、PDF / 图片、模型外发、同步、恢复与发行沿原合同进入，不随有限批次放行。
+5. **下次先在 Debian ARM64 原生窗口目视复验中文。** `af90b16` 的桌面程序已离线构建，三项无窗口字体回归通过。12 月 5 日客体桌面另有会话在用，原生窗口待验。[构建、字体与产物摘要](../implementation/phase1-desktop-chinese-display.md#debian-arm64-font)
+   - **何时开窗。** 下次先核对完整 VM 清单和普通用户桌面是否空闲。取得本轮窗口授权后，核对保留的可执行文件摘要，用新隔离明文库打开一个验收窗口。若桌面仍被占用，保留产物和原会话，下次从这里接续。
+   - **看什么。** 导入合成文件 `项目资料-v2.md`，在查询框输入「项目」，检查文件标题、查询文字、结果预览和打开的原文。逐处记录简繁中文、拉丁字母和标点的实际显示，以及是否出现缺字方框、裁切或重叠。记录窗口尺寸和可核实的缩放，正常关窗并核对进程退出。若某步未到达，记录最后可见画面与未验部分。
+   - **后续分项。** Windows ARM64 的新字体构建与窗口、两平台中文检索格式切换和新增桌面流程各自补验。M01 暂缓，恢复前复核身份绑定、源码漂移和独立冻结范围，另行授权。继续遵守原有的不重签、不改 key / ACL、不跳过校验约束。无法安全构造的原生时序保留合成证据，影响用户路径的缺陷按对应阻塞跟进。完整 P1-S05、PDF / 图片、模型外发、同步、恢复与发行继续按原合同进入。
 
 本批完成只表示已选 macOS 范围的技术路径与质量标准成立；未通过项、真实用户价值、全平台、完整阶段和发布结果继续分别记录。没有用户价值结论时不以新增功能替代复核。
