@@ -1,6 +1,6 @@
 # RadishMemory 当前状态
 
-**macOS 文本资料库有限技术验收已于 2026-12-05 通过。** 在已显示原文的加密库中，所有者拒绝一次工具栏刷新触发的钥匙串提示，窗口返回 `ListSources … KeyStoreCancelled`，旧正文、标题和来源列表持续撤下。关窗后库文件与封存件一致。下一项是长期项目的用户价值复核。[刷新拒绝记录](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)
+**macOS 文本资料库有限技术验收已于 2026-12-05 通过。** 在已显示原文的加密库中，所有者拒绝一次工具栏刷新触发的钥匙串提示，窗口返回 `ListSources … KeyStoreCancelled`，旧正文、标题和来源列表持续撤下。关窗后库文件与封存件一致。长期项目的两条合成笔记已保存到独立明文库，下一次会话由实际使用者隔时找回决定并核对原文。[首轮保存记录](../evaluation/phase1-long-project-value-review.md) · [刷新拒绝记录](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)
 
 [专题地图](../topics.md#当前五项后续的任务与验收链)只路由职责与证据；实际执行顺序只见[后续事项](#后续事项)。历史接续与验证流水已移至[11 月 10 日归档](2026-11-10-planning-history.md)，11 月 8 日的提交与原生结果见[日终记录](2026-11-08-desktop-library.md)，不能将旧授权或旧环境状态当作当前事实。
 
@@ -99,7 +99,7 @@ pwsh ./scripts/check-repo.ps1
    - **加密回执提交失败的 SQLite 回归已通过。** 回执 `COMMIT` 被延迟外键拒绝后，新回执不可读回，原请求与已退役状态保持。恢复后提交同一回执，只保留一次删除执行、十项组件结果和一条 v2 回执。[回执提交失败复核](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)
    - **有限技术出口已通过。** A 单 v11 副本已显示 60 字节原文，所有者确认准备提示清空后，唯一一次工具栏刷新遇拒。等待和返回后旧资料均已撤下，关窗后五项摘要匹配。此前只在打开阶段取消的窗口另有记录。点击当帧与交付前的精确时序沿用合成回归。[刷新拒绝](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-open-cancelled) · [此前的逐项复核](../evaluation/phase1-encrypted-refresh-native.md#macos-finite-exit-review)
 3. **本批离线性能预算已通过。** [单次加密检索复测](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)中，两轮各 610 条样本及正确性检查通过。加密五命中首次和 p95 均低于 1 秒，全库认证为 3 轮，其它选定操作及资源也达到预算。201 条目录继续作为功能证据。GUI、真实 Keychain、1000 / 10000 来源、物理冷缓存和全平台成本按各自范围验收。
-4. **下一项为长期项目的用户价值复核。** 合成材料已通过明文和加密应用入口的离线预检。围绕一个长期项目，用合成 / 已明确授权的材料观察是否找得到、引用是否可回源、更正 / 删除后是否仍误用旧内容及维护负担；未经授权不使用真实个人资料。摘录式 mock 不代表真实模型问答。在同一项目中先保存一项决定，隔一段时间按线索找回并核对原文，再更正或删除后重复查询。误引旧内容或无法回源就修复对应步骤；通过后由实际使用者指出下一项影响使用的缺口，再选一个能力。无法安全构造的原生失败写明受限操作与复验触发条件。平台扩展与完整 P1-S05 保持各自出口，不由本次价值复核代签。
+4. **长期项目用户价值复核已开始，下一步是隔时找回。** 合成材料已通过明文和加密应用入口的离线预检。12 月 5 日由 Codex 在明文桌面入口代为保存决定和归档对照，关窗后两条 v1 正文均与输入逐字节一致。下一次由实际使用者在同一库自行查询、核对原文，并观察更正或删除后是否仍会误引旧内容。记录维护负担。发生误引或无法回源时修复对应步骤，通过后由使用者指出下一项影响使用的缺口。真实个人资料仍须明确授权，摘录式 mock 的结论限于本地证据链。平台扩展与完整 P1-S05 沿各自合同验收。[首轮结果与参与者任务](../evaluation/phase1-long-project-value-review.md)
 5. **后置与暂停分别维护。** Windows / Linux 的新字体、中文格式和新增桌面流程按目标平台单独补验；支持范围不能从旧正常链路外推。M01 继续暂缓：先复核身份绑定、源码漂移与独立冻结范围，再按新精确操作单授权；不重签、不改 key / ACL、不跳过校验。无法安全构造的原生时序保留合成证据与未覆盖边界；若相关缺陷影响当前用户路径，转为对应阻塞。完整 P1-S05、PDF / 图片、模型外发、同步、恢复与发行沿原合同进入，不随有限批次放行。
 
 本批完成只表示已选 macOS 范围的技术路径与质量标准成立；未通过项、真实用户价值、全平台、完整阶段和发布结果继续分别记录。没有用户价值结论时不以新增功能替代复核。
