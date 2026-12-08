@@ -93,4 +93,4 @@ macOS 后续已在明文与加密库实测 760×520 逻辑内容区、2× 缩放
 
 第三项回归使用合成文件 `项目资料-v2.md`，用 ASCII 词 `displaytoken` 检索。桌面绘制帧包含中文来源标题、中英混排查询框和简繁混排结果预览。本轮结束时客体桌面正在使用，原生窗口待验。
 
-复验用的可执行文件位于 Debian 构建用户的 `~/radishmemory-font-af90b16/target/debug/radishmemory-desktop`。宿主仓库的忽略目录 `.tmp/2026-12-05-linux-font-af90b16/native/` 保留了隔离 profile 和合成输入 `项目资料-v2.md`（103 字节，含 UTF-8 BOM 和 CRLF）。下次复用前按上表核对可执行文件摘要，再按[后续事项](../status/current.md#后续事项)进行目视复验。
+复验用的可执行文件位于 Debian 构建用户的 `~/radishmemory-font-af90b16/target/debug/radishmemory-desktop`。宿主仓库的忽略目录 `.tmp/2026-12-05-linux-font-af90b16/native/` 保留了隔离 profile 和合成输入 `项目资料-v2.md`（103 字节，含 UTF-8 BOM 和 CRLF）。发布准备期复验时按上表核对可执行文件摘要和对发布候选的适用性，再按[后续事项](../status/current.md#后续事项)进行目视复验。

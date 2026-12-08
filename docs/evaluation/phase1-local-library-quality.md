@@ -192,7 +192,7 @@ A 无 Keychain 操作。B 仅对绑定合成账户执行一次属性预检、一
 | capture publish / commit、删除 execution / evidence 中断 | 迁移、捕获和删除真相必须成立。发现本批不变量缺口即阻塞 | 按原 SF 核对各层证据。采集和删除协调器已有合成库子进程退出复验，桌面回执写入前后有中断回归。[回执提交失败复核](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)覆盖 SQLite `COMMIT` 拒绝时的回滚与原回执重试。真实断电保留待验。故障注入限于隔离测试。 |
 | 精确同帧关闭及事件竞争 | 已有 headless UI / worker 回归，自然 busy 原生只覆盖其实际窗口 | 按[原有限检查点](phase1-source-vault-native-acceptance.md#2026-10-13-剩余宿主窗口核对与有限检查点)区分自动化判据与原生限制；不重复追求不可稳定构造的同帧观察，也不据此关闭完整 P1-S05 |
 | evidence_digest 复算与历史兼容 | [v2 实现](../implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)覆盖新回执全字段复验、旧回执原投影复验、显式表升级和原请求恢复 | [明文旧库](#macos-plaintext-receipt-result)和[加密旧库](phase1-encrypted-receipt-upgrade-native.md#native-result)均通过 macOS 取消、确认升级和重开验收。明文库另验证新写 v2，加密库验证历史 v1 与重开回源。[旧客户端重开](phase1-encrypted-receipt-upgrade-native.md#legacy-desktop-reopen)已确认，两种库升级后均在 macOS 旧版窗口返回 `SchemaDrift`，资料视图保持关闭。B 单两种持久化检查点均已离线恢复，其中已执行且缺回执的检查点另覆盖凭据拒绝。macOS 新包已通过[原请求只读回读](phase1-encrypted-deletion-recovery-native.md#native-readback-result)。B 单已在 macOS 验证升级、原请求恢复和终态重开，界面与数据库的唯一 v2 相符，重开检索零命中。[B 单原生结果](phase1-encrypted-deletion-recovery-native.md#native-window-result) |
-| Windows / Linux 新字体、中文格式和新增 UI 流程 | 不作为本次 macOS 有限结果的前置；仍阻塞相应平台支持及完整验收 | 以实际支持目标和固定输入准备新平台批次；旧两轮正常 provider / GUI 不能代签新功能。VM 仍全机串行 |
+| Windows / Linux 新字体、中文格式和新增 UI 流程 | 不作为本次 macOS 有限结果的前置；仍阻塞相应平台支持及完整验收 | 在功能完善后的发布准备期，以实际支持目标和固定输入准备平台批次；旧两轮正常 provider / GUI 不能代签新功能。VM 仍全机串行 |
 | M01 身份与重复提示诊断 | 独立诊断继续暂停，不作为正常资料路径的默认前置；若当前候选出现阻断交互的问题，转为具名阻塞 | 先复核源码漂移、绑定与独立冻结范围，再按新操作单授权；不重签、不改 ACL / key、不复用旧授权，副本结果不代表原 app 授权 |
 | Q07 保护范围、Q08 恢复 / 迁移 | 本批须准确显示对象加密与 FTS 可读正文、历史明文 / 导出及 key 丢失边界；完整资产恢复未交付 | 不声明全库加密、取证级删除或备份可恢复；新的恢复能力需独立合同。PDF / 图片仍等待原 P1-S03b 至 P1-S05 门槛，不由有限批次放行 |
 
