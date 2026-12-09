@@ -232,11 +232,12 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
         Ok(())
     }
     fn refresh_after_write(&mut self, snapshot: &mut Snapshot) {
-        let refreshed = self
+        self.invalidate_recovery();
+        snapshot.refresh_error = self
             .controller()
-            .and_then(LibraryController::refresh_sources);
-        let inspected = self.inspect();
-        snapshot.refresh_error = refreshed.and(inspected).err();
+            .and_then(LibraryController::refresh_sources)
+            .and_then(|()| self.inspect())
+            .err();
     }
     fn held(&mut self) -> bool {
         self.controller
@@ -690,14 +691,8 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                     .find(|r| r.params().delete_request_id == id)
                     .cloned()
                     .ok_or_else(recovery_required)?;
-                let controller = self.controller()?;
-                snapshot.last_deletion = controller.backend().resume_delete(request)?;
-                // The receipt is committed. A failed catalog read must end this action
-                // before recovery discovery can ask for credentials again.
-                snapshot.refresh_error = controller
-                    .refresh_sources()
-                    .and_then(|()| self.inspect())
-                    .err();
+                snapshot.last_deletion = self.controller()?.backend().resume_delete(request)?;
+                self.refresh_after_write(snapshot);
             }
             Command::InspectRecovery => self.inspect()?,
             Command::Abandon => {

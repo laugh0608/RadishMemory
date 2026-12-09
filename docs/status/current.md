@@ -1,6 +1,6 @@
 # RadishMemory 当前状态
 
-macOS 明文和加密旧库的删除回执升级已通过选定的原生验收。桌面继续已持久化删除请求时的凭据拒绝已通过合成回归，新包的原生回读和恢复仍待验。[11 月 23 日日终记录](2026-11-23-deletion-recovery.md)汇总当天提交与证据。[11 月 15 日记录](2026-11-15-macos-library.md)保留启动引导、分页、文本资料操作、派生修复、中文找回与 Q04 离线预算的验收范围。
+**macOS 文本资料库有限技术验收已于 2026-12-05 通过。** 在已显示原文的加密库中，所有者拒绝一次工具栏刷新触发的钥匙串提示，窗口返回 `ListSources … KeyStoreCancelled`，旧正文、标题和来源列表持续撤下。关窗后库文件与封存件一致。海棠观测已完成一轮短间隔用户复核。参与者用同一查询读回更正后的安排，删除并重开后目标零命中，归档对照仍可回源。[用户复核记录](../evaluation/phase1-long-project-value-review.md) · [刷新拒绝记录](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)
 
 [专题地图](../topics.md#当前五项后续的任务与验收链)只路由职责与证据；实际执行顺序只见[后续事项](#后续事项)。历史接续与验证流水已移至[11 月 10 日归档](2026-11-10-planning-history.md)，11 月 8 日的提交与原生结果见[日终记录](2026-11-08-desktop-library.md)，不能将旧授权或旧环境状态当作当前事实。
 
@@ -8,7 +8,7 @@ macOS 明文和加密旧库的删除回执升级已通过选定的原生验收�
 
 `Phase 1 encrypted desktop integration; macOS minimal native loop verified; extended acceptance pending`
 
-当前交付批次为 **macOS 文本资料库有限验收**，覆盖既有默认明文与显式加密对象两种入口的所选用户路径。技术批次、产品价值、完整 P1-S05、完整阶段 1 和发布分别判断。有限范围与退出条件统一见[质量验收](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)，原生执行结论按实际构建及场景记录。
+已通过的 **macOS 文本资料库有限技术验收** 覆盖默认明文与显式加密对象两种入口的所选用户路径。技术批次、产品价值、完整 P1-S05、完整阶段 1 和发布分别判断。有限范围与退出条件统一见[质量验收](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)，原生执行结论按实际构建及场景记录。
 
 M0、文本 / Markdown 文件入口和本地桌面宿主已建立；原始对象加密已完成独立 portable crypto 与 filesystem adapter 实现，并具备 macOS 本机、Windows ARM64 / NTFS、Linux ARM64 / ext4 的合成运行证据，现已接入显式 application 加密用例与桌面 worker / 恢复界面。启动引导按格式和迁移状态分流。默认桌面产品入口仍是 SQLite v6 inline plaintext body，对应普通产品正文路径。P1-S04a 的 v7 仅用于显式维护入口的密钥准备 checkpoint；P1-S04b 的 v8 承载正文迁移状态与已迁移对象库，后续 v9 供显式加密 capture 协调，v10 增加显式放弃与终态记录，v11 增加既有 DeleteRequest 下的对象删除执行 checkpoint，v12 保存历史正文缺失的原执行凭据引用；默认 `LocalLibrary` 入口拒绝 v7 / v8 / v9 / v10 / v11 / v12，显式加密入口只接受迁移完成的 v8 至 v12。项目具备受约束的工程原型。固定中文语料已完成独立人工复核和双入口复验。明文和显式加密库的分页与正文后段回源已有 macOS 原生证据。默认 v6 派生修复的正常路径和读锁失败恢复已有 macOS 常规窗口证据，跨平台仍待验。
 
@@ -22,7 +22,7 @@ P1-S03c-2 的独立 provider、macOS 构建与合成验证见[落地记录](../i
 | 字段与 fixture | M0 字段级 canonical schema 定义九种顶层对象；fixture 固定 12 个场景的 86 个有序操作和 12 个指标 gate | [M0 Canonical Schema](../schema/m0-canonical-schema.md)不绑定数据库、生产 ID 编码或语言类型；[M0 Fixture 与指标契约](../evaluation/m0-fixture-contract.md)说明实际证据限制 |
 | 文件入口 | `radishmemory-file-entry` 的 P1-I01 file snapshot contract、P1-I02 atomic source capture、P1-I03 exact export、P1-I04 lineage deletion 已落地 | [ADR 0006](../adr/0006-phase1-text-markdown-file-entry.md)；`SourceCaptureStore` 原子提交，`P1-F01` 至 `P1-F18` 已有三平台证据，故障 seam 仅 opt-in `acceptance-test-support`；不代表完整 importer / exporter 已实现 |
 | 本地宿主 | P1-H02 application service、P1-H03 source catalog、P1-H04 desktop UI、P1-H05 host acceptance 已有实现及合成宿主证据 | [ADR 0007](../adr/0007-phase1-local-library-host.md)的 `P1-HF01` 至 `P1-HF12` 保留历史记录；[Q02 第 201 条](../evaluation/phase1-local-library-quality.md#2026-11-08-q02-桌面目录分页与页外选择)双入口合成回归已通过，macOS 明文库原生窗口已验证第二页与页外回源，并通过[系统文件选择器验收](../evaluation/phase1-local-library-quality.md#macos-原生页外文件更新与精确导出)和[页外文件删除重开](../evaluation/phase1-local-library-quality.md#macos-原生页外文件删除与重开)；[Q03 默认 v6 派生修复](../evaluation/phase1-local-library-quality.md#2026-11-08-q03-默认-v6-启动失败后的派生修复)与显式加密入口的正常修复均有 macOS 真实 GUI 证据。默认 v6 已补[读锁失败与恢复](../evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)，其它原生故障及跨平台仍待验 |
-| 加密 Source Vault | P1-S01 storage contract、P1-S02 dependency and cipher review、P1-S03a portable crypto dependency landing 已完成对应范围；P1-S03b immutable object filesystem adapter 已通过 macOS 合成验证、Windows ARM64 / NTFS 提升权限与普通用户验收、Linux ARM64 / ext4 普通用户验收 | [ADR 0008](../adr/0008-phase1-encrypted-source-vault.md)的 `P1-SF01` 至 `P1-SF18` 尚未全部实现；object adapter 的 Windows 文件身份替换缺陷已修复并通过普通用户 / ACL 回归；P1-S03c-2 独立 key provider 已实现并有 macOS 构建与合成测试证据；P1-S04a 已建立密钥初始化 checkpoint；正文迁移 / 恢复、加密 capture、inventory reconciliation 及显式放弃 / 精确 orphan retirement 合成切片已落地；独立 object-backed verify / rebuild、删除执行及历史请求接管已实现；认证读取、目录 / 检索及精确导出组合验收已通过；显式 application 打开 / 恢复、读取、原请求 capture / 删除及派生维护已接入；桌面后台接线与原请求恢复已实现并通过合成测试；macOS 最小正常链路、受损库边界及权限故障下的原请求重试 / 精确放弃 / 原删除授权恢复已完成真实 Keychain / GUI 验收；外部 SQLite 持锁下 GUI 失败恢复、双 GUI 交替及精确导出已通过；误加的 Prompt 常许许可已精确撤销，真实系统交互返回 `KeyStoreCancelled` 的空库打开失败关闭通过；当前 Linux / Windows ARM64 的默认构建与常规合成测试已通过，Windows 另通过显式 reparse 与普通用户 ACL 验收；Windows / Linux ARM64 两轮真实 provider / GUI 正常链路、重登后五份精确导出与应用层删除均已通过；Linux 新账号失效 default 已按追加授权修复，重登后本批 collection 由用户解锁；其它系统错误 / 操作阶段继续待验 |
+| 加密 Source Vault | P1-S01 storage contract、P1-S02 dependency and cipher review、P1-S03a portable crypto dependency landing 已完成对应范围；P1-S03b immutable object filesystem adapter 已通过 macOS 合成验证、Windows ARM64 / NTFS 提升权限与普通用户验收、Linux ARM64 / ext4 普通用户验收 | [ADR 0008](../adr/0008-phase1-encrypted-source-vault.md)的 `P1-SF01` 至 `P1-SF18` 尚未全部实现；object adapter 的 Windows 文件身份替换缺陷已修复并通过普通用户 / ACL 回归；P1-S03c-2 独立 key provider 已实现并有 macOS 构建与合成测试证据；P1-S04a 已建立密钥初始化 checkpoint；正文迁移 / 恢复、加密 capture、inventory reconciliation 及显式放弃 / 精确 orphan retirement 合成切片已落地；独立 object-backed verify / rebuild、删除执行及历史请求接管已实现；认证读取、目录 / 检索及精确导出组合验收已通过；显式 application 打开 / 恢复、读取、原请求 capture / 删除及派生维护已接入；桌面后台接线与原请求恢复已实现并通过合成测试；macOS 最小正常链路、受损库边界及权限故障下的原请求重试 / 精确放弃 / 原删除授权恢复已完成真实 Keychain / GUI 验收；外部 SQLite 持锁下 GUI 失败恢复、双 GUI 交替及精确导出已通过；误加的 Prompt 常许许可已精确撤销，真实系统交互返回 `KeyStoreCancelled` 的空库及有资料库显式打开均已观察到失败关闭；当前 Linux / Windows ARM64 的默认构建与常规合成测试已通过，Windows 另通过显式 reparse 与普通用户 ACL 验收；Windows / Linux ARM64 两轮真实 provider / GUI 正常链路、重登后五份精确导出与应用层删除均已通过；Linux 新账号失效 default 已按追加授权修复，重登后本批 collection 由用户解锁；其它系统错误 / 操作阶段继续待验 |
 | 用户价值 | 桌面可直接保存纯文本和 Markdown，也可导入文件。已保存资料可搜索、查看原文、更正、查阅历史、精确导出及删除 | [手输资料规则](../adr/0010-phase1-desktop-text-entry.md)已有实现。明文手输有 macOS 常规窗口证据，[加密手输与双入口筛选 / 对照](../evaluation/phase1-local-library-quality.md#macos-text-workflows-760)有 macOS 760×520 原生证据。跨平台手输及明文 760×520 原生手输待验。尚无完整记忆控制台、模型问答、PDF / 图片解析、向量、同步、恢复或签名发行包 |
 
 ## 已确认待实施的客户端方向
@@ -58,7 +58,7 @@ P1-S03c-2 的独立 provider、macOS 构建与合成验证见[落地记录](../i
 | --- | --- | --- |
 | M0 / 文件 / 宿主 | 原 ADR、[fixture](../evaluation/m0-fixture-contract.md)、[能力地图](../topics.md#子专题主要归属)与原平台记录 | 固定场景、runner 与真实产品入口分列，不扩大既有验收 |
 | Source Vault 与 application / host | [宿主记录](../implementation/phase1-source-vault-host.md)、[原生验收](../evaluation/phase1-source-vault-native-acceptance.md) | 默认 v6、维护 v7 与已迁移 v8–v12 分开；FTS 明文、evidence_digest、原请求关闭及其它错误窗口仍按原边界 |
-| Windows / Linux 正常链路 | [集中平台记录](../evaluation/phase1-windows-linux-provider-gui-plan.md)及其原输入 / 构建记录 | 10 月 24 日两轮正常链路不代替新字体、中文格式切换或全部失败场景；不把历史 VM 全停当实时状态 |
+| Windows / Linux 正常链路 | [集中平台记录](../evaluation/phase1-windows-linux-provider-gui-plan.md)及其原输入 / 构建记录 | 10 月 24 日两轮正常链路已有记录。[Debian 新字体构建与无窗口回归](../implementation/phase1-desktop-chinese-display.md#debian-arm64-font)已通过，Linux 可见窗口、Windows 新字体与跨平台中文格式切换仍待验 |
 | 中文检索、显示与质量 | [检索修复](../implementation/phase1-chinese-recall.md)、[中文显示](../implementation/phase1-desktop-chinese-display.md)、[质量标准](../evaluation/phase1-local-library-quality.md) | 标签、性能、原生窗口和跨平台分别验收；Q01 / Q04 / P1-S05 继续开放 |
 | Keychain 有限诊断 | [诊断计划](../evaluation/phase1-keychain-prompt-diagnostic-plan.md)与原日期记录 | D01 / D02 观测不解释系统内部原因，M01 保持暂缓，旧冻结件不改写 |
 
@@ -69,6 +69,12 @@ macOS / Linux：
 ```bash
 ./scripts/check-repo.sh
 ./scripts/check-m0-fixtures.py
+```
+
+日常 PR 的可移植 Rust 回归由 Linux amd64 与现有 Windows 矩阵执行。涉及 macOS 原生桌面、文件授权或 Source Vault 的变更，在本机 macOS 另跑以下包级回归。涉及真实 Keychain 或窗口的验收须使用对应批准的合成场景。
+
+```bash
+cargo test --locked --offline --all-targets --all-features -p radishmemory-desktop -p radishmemory-source-vault -p radishmemory-application
 ```
 
 Windows：
@@ -84,11 +90,21 @@ pwsh ./scripts/check-repo.ps1
 以下是唯一执行顺序，实施与系统操作按当前任务范围授权，不沿用历史冻结包。原五项内容已按交付依赖重排；专题地图只引用本节。
 
 1. **启动引导限定原生验收已通过。** 2026-11-15 的六个隔离窗口覆盖四类启动状态。LLDB 在唯一一次显式打开前的密钥观测点零命中，正对照只查询指定合成条目属性并返回 `KeyMissing`。详见[启动引导原生记录](../evaluation/phase1-local-library-quality.md#desktop-startup-native)。
-2. **收口所选用户路径与质量。** [加密库 201 条分页](../evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport)、[加密手输和双入口 760×520 筛选 / 对照](../evaluation/phase1-local-library-quality.md#macos-text-workflows-760)、[固定中文语料的独立人工复核与双入口对账](../evaluation/phase1-chinese-retrieval-baseline.md#q01-human-recheck)已通过所选范围。按[有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)继续适用的失败与恢复分支。[Q03 明文修复遇读锁失败与恢复](../evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)已通过。[此前的有资料凭据失败试验](../evaluation/phase1-local-library-quality.md#macos-populated-key-failure-attempt)中，显式加密打开和刷新均正常返回。真实凭据失败后的关闭状态与正文撤回保留待验。待处理原请求的取消关闭、确认关闭和重开继续待验。[删除回执 v2](../implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)已接入明文、加密与 M0 runner 的生成和回读。已有库经显式升级后允许继续写入回执。[明文旧库](../evaluation/phase1-local-library-quality.md#macos-plaintext-receipt-result)与[使用既有系统凭据的加密旧库](../evaluation/phase1-encrypted-receipt-upgrade-native.md#native-result)均已通过各自的 macOS 原生升级验收。影响本批的安全 / 一致性缺口仍阻塞对应能力，缺口归属见[Source Vault 整合清单](../evaluation/phase1-local-library-quality.md#source-vault-closeout)。
-   - **下次先做 B 单的一次原生只读回读。** 新包已从封存检查点建立独立副本，离线核对为同一原请求、1 次执行、10 项组件结果、零回执。先复核新包清单，由所有者授权新回读程序在该副本上读取指定的既有 Keychain 测试项，再执行一次 `tools/readback native-readback`。遇系统提示即交还所有者。程序成功退出且数据库与对象摘要仍等于封存件后，再确认窗口执行范围，串行进行 B1 升级、B2 继续原请求、B3 重开。若回读被拒绝，保留现场并结束本轮。[续跑操作单](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-resume-after-fix)
-   - 有资料的凭据失败、正文撤回和待处理请求关闭沿原清单各自保留。待处理请求的原生关闭暂缓，只有能安全抵达且具备明确判据的窗口才列入操作单。
+2. **所选 macOS 用户路径与质量已完成有限技术验收。** [加密库 201 条分页](../evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport)、[加密手输和双入口 760×520 筛选 / 对照](../evaluation/phase1-local-library-quality.md#macos-text-workflows-760)、[固定中文语料的独立人工复核与双入口对账](../evaluation/phase1-chinese-retrieval-baseline.md#q01-human-recheck)已通过所选范围。本批适用的失败与恢复结果见[有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)。[Q03 明文修复遇读锁失败与恢复](../evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)已通过。[此前的有资料凭据失败试验](../evaluation/phase1-local-library-quality.md#macos-populated-key-failure-attempt)中，显式加密打开和刷新均正常返回。12 月 5 日的独立窗口已验证刷新遇真实拒绝后的正文撤回。[待处理采集](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)已通过单个发布失败场景的 macOS 取消关闭、确认关闭与独立重开。[删除回执 v2](../implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)已接入明文、加密与 M0 runner 的生成和回读。已有库经显式升级后允许继续写入回执。[明文旧库](../evaluation/phase1-local-library-quality.md#macos-plaintext-receipt-result)与[使用既有系统凭据的加密旧库](../evaluation/phase1-encrypted-receipt-upgrade-native.md#native-result)均已通过各自的 macOS 原生升级验收。[旧客户端重开](../evaluation/phase1-encrypted-receipt-upgrade-native.md#legacy-desktop-reopen)已验证两种格式升级后均被旧版拒绝，窗口保持资料视图关闭，退出后文件与封存件一致。影响本批的安全 / 一致性缺口仍阻塞对应能力，缺口归属见[Source Vault 整合清单](../evaluation/phase1-local-library-quality.md#source-vault-closeout)。
+   - **B 单已通过 macOS 限定原生验收。** 已执行但缺回执的原请求经 B1 升级后保留首次执行及 10 项结果。B2 继续一次后得到唯一 v2，B3 重开后无待办，检索零命中，终态文件与 B2 一致。[逐窗结果与证据](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-window-result)
+   - [桌面凭据读取与正文撤回](../evaluation/phase1-local-library-quality.md#desktop-credential-loads)已通过合成回归。导入、更新、新建与更正各省一次加载，重试或放弃原请求后遇到目录读取拒绝即停。已验证加密打开与刷新在入口和交付前遇拒或取消后的资料撤回。点击工具栏刷新时，当前帧即撤下旧正文，命令因 worker 断开而未送达时也保持关闭。真实 Keychain 只在能针对指定操作观察拒绝时再验。
+   - 有资料库的同一原生打开按钮已完成两项对照。[持锁打开](../implementation/phase1-source-vault-host.md#populated-open-lock-control)在凭据读取前返回 SQLite 错误码 5。[无锁打开](../implementation/phase1-source-vault-host.md#populated-open-unlocked)中，所有者报告选择「允许」，入口与交付前的凭据查询均成功，窗口显示原活动来源，关闭后副本与封存件一致。单次打开验收已收尾。
+   - **有资料库打开取消已验证失败关闭，新合成库已验证正常刷新和独立重开回源。** 复用 A 单条目时，分步复验在打开阶段取消第二次钥匙串提示，窗口报告 `KeyStoreCancelled` 且资料未显示。新合成库用同一构建完成密钥准备、迁移和显式打开，读到 66 字节原文，单次正常刷新后原文面板撤下且来源保留。12 月 3 日沿用原构建和已迁移的 v8 库，在独立进程显式打开后再次读回同一原文。两次正常流程均未见钥匙串提示。独立重开关窗后，数据库、profile 与密文摘要保持，SQLite 完整性及外键通过。A 单临时包装后成功显示 60 字节原文，并在一次刷新中采样到真实钥匙串读取。等待时来源与旧原文撤下，所有者允许后来源恢复，旧原文未重绘。关窗后库文件摘要一致。合成回归继续覆盖点击当帧、拒绝及取消。[有资料库打开取消](../evaluation/phase1-encrypted-refresh-native.md#native-open-cancelled) · [新合成库的原生正常刷新](../evaluation/phase1-encrypted-refresh-native.md#fresh-slot-native-result) · [独立重开](../evaluation/phase1-encrypted-refresh-native.md#fresh-slot-reopen-result) · [归因与复验条件](../evaluation/phase1-encrypted-refresh-native.md#refresh-prompt-retest-gate)
+   - **发布失败后的待处理采集关闭与重开已通过 macOS 限定原生验收。** 取消关闭保留窗口和内存原请求。确认关闭后 SQLite v9 保留一个 `prepared` 采集及其暂存密文。独立重开可回读既有 v1，界面保留待办，内存重试入口消失。两窗均正常退出，恢复原目录权限，重开前后的库文件与暂存摘要一致。[逐窗原生结果](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)
+   - **加密回执提交失败的 SQLite 回归已通过。** 回执 `COMMIT` 被延迟外键拒绝后，新回执不可读回，原请求与已退役状态保持。恢复后提交同一回执，只保留一次删除执行、十项组件结果和一条 v2 回执。[回执提交失败复核](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)
+   - **有限技术出口已通过。** A 单 v11 副本已显示 60 字节原文，所有者确认准备提示清空后，唯一一次工具栏刷新遇拒。等待和返回后旧资料均已撤下，关窗后五项摘要匹配。此前只在打开阶段取消的窗口另有记录。点击当帧与交付前的精确时序沿用合成回归。[刷新拒绝](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-open-cancelled) · [此前的逐项复核](../evaluation/phase1-encrypted-refresh-native.md#macos-finite-exit-review)
 3. **本批离线性能预算已通过。** [单次加密检索复测](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)中，两轮各 610 条样本及正确性检查通过。加密五命中首次和 p95 均低于 1 秒，全库认证为 3 轮，其它选定操作及资源也达到预算。201 条目录继续作为功能证据。GUI、真实 Keychain、1000 / 10000 来源、物理冷缓存和全平台成本按各自范围验收。
-4. **技术出口后作价值复核。** 围绕一个长期项目，用合成 / 已明确授权的材料观察是否找得到、引用是否可回源、更正 / 删除后是否仍误用旧内容及维护负担；未经授权不使用真实个人资料。摘录式 mock 不代表真实模型问答。在同一项目中先保存一项决定，隔一段时间按线索找回并核对原文，再更正或删除后重复查询。误引旧内容或无法回源就修复对应步骤；通过后由实际使用者指出下一项影响使用的缺口，再选一个能力。无法安全构造的原生失败写明受限操作与复验触发条件。平台扩展与完整 P1-S05 保持各自出口，不由本次价值复核代签。
-5. **后置与暂停分别维护。** Windows / Linux 的新字体、中文格式和新增桌面流程按目标平台单独补验；支持范围不能从旧正常链路外推。M01 继续暂缓：先复核身份绑定、源码漂移与独立冻结范围，再按新精确操作单授权；不重签、不改 key / ACL、不跳过校验。无法安全构造的原生时序保留合成证据与未覆盖边界；若相关缺陷影响当前用户路径，转为对应阻塞。完整 P1-S05、PDF / 图片、模型外发、同步、恢复与发行沿原合同进入，不随有限批次放行。
+4. **海棠观测已完成本次有限用户复核，暂缓选择下一项新能力。** macOS 明文库含两条合成资料，首轮关窗至下次任务间隔 12 分 15 秒。参与者用「第六」找回决定、核对安排，更正后以同一查询读到 v2。观察者确认旧词零命中，显式历史仍可读，删除决定并独立重开后仅归档对照可回源。使用者暂未提出影响使用的缺口，后续根据具体使用反馈或另行选定的验收范围推进。更长时间及更大资料量仍待复核。完整 P1-S05 和平台扩展保留独立出口。[操作分工、时间与结果](../evaluation/phase1-long-project-value-review.md)
+功能开发在本机 Mac 上跟进资料库使用反馈，按受影响的明文或加密路径验收。待功能完善、准备正式发布并转入长期维护时，再集中验收 Linux / Windows 桌面兼容。
+
+**发布准备期的中文显示复验。** `af90b16` 的桌面程序已离线构建，三项无窗口字体回归通过。12 月 5 日客体桌面另有会话在用，原生窗口待验。[构建、字体与产物摘要](../implementation/phase1-desktop-chinese-display.md#debian-arm64-font)
+- **何时开窗。** 发布准备期先核对候选版本、可执行文件摘要、VM 清单与会话空闲情况，再用隔离明文库开窗。
+- **看什么。** 导入合成文件 `项目资料-v2.md`，在查询框输入「项目」，检查文件标题、查询文字、结果预览和打开的原文。逐处记录简繁中文、拉丁字母和标点的实际显示，以及是否出现缺字方框、裁切或重叠。记录窗口尺寸和可核实的缩放，正常关窗并核对进程退出。若某步未到达，记录最后可见画面与未验部分。
+- **后续分项。** Windows ARM64 的新字体构建与窗口、两平台中文检索格式切换和新增桌面流程各自补验。M01 暂缓，恢复前复核身份绑定、源码漂移和独立冻结范围，另行授权。继续遵守原有的不重签、不改 key / ACL、不跳过校验约束。无法安全构造的原生时序保留合成证据，影响用户路径的缺陷按对应阻塞跟进。完整 P1-S05、PDF / 图片、模型外发、同步、恢复与发行继续按原合同进入。
 
 本批完成只表示已选 macOS 范围的技术路径与质量标准成立；未通过项、真实用户价值、全平台、完整阶段和发布结果继续分别记录。没有用户价值结论时不以新增功能替代复核。

@@ -109,6 +109,8 @@ impl RadishMemoryApp {
         self.worker.as_ref().is_some_and(|w| w.busy)
     }
     fn send(&mut self, command: Command) {
+        let reauthenticates_view = matches!(&command, Command::OpenEncrypted)
+            || (self.state.encrypted && matches!(&command, Command::Refresh));
         let invalidates_results = matches!(
             &command,
             Command::Import(_)
@@ -145,27 +147,35 @@ impl RadishMemoryApp {
                 Command::RunLocalAnswer | Command::OpenQuestionSource(_)
             );
         if let Some(worker) = &mut self.worker {
-            match worker.send(command) {
-                Ok(()) => {
-                    self.state.original = None;
-                    self.original_offset = 0;
-                    // Hide cached results while the worker reads current evidence or commits a write.
-                    if let Some(view) = &mut self.controller {
-                        if invalidates_results {
-                            view.clear_search_results();
-                        }
-                        if invalidates_comparison {
-                            view.clear_comparison_content();
-                        }
-                        if withdraws_question {
-                            view.clear_question();
-                        }
-                    }
-                    self.notice = Some(Notice::neutral("Working…"));
-                    self.refresh_notice = None;
-                }
-                Err(error) => self.notice = Some(Notice::error(&error)),
+            let result = worker.send(command);
+            if reauthenticates_view {
+                self.controller = None;
+                self.state.recovery_known = false;
+                self.state.abandonment_available = false;
+                self.state.deletion_requests.clear();
             }
+            if result.is_ok() || reauthenticates_view {
+                self.state.original = None;
+                self.original_offset = 0;
+                self.refresh_notice = None;
+            }
+            if let Err(error) = result {
+                self.notice = Some(Notice::error(&error));
+                return;
+            }
+            // Hide cached results while the worker reads current evidence or commits a write.
+            if let Some(view) = &mut self.controller {
+                if invalidates_results {
+                    view.clear_search_results();
+                }
+                if invalidates_comparison {
+                    view.clear_comparison_content();
+                }
+                if withdraws_question {
+                    view.clear_question();
+                }
+            }
+            self.notice = Some(Notice::neutral("Working…"));
         }
     }
     fn poll(&mut self) {
@@ -361,6 +371,13 @@ impl RadishMemoryApp {
                 if ui.add_enabled(can_use_standard_maintenance, egui::Button::new("Verify")).clicked() { action = Some(UiAction::Verify); }
                 if ui.add_enabled(can_use_standard_maintenance, egui::Button::new("Rebuild recall")).clicked() { action = Some(UiAction::Rebuild); }
             });
+            // Reauthentication withdraws the previous snapshot before this frame paints it.
+            if self.state.encrypted && matches!(action, Some(UiAction::Command(Command::Refresh))) {
+                action = None;
+                self.send(Command::Refresh);
+                ui.disable();
+                context.request_repaint();
+            }
             ui.horizontal_wrapped(|ui| {
                 let can_switch = !self.state.holds_original;
                 if self.controller.is_some()
@@ -423,6 +440,7 @@ impl RadishMemoryApp {
                 ui.label(format!("Latest local deletion: {:?}; {} real component results. Originals, exports and backups are outside this receipt.", evidence.params().overall_status, evidence.params().component_results.len()));
             }
             let Some(controller) = self.controller.as_ref() else {
+                if self.busy() { return; }
                 ui.vertical_centered(|ui| {
                     ui.add_space(80.0);
                     let waiting_to_open = self.state.startup == StartupState::Existing(LibraryFormat::EncryptedObjects)

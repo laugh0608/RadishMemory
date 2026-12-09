@@ -7,7 +7,7 @@ mod deletion_recovery;
 #[cfg(unix)]
 mod filesystem_failures;
 #[cfg(target_os = "macos")]
-mod key_read_observation;
+pub(crate) mod key_read_observation;
 mod locking;
 mod read_session;
 mod startup_guide;
@@ -655,6 +655,67 @@ fn encrypted_worker_updates_searches_and_exports_selected_history() {
         fs::read_to_string(fixture.root.join("export/result.md")).unwrap(),
         "historical synthetic text"
     );
+}
+
+#[test]
+fn recovery_write_stops_on_catalog_rejection_and_retires_the_old_target() {
+    for abandon in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        ready(&mut engine);
+        ok(engine.execute(Command::Import(fixture.input("retained original"))));
+        fixture.provider.interrupt_next_capture_after_publish();
+        assert!(
+            engine
+                .execute(Command::Update(fixture.input("replacement")))
+                .holds_capture
+        );
+        if abandon {
+            drop(engine);
+            engine = fixture.engine();
+            assert!(ok(engine.execute(Command::OpenEncrypted)).abandonment_available);
+        }
+        let loads = fixture.provider.key_loads();
+        fixture
+            .provider
+            .fail_on_key_load_with(loads + 2, SourceVaultErrorCode::KeyStoreDenied);
+        let result = ok(engine.execute(if abandon {
+            Command::Abandon
+        } else {
+            Command::RetryOriginal
+        }));
+        assert_eq!(
+            result
+                .refresh_error
+                .unwrap()
+                .application_failure()
+                .unwrap()
+                .vault_code(),
+            Some(SourceVaultErrorCode::KeyStoreDenied)
+        );
+        assert_eq!(fixture.provider.key_loads() - loads, 2);
+        assert!(result.view.is_none() && !result.recovery_known);
+        assert!(
+            !result.holds_original
+                && !result.abandonment_available
+                && result.deletion_requests.is_empty()
+        );
+        let refreshed = ok(engine.execute(Command::Refresh));
+        assert!(refreshed.recovery_known && !refreshed.abandonment_available);
+        assert_eq!(
+            refreshed.view.unwrap().versions().len(),
+            if abandon { 1 } else { 2 }
+        );
+        ok(engine.execute(Command::Export(fixture.export())));
+        assert_eq!(
+            fs::read_to_string(fixture.root.join("export/result.md")).unwrap(),
+            if abandon {
+                "retained original"
+            } else {
+                "replacement"
+            }
+        );
+    }
 }
 
 #[test]

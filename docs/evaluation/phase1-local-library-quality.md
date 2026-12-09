@@ -8,7 +8,7 @@
 
 ## 2026-11-10 macOS 文本资料库有限收口
 
-方案已获所有者确认。启动引导、加密库 201 条分页及明文 / 加密最小窗口已通过选入范围的 macOS 原生验收。本节整合既有 Q / P1 场景，沿用原编号与关闭条件。当前排期见[当前状态](../status/current.md#后续事项)，历史证据按下文日期解释。
+方案已获所有者确认。启动引导、加密库 201 条分页及明文 / 加密最小窗口已通过选入范围的 macOS 原生验收。本节整合既有 Q / P1 场景，沿用原编号。本批关闭条件是所选用户路径及适用标准通过、阻塞关闭、未覆盖范围明确。必需项无法安全执行时保留为阻塞。当前排期见[当前状态](../status/current.md#后续事项)，历史证据按下文日期解释。
 
 ### 范围与用户路径
 
@@ -22,15 +22,15 @@
 | --- | --- | --- |
 | 启动引导 | [合成验证](#desktop-startup-guide)覆盖 v6、未完成迁移、已完成受支持格式、未知 / 损坏及缺失场景 | [限定 macOS 原生验收](#desktop-startup-native)已通过。原生证据覆盖六个隔离窗口、显式打开前零命中和单次缺 key 正对照 |
 | Q01 / Q05 中文与正式入口 | [固定语料独立人工复核](phase1-chinese-retrieval-baseline.md#q01-human-recheck)已完成。12 份资料 / 24 个查询的人工标签与原候选一致，明文和合成密钥加密入口均通过逐题对账 | 固定语料项已通过。其余选入场景继续按既有权限、版本与来源资格验证 |
-| Q02 / Q06 用户路径 | 明文库已有 macOS 201 条、页外文件操作与跨窗失效。[加密库 201 条分页](#macos-catalog-and-min-viewport)已有原生页外更正、两版导出、删除与重开证据。[双入口工作流验收](#macos-text-workflows-760)补齐 760×520 筛选 / 对照和加密手输 | 已选正常路径按原生记录通过。继续核对本批适用的失败与恢复分支 |
-| Q03 失败后的可恢复操作 | 默认 v6 正常修复与取消、[读锁下失败与恢复](#q03-plaintext-busy-native)、显式加密正常修复已有 macOS 证据 | 正文或绑定损坏、修复时库文件缺失沿用合成证据。按原判据核对本批仍适用的失败分支。派生重建不得替换来源或创建空库 |
+| Q02 / Q06 用户路径 | 明文库已有 macOS 201 条、页外文件操作与跨窗失效。[加密库 201 条分页](#macos-catalog-and-min-viewport)已有原生页外更正、两版导出、删除与重开证据。[双入口工作流验收](#macos-text-workflows-760)补齐 760×520 筛选 / 对照和加密手输 | 已选正常路径按原生记录通过。加密目录刷新遇拒时的资料撤回见本表加密项 |
+| Q03 失败后的可恢复操作 | 默认 v6 正常修复与取消、[读锁下失败与恢复](#q03-plaintext-busy-native)、显式加密正常修复已有 macOS 证据 | 正文或绑定损坏、修复时库文件缺失沿用合成证据。派生重建不得替换来源或创建空库 |
 | 原生最小窗口与旧格式 | [明文与加密原生窗口](#macos-catalog-and-min-viewport)均实测 760×520 逻辑内容区和 2× 缩放。明文 Han 升级后旧 ASCII 词为零、当前词可回源 | 此项按已选 macOS 控件与操作收口。其他平台和其余界面另验 |
 | Q04 延迟 / 资源 | [单次加密检索复测](phase1-local-library-scale.md#macos-q04-single-search-retest)在同一 100 来源 / 160 版本档位达到离线应用预算。两轮加密五命中 p95 为 283.9 / 284.8 ms | 201 条目录仍作为功能证据。GUI、真实 Keychain 与完整规模继续待验 |
-| 加密与安全边界 | 原始对象、FTS 明文、迁移 / 恢复、取消和删除分别有不同证据 | 按[整合缺口清单](#source-vault-closeout)判断本批阻塞；不得因改称“有限”而略过失败关闭、迁移一致性或删除真实性 |
+| 加密与安全边界 | 原始对象、FTS 明文、迁移 / 恢复、取消和删除各有证据 | 失败关闭、迁移一致性和删除真实性沿用[整合缺口清单](#source-vault-closeout)。A 单独立窗口分别验证刷新时允许与拒绝。拒绝后 `ListSources` 返回 `KeyStoreCancelled`，原文、标题和来源列表持续撤下。[允许结果](phase1-encrypted-refresh-native.md#bundled-a-refresh-result) · [拒绝及退出核查](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) |
 
-当所选路径与上述适用标准成立、阻塞关闭且未覆盖范围明确时，登记“macOS 文本资料库有限技术验收通过”，不关闭完整 Q 跨平台范围、P1-S05 或阶段 1。无法安全执行的必需项保留为阻塞，不能用“已记录限制”代替通过。本轮文档批准不产生新的产品验收结果。
+**2026-12-05 macOS 文本资料库有限技术验收通过。** 12 月 3 日逐项复核所余的刷新拒绝场景已取得原生证据。完整 Q 跨平台范围、P1-S05 和阶段 1 扩展验收仍开放。[逐项复核](phase1-encrypted-refresh-native.md#macos-finite-exit-review) · [最后一项原生结果](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)
 
-技术出口后，围绕同一长期项目单独记录找回、来源定位、更正 / 删除后的旧内容处理和维护负担；决定继续、修正或暂缓下一能力。使用合成或有明确授权的材料，不自动开放真实资料、外部试用或模型。摘录式 mock 的成功只支撑证据链，不证明自然语言回答或完整长期记忆。
+[海棠观测用户复核](phase1-long-project-value-review.md)已完成一次短间隔的实际找回与更正。删除前后的旧词查询、历史 v1 和独立重开后的归档对照已核实。参与者暂未提出下一项使用缺口，暂缓选择新能力。使用合成或有明确授权的材料，不自动开放真实资料、外部试用或模型。摘录式 mock 的成功只支撑证据链，不证明自然语言回答或完整长期记忆。
 
 <a id="desktop-startup-guide"></a>
 
@@ -108,6 +108,24 @@ A 无 Keychain 操作。B 仅对绑定合成账户执行一次属性预检、一
 
 本轮确认当前构建的正常加密打开和刷新。无可见提示无法定位真实凭据失败阶段。操作级取消以及入口和末轮归因保留待验，密文认证失败沿用既有原生证据。
 
+<a id="desktop-credential-loads"></a>
+
+### 2026-11-29 桌面凭据读取次数与正文撤回
+
+从空的合成加密库开始，依次导入文件、更新文件、新建手输资料、更正该资料。worker 实测导入与新建各从 5 次凭据加载降到 4 次，更新与更正各从 6 次降到 5 次。四次写入后都重新读取第一页目录和回执所指来源的当前版本。
+
+写后刷新现在直接选择本次回执指定的来源，省去为默认选择或上一次选择读取版本的一次认证。检索、打开与显式刷新仍按各自的凭据边界执行。
+
+对中断的文件更新分别执行「重试原请求」和重开后的「放弃已检查的采集」。向写后目录读取注入拒绝，两条路径都停在该命令第 2 次加载，撤回资料视图和旧恢复目标，保留已提交的结果。用户显式刷新后，逐字节导出分别得到新正文和原正文。此前重试在第 2 次被拒绝后还会再读取两次。
+
+在生产 egui 界面中先检索已加密的合成资料，再打开原文。在显式打开和刷新各自的入口与交付前分别注入拒绝、取消，共八种情况。等待凭据时，原文、摘录和来源标识已从界面撤回。失败后的连续重绘没有新增凭据读取，只有显式恢复成功才重新显示目录，再次检索才重新显示命中。
+
+随后通过工具栏的 `Refresh` 按钮检查松开鼠标的当帧。修复前，该帧仍画出旧原文，若 worker 恰在命令派发时断开，报错后仍能看到旧原文。修复后，从按钮激活帧起，原文、搜索摘录、资料标题和来源标识均已撤下。命令未送达时，界面显示 `WorkerStopped`，保持资料视图关闭，凭据读取增量为零。此项使用无窗口生产界面与合成凭据。
+
+日常开发与故障回归使用合成凭据。真实 Keychain 只留给必须观察 macOS 行为的验收。A 单临时包装已在回源后的一次刷新定位真实钥匙串读取。所有者允许后刷新成功。另一次独立复验中，所有者拒绝后窗口返回 `ListSources … KeyStoreCancelled`，旧正文和资料视图保持关闭。[拒绝结果](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [A 单窗口证据](phase1-encrypted-refresh-native.md#bundled-a-refresh-result)。以上次数统计应用调用，此前在一次系统调用中已观察到连续两次提示。[归因与复验条件](phase1-encrypted-refresh-native.md#refresh-prompt-retest-gate) · [原生提示诊断记录](phase1-keychain-prompt-diagnostic-plan.md#2026-10-18-d02-首对同区间与拒绝收尾)
+
+当日首次单窗未取得打开动作记录。随后用同一原生按钮在两个独立副本上对照。持锁时返回 SQLite 错误码 5，凭据读取为零。无锁时所有者报告选择「允许」，入口与交付前各两次凭据查询全部成功，界面显示原活动来源。两份副本关闭后均与封存件一致。[首次观察与合成回归](../implementation/phase1-source-vault-host.md#populated-open-observation)、[持锁对照](../implementation/phase1-source-vault-host.md#populated-open-lock-control)、[无锁打开结果](../implementation/phase1-source-vault-host.md#populated-open-unlocked) 12 月 2 日分步复验中，有资料库打开时取消钥匙串提示后显示 `KeyStoreCancelled`，资料未显示。同日用新合成凭据完成了原生回源和单次正常刷新，原文收起且来源保留。12 月 3 日独立重开读回同一 66 字节原文，关窗后库文件摘要保持。12 月 5 日另用 A 单 v11 副本验证了回源后拒绝单次刷新的资料撤回。[刷新拒绝](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](phase1-encrypted-refresh-native.md#native-open-cancelled) · [原生正常刷新](phase1-encrypted-refresh-native.md#fresh-slot-native-result) · [独立重开](phase1-encrypted-refresh-native.md#fresh-slot-reopen-result)
+
 <a id="macos-plaintext-receipt-upgrade"></a>
 
 ### 2026-11-23 macOS 明文旧库删除回执升级操作单
@@ -170,11 +188,11 @@ A 无 Keychain 操作。B 仅对绑定合成账户执行一次属性预检、一
 | 缺口 / 能力 | 对当前有限批次的影响 | 收口或恢复条件 |
 | --- | --- | --- |
 | key 缺失 / 错误 / 取消、入口 / 末轮及已有正文撤回 | 属于本批显式加密路径的适用安全边界；空库打开取消和合成首尾取消不覆盖全部原生情形 | 复用已通过范围，明确缺失的 macOS 操作并按精确窗口授权补验；不能安全取得必需证据时保持该能力阻塞，不删 key 或锁整个 keychain 来强行构造 |
-| pending 原请求关闭 Cancel / Confirm、失败后的重试 / 放弃 | 影响捕获 / 删除的原请求一致性，不能只凭自然 busy 或正常退出放行 | 对所选原请求状态核验保留、取消关闭、确认关闭、重开后的真实状态；沿既有合成 / 权限故障证据补有限原生缺口，不伪造持久 checkpoint |
-| capture publish / commit、删除 execution / evidence 中断 | 迁移、捕获和删除真相必须成立；原回调错误不是真实崩溃 / 掉电证明 | 对原 SF 和引擎 / 协调器场景逐项核对已有证据与未实现处；发现本批不变量缺口即阻塞。难以安全构造的物理中断保留独立限制，不新加生产故障接口或直接改业务 SQL |
+| pending 原请求关闭 Cancel / Confirm、失败后的重试 / 放弃 | 影响捕获 / 删除的原请求一致性，不能只凭自然 busy 或正常退出放行 | [macOS 待处理采集关闭与重开](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)已验证同一个发布失败请求的取消关闭、确认关闭和独立重开。确认后内存重试入口消失，既有来源与持久待办保留。重试、放弃及原删除授权继续沿各自既有证据。 |
+| capture publish / commit、删除 execution / evidence 中断 | 迁移、捕获和删除真相必须成立。发现本批不变量缺口即阻塞 | 按原 SF 核对各层证据。采集和删除协调器已有合成库子进程退出复验，桌面回执写入前后有中断回归。[回执提交失败复核](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)覆盖 SQLite `COMMIT` 拒绝时的回滚与原回执重试。真实断电保留待验。故障注入限于隔离测试。 |
 | 精确同帧关闭及事件竞争 | 已有 headless UI / worker 回归，自然 busy 原生只覆盖其实际窗口 | 按[原有限检查点](phase1-source-vault-native-acceptance.md#2026-10-13-剩余宿主窗口核对与有限检查点)区分自动化判据与原生限制；不重复追求不可稳定构造的同帧观察，也不据此关闭完整 P1-S05 |
-| evidence_digest 复算与历史兼容 | [v2 实现](../implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)覆盖新回执全字段复验、旧回执原投影复验、显式表升级和原请求恢复 | [明文旧库](#macos-plaintext-receipt-result)和[加密旧库](phase1-encrypted-receipt-upgrade-native.md#native-result)均通过 macOS 取消、确认升级和重开验收。明文库另验证新写 v2，加密库验证历史 v1 与重开回源。旧版拒绝已由只读格式探针复核。B 单两种持久化检查点均已离线恢复，其中已执行且缺回执的检查点另覆盖凭据拒绝。原生原请求回读、继续删除以及旧版 GUI 重开仍待验。[B 单续跑判据](phase1-encrypted-deletion-recovery-native.md#native-resume-after-fix) |
-| Windows / Linux 新字体、中文格式和新增 UI 流程 | 不作为本次 macOS 有限结果的前置；仍阻塞相应平台支持及完整验收 | 以实际支持目标和固定输入准备新平台批次；旧两轮正常 provider / GUI 不能代签新功能。VM 仍全机串行 |
+| evidence_digest 复算与历史兼容 | [v2 实现](../implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)覆盖新回执全字段复验、旧回执原投影复验、显式表升级和原请求恢复 | [明文旧库](#macos-plaintext-receipt-result)和[加密旧库](phase1-encrypted-receipt-upgrade-native.md#native-result)均通过 macOS 取消、确认升级和重开验收。明文库另验证新写 v2，加密库验证历史 v1 与重开回源。[旧客户端重开](phase1-encrypted-receipt-upgrade-native.md#legacy-desktop-reopen)已确认，两种库升级后均在 macOS 旧版窗口返回 `SchemaDrift`，资料视图保持关闭。B 单两种持久化检查点均已离线恢复，其中已执行且缺回执的检查点另覆盖凭据拒绝。macOS 新包已通过[原请求只读回读](phase1-encrypted-deletion-recovery-native.md#native-readback-result)。B 单已在 macOS 验证升级、原请求恢复和终态重开，界面与数据库的唯一 v2 相符，重开检索零命中。[B 单原生结果](phase1-encrypted-deletion-recovery-native.md#native-window-result) |
+| Windows / Linux 新字体、中文格式和新增 UI 流程 | 不作为本次 macOS 有限结果的前置；仍阻塞相应平台支持及完整验收 | 在功能完善后的发布准备期，以实际支持目标和固定输入准备平台批次；旧两轮正常 provider / GUI 不能代签新功能。VM 仍全机串行 |
 | M01 身份与重复提示诊断 | 独立诊断继续暂停，不作为正常资料路径的默认前置；若当前候选出现阻断交互的问题，转为具名阻塞 | 先复核源码漂移、绑定与独立冻结范围，再按新操作单授权；不重签、不改 ACL / key、不复用旧授权，副本结果不代表原 app 授权 |
 | Q07 保护范围、Q08 恢复 / 迁移 | 本批须准确显示对象加密与 FTS 可读正文、历史明文 / 导出及 key 丢失边界；完整资产恢复未交付 | 不声明全库加密、取证级删除或备份可恢复；新的恢复能力需独立合同。PDF / 图片仍等待原 P1-S03b 至 P1-S05 门槛，不由有限批次放行 |
 

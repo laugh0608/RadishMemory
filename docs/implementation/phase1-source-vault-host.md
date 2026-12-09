@@ -21,9 +21,10 @@
 | Prepare key | 确认后调用既有初始化协调器；可能创建系统凭据，已有 checkpoint 缺 key 时不重新生成 |
 | Migrate / resume bodies | 确认后使用既有 key 执行 v7 / v8 正文迁移或精确恢复；之后须显式打开 |
 | Verify / Rebuild recall | 分别只核对或显式重建派生行；加密打开失败时仍使用同一目录 / profile，拒绝修复损坏 canonical 或自动推进 pending |
-| Refresh | 显式加密刷新合并目录 / 版本与恢复状态并首尾复验 key；不重复先前写入，写后刷新仍为原独立路径 |
+| View original | 加密库读取选中版本时，若凭据被拒或操作取消，关闭资料视图并显示错误。合成回归核对了后续两帧，凭据只加载一次，未见自动重试。[原文读取回归](../evaluation/phase1-encrypted-refresh-native.md#preparation-offline-review) |
+| Refresh | 加密库工具栏点击当帧撤下旧目录、摘录和原文，再等待目录、版本与恢复状态通过首尾认证。命令派发时 worker 已断开也保持关闭并显示 `WorkerStopped`。[点击帧回归](../evaluation/phase1-local-library-quality.md#desktop-credential-loads) · [macOS 单次刷新被拒后的可见结果](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) |
 | Enable Chinese phrase search / Use legacy search | 健康库确认后验真并原子重建派生格式。旧客户端拒绝新版检索格式，降级检索后还须支持库内回执表格式才能重开。busy、pending 或无有效视图时禁用 |
-| Upgrade deletion receipts… | 用户确认后升级已有库的回执表，保留历史回执、删除请求与执行记录。加密库使用既有凭据。升级后旧版格式探针报告 `SchemaDrift` |
+| Upgrade deletion receipts… | 用户确认后升级已有库的回执表，保留历史回执、删除请求与执行记录。加密库使用既有凭据。升级后的明文 v6 和加密 v11 均已验证[旧客户端启动时拒绝](../evaluation/phase1-encrypted-receipt-upgrade-native.md#legacy-desktop-reopen) |
 
 界面明确显示 FTS 仍保留完整可读正文。初始化、迁移、检索格式切换及放弃的确认窗口冻结其它操作，避免用户确认期间当前选择或 inspected target 被 UI 动作替换。各 coordinator 仍在实际执行时复验状态，抵抗其它进程在确认期间改变目录。
 
@@ -37,7 +38,9 @@ backend 执行删除失败时保留收到的原 `DeleteRequest`。`unfinished_de
 
 用户点击 `Continue persisted deletion` 后，`ResumeDelete` 将选定的原请求交给 backend。若在取得回执前失败，worker 撤回资料视图、旧待办和可放弃目标，将恢复状态标为未知。已经交给 backend 的请求仍可由用户显式重试。即使此时没有回执，该次执行和组件结果也可能已经落盘。
 
-取得回执后，worker 先刷新目录，再检查恢复状态，各步独立认证。首次读取失败即结束本次动作。若回执已为 `Completed` 而刷新失败，界面保留该回执并单独显示刷新错误，用户可用 `Refresh` 重新查看资料和待办。此行为对应 `ResumeDelete` 的桌面回归，真实 Keychain 下的结果按 B 单取证。[实现回归与原生续跑判据](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-resume-after-fix)
+导入文件、更新文件、新建或更正手输资料成功后，controller 读取目录首页，再按回执的 lineage 读取当前版本。目标位于页外也直接选中。四种加密写入在合成回归中各省去一次凭据加载。[写后目录与版本读取](../evaluation/phase1-local-library-quality.md#desktop-credential-loads)
+
+重试原请求（`RetryOriginal`）、继续删除（`ResumeDelete`）和确认放弃（`Abandon`）成功后，worker 先使旧恢复目标失效，再刷新目录。只有目录刷新成功才检查恢复状态。回执已为 `Completed` 而刷新失败时，界面保留回执并单独报告刷新错误，用户可显式 `Refresh` 查看资料和待办。B 单已用既有系统凭据验证继续一次后生成唯一 v2、重开后无待办。[提交后遇拒的回归](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-resume-after-fix)、[B 单原生结果](../evaluation/phase1-encrypted-deletion-recovery-native.md#native-window-result)
 
 若请求在 durable mutation 之前因永久冲突失败，worker 仍保留它以免误判提交边界；用户可以保留窗口进行诊断，或确认关闭以丢弃内存副本。只有实际存在并认证通过的 uncommitted capture 才出现精确放弃入口，不能凭 UI 错误状态合成删除授权。
 
@@ -391,3 +394,58 @@ Action end 写出前不发布快照，观测错误撤回目录、正文及恢复
 默认明文打开 v8 的真实界面仍为通用 `StorageFailure` / 资料不可用，显式 OpenEncrypted 后成功；不能将失败关闭当作模式引导体验已修复。没有可见系统提示不证明无系统调用或取消通过；760×520 原生内容尺寸、Windows / Linux 新切换 UI、首尾 key 取消和其它失败窗口仍待验，完整 P1-S05 保持开放。
 
 后续的[11 月 15 日启动分流](../evaluation/phase1-local-library-quality.md#desktop-startup-native)已区分正文维护与已迁移库的显式打开，并在独立批次实测[双入口 760×520 内容区](../evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport)。有资料时的真实凭据失败和待处理原请求关闭继续按[当前后续事项](../status/current.md#后续事项)验收。
+
+<a id="populated-open-observation"></a>
+
+## 2026-11-29 有资料库的单次打开观察
+
+从 [A 单封存件](../evaluation/phase1-encrypted-receipt-upgrade-native.md)独立复制一份含 1 个活动来源、1 个密文对象的 v11 合成库。原 A 清单的 19 项通过校验。新包为 `.tmp/2026-11-29-populated-open-ox3o8jbo/`，源码 `1a8f52c`，默认桌面构建 SHA-256 为 `7653095d16666ad19a8ac7fcb1c3a40c7ac93db7645ff544d8f3840e6ecce611`，新清单 SHA-256 为 `d3c827c135962ffcfd79e2d8f9ce21c5080690e211029b38ec1f23eb3c062e65`。
+
+所有者授权在现有单次观测入口打开该副本，若遇系统提示由其拒绝。按目标 PID 截取的初始画面显示观测已就绪。定向输入后按钮获得焦点，所有者随后报告直接打开且未见提示。收尾前同一窗口仍显示 `Open local library`，预定的 `evidence/open.jsonl` 未生成。本轮未取得打开动作开始、成功或拒绝的证据。窗口正常退出 0，副本句柄归零。关闭后的数据库、profile、密文与封存件逐字节一致，staging 为空，SQLite 完整性与外键复验通过。
+
+无窗口回归在有资料的合成库上串起生产按钮、worker 与单次观测文件。按下尚未释放时没有命令、凭据加载或观测文件。释放后，打开成功、入口取消、数据库被另一 reader 持锁三种情况均只有一对 `Action` 开始和结束记录。成功路径显示原来源，后两种分别显示 `KeyStoreCancelled` 和 SQLite 错误码 5，资料视图保持关闭。三个打开动作分别加载合成凭据 2、1、0 次。
+
+另从 A 单封存件复制数据库做锁对照。空的 `BEGIN EXCLUSIVE` 事务使第二个只读连接返回 SQLite 错误码 5；回滚后能读到原活动来源，完整性检查通过，数据库与封存件逐字节一致。结果见新包的 `evidence/sqlite-control.json`。
+
+据此选择在独立副本持锁时验证原生输入。对照判据为同一打开动作留下 `Action` 记录、界面报告锁错误，且观测未进入凭据读取阶段。实际结果见[原生持锁对照](#populated-open-lock-control)。
+
+<a id="populated-open-lock-control"></a>
+
+## 2026-11-29 macOS 原生打开按钮的持锁对照
+
+在 `0c2f9f9` 上，从 A 单封存件另建 `.tmp/2026-11-29-populated-lock-9cozpptv/data/`。本轮桌面程序、数据库、profile 及唯一活动密文的初始 SHA-256 与上节清单一致。一次打开前的锁探针因宿主 Python 未提供数字错误码而退出，空事务随连接关闭。换用已有的 Python 3.14 后，独立只读连接实际返回 `SQLITE_BUSY`（5），发送打开动作前再次核对为 5。
+
+启动引导显示单次观测已就绪。聚焦目标窗口并读取其辅助功能树后，能按名称定位唯一启用的 `Open encrypted objects` 按钮。持锁期间向此按钮发送一次 `AXPress`。约 5.23 秒后，界面显示 `Local library unavailable` 和 `database=Migration / None / SQLite Some(5)`，恢复状态未核验，活动来源未显示。
+
+观测文件 `evidence/locked-open.jsonl` 记录了同一个 `Action` 的开始和结束，结束结果为 `business_failed`，共两条事件。其间没有 `Entry`、`Release` 或系统凭据查询事件。按钮派发、界面结果和观测记录共同确认了输入到达 worker。这次打开在数据库锁检查处返回，真实凭据拒绝及刷新时的正文撤回仍待原生取证。
+
+动作结束后，收尾工具观察到前台系统授权窗口并暂停。所有者确认该窗口属于其他程序并自行处理。验收窗口随后正常退出，持锁进程回滚空事务并退出，两者退出码均为 0，副本句柄归零。关闭后复验数据库、profile 和唯一密文与封存件逐字节一致，staging 为空。SQLite 完整性与外键检查通过，活动来源与 `mockcontrol` 的存储层命中均为 1。动作记录、目标窗口画面和磁盘复验保存在新包的 `evidence/`。
+
+<a id="populated-open-unlocked"></a>
+
+## 2026-11-29 macOS 有资料库的无锁打开结果
+
+从 A 单封存件另建独立副本 `.tmp/2026-11-29-populated-unlocked-m4z1mfe3/data/`。数据库、profile 和密文的起始摘要与[持锁对照](#populated-open-lock-control)一致。沿用持锁对照的同一可执行文件和 A 单的既有测试项，确认副本可读且无占用后，向启动页唯一启用的 `Open encrypted objects` 按钮发送一次 `AXPress`。
+
+入口第一次 `SecretSearch` 等待期间观察到系统提示，所有者报告选择了「允许」。`evidence/unlocked-open.jsonl` 中只有一个打开动作，128 条事件首尾配对，入口与交付前各两次 `SecretSearch` 均返回 `ok`。这里计数的是应用调用，系统提示次数没有单独计量。窗口随后显示加密对象已打开、全文索引仍含明文，并列出活动来源 `EncryptedControl.md`。
+
+直接关闭窗口后进程退出码为 0，副本句柄归零。数据库、profile 和唯一密文与封存件逐字节一致，staging 为空，SQLite 完整性与外键检查通过。活动来源、密文对象和存储层 `mockcontrol` 命中均为 1。按钮派发、窗口结果和退出后复验分别保存在同包的 `evidence/dispatch.json`、`evidence/open-result-ax.json` 和 `evidence/final-storage.json`。
+
+本轮到打开成功即结束。真实凭据拒绝后的资料视图，以及已展示正文在刷新遇拒时的撤回，仍按[质量清单](../evaluation/phase1-local-library-quality.md#desktop-credential-loads)分别待验。
+
+<a id="macos-pending-capture-close"></a>
+
+## 2026-12-03 macOS 待处理采集的关闭与独立重开
+
+**单个文件系统发布失败留下待处理采集时，取消关闭、确认关闭与独立重开已通过。** 经所有者当次授权，从[已验证独立回源的合成 v8 库](../evaluation/phase1-encrypted-refresh-native.md#fresh-slot-reopen-result)复制独立副本。该库含一个 66 字节的 `Fresh slot preparation` v1 及其密文，staging 为空。沿用已冻结的常规桌面构建 `a738eb5`、可执行文件原路径与既有合成条目。执行前复验签名、程序及库文件摘要和副本目录身份。两个窗口串行运行，桌面控制工具未能绑定该进程，画面和动作结果由所有者逐步确认。
+
+| 步骤 | 实际结果 |
+| --- | --- |
+| W1 保存失败 | 显式打开后新建一条合成文本笔记。仅将副本对象目录从 `0700` 暂时设为 `0500`，staging 仍可写。一次保存返回 `ImportNewSource` 的 `vault=Io`。界面提示 worker 持有原文快照，并显示 `Retry original request`。 |
+| W1 取消关闭 | 首次关窗提示将丢失内存中的原请求。选择 `Cancel` 后，原窗口和重试入口仍在。此时只有一份暂存密文，既有 v1 密文摘要与起始清单一致。 |
+| W1 确认关闭 | 再次关窗并选择 `Confirm`，进程退出码为 0。恢复同一对象目录的原 `0700` 后，SQLite v9 中只有既有活动 v1 和一个 `prepared` 采集。暂存密文与取消关闭后的摘要相同，profile 和既有密文也保持。 |
+| W2 独立重开 | 显式打开后只列出既有 v1，`View original` 回读 `v1 · bytes 0..66 of 66`。界面提示有未完成采集，提供 `Abandon inspected capture…`，已无原快照和重试入口。保留待办并正常关窗，退出码为 0。 |
+
+两次关窗后均确认句柄归零。W2 结束后的数据库、profile、原密文和暂存密文摘要均与 W1 确认关闭后的记录一致。唯一 `prepared` 记录仍与暂存对象匹配，SQLite 完整性及外键检查通过，行内正文为零。对象目录的设备号、inode、所有者、恢复后的 mode 及 ACL 均与起始记录一致。冻结程序和原封存库也通过原摘要清单复验。隔离副本与逐步观察、退出回执及只读证据留本机。
+
+本批覆盖专用合成副本的发布权限故障及正常关窗。待处理采集按操作单保留，重试与放弃沿用各自既有证据。真实钥匙串拒绝后的刷新、精确同帧关闭竞争和完整 P1-S05 继续按各自范围验收。准备阶段的六项关闭回归和四项文件系统故障回归通过。

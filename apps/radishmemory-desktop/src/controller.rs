@@ -120,17 +120,8 @@ where
     pub(crate) fn backend(&mut self) -> &mut crate::backend::Library<R, P> {
         &mut self.library
     }
-    pub(crate) fn refresh_after_commit(&mut self, selected: Option<&Identifier>) {
-        self.refresh_error = self
-            .refresh_sources()
-            .and_then(|()| {
-                if let Some(lineage) = selected {
-                    self.load_selection(lineage, None)
-                } else {
-                    Ok(())
-                }
-            })
-            .err();
+    fn refresh_after_commit(&mut self, committed: Option<&Identifier>) {
+        self.refresh_error = self.refresh_sources_for(committed).err();
     }
     fn require_no_original(&self) -> Result<(), DesktopError> {
         if self.library.holds_original() {
@@ -141,10 +132,27 @@ where
     }
 
     pub fn refresh_sources(&mut self) -> Result<(), DesktopError> {
-        let previous = self.view.selected_lineage_id.clone();
+        self.refresh_sources_for(None)
+    }
+
+    fn refresh_sources_for(&mut self, committed: Option<&Identifier>) -> Result<(), DesktopError> {
+        let previous = self.view.selected_lineage_id.take();
         self.view = LibraryView::default();
-        self.load_catalog_page(0, previous.as_ref(), false)?;
+        if let Some(lineage) = committed {
+            let sources = self.read_catalog_rows(0)?;
+            self.view.set_catalog_page(0, sources);
+            // A capture receipt selects its own lineage, even outside the first page.
+            self.load_selection(lineage, None)?;
+        } else {
+            self.load_catalog_page(0, previous.as_ref(), false)?;
+        }
         self.refresh_comparison()
+    }
+
+    fn read_catalog_rows(&self, offset: u64) -> Result<Vec<SourceLineageSummary>, DesktopError> {
+        self.library
+            .list_sources(offset, CATALOG_READ_LIMIT)
+            .map_err(crate::backend::app_error)
     }
 
     pub(crate) fn show_catalog_page(&mut self, offset: u64) -> Result<(), DesktopError> {
@@ -157,17 +165,11 @@ where
         preferred: Option<&Identifier>,
         keep_off_page: bool,
     ) -> Result<(), DesktopError> {
-        let mut sources = self
-            .library
-            .list_sources(offset, CATALOG_READ_LIMIT)
-            .map_err(crate::backend::app_error)?;
+        let mut sources = self.read_catalog_rows(offset)?;
         // Another window can remove the last page between clicks.
         if offset != 0 && sources.is_empty() {
             offset = 0;
-            sources = self
-                .library
-                .list_sources(offset, CATALOG_READ_LIMIT)
-                .map_err(crate::backend::app_error)?;
+            sources = self.read_catalog_rows(offset)?;
         }
         let visible = &sources[..sources.len().min(CATALOG_PAGE_SIZE)];
         let preferred = preferred

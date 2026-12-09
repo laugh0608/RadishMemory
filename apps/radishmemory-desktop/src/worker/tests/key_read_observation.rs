@@ -2,7 +2,7 @@ use super::*;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 
-fn observed(
+pub(crate) fn observed(
     fixture: &crate::startup::tests::Fixture,
     provider: &SyntheticLibraryProvider,
     path: &std::path::Path,
@@ -18,13 +18,18 @@ fn observed(
     })
     .unwrap()
 }
-fn prepare(fixture: &crate::startup::tests::Fixture, provider: &SyntheticLibraryProvider) {
+pub(crate) fn prepare(
+    fixture: &crate::startup::tests::Fixture,
+    provider: &SyntheticLibraryProvider,
+) -> Engine<SyntheticLibraryProvider, impl Fn() -> SyntheticLibraryProvider + use<>> {
+    let provider = provider.clone();
     let mut engine = Worker::engine(
         crate::startup::Startup::parse(fixture.arguments()).unwrap(),
-        || provider.clone(),
+        move || provider.clone(),
     )
     .unwrap();
     ready(&mut engine);
+    engine
 }
 fn assert_hidden(snapshot: Snapshot) {
     assert!(snapshot.error.is_some());

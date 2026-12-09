@@ -1,8 +1,8 @@
 # Phase 1 桌面中文显示切片
 
-更新时间：2026-11-02
+更新时间：2026-12-05
 
-状态：`Bundled font integrated; headless checks and macOS visible text passed; minimum-size and Windows/Linux native acceptance pending`
+状态：随包字体已接入。macOS 已验证所选窗口与 760×520 布局。Debian ARM64 已通过离线构建和无窗口字体回归，Linux 原生窗口及 Windows 新字体仍待验。
 
 ## 目标与现有证据
 
@@ -77,3 +77,20 @@
 `3cde127` 新增可配置 viewport 的既有 headless Harness，在 760×520 下覆盖明文 / 加密、多版本快照的 Search / Export / 更新 / 升级按钮，以及升级 / 降级完整说明、Cancel / Confirm 的 viewport / clip 边界。它复用同一随包字体和真实 worker，不改变字体文件、来源、许可证或 production 初始化路径。
 
 同批[三轮 macOS 原生窗口](../evaluation/phase1-recall-native-acceptance.md#2026-11-02-macos-原生局部结果)实际展示中文文件标题、中文查询、简繁 / API / 标点正文和格式确认框，并完成真实中文检索与四份 103 字节 BOM / CRLF 导出。两次边缘调整仍未改变 2160×1504 像素捕获，没有 content rect / scale 的有效证据，因此 **760×520 原生尺寸仍未覆盖**。本次没有新 Windows / Linux 字体、输入法、缩放或分发证据；原状态与字体边界保持。
+
+macOS 后续已在明文与加密库实测 760×520 逻辑内容区、2× 缩放，并复核所选工作流。[窗口实测记录](../evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport)
+
+<a id="debian-arm64-font"></a>
+
+## 2026-12-05 Debian ARM64 离线构建与字体回归
+
+在 Debian 13.6 中以普通用户（UID 1000）运行 Rust / Cargo 1.96.0，从 `af90b16` 构建默认桌面程序。输入逐项核对了该提交的 350 份文件及离线 Cargo 缓存的 848 份文件。字体与上表 SHA-256 一致，构建后再次核对了字体和 `Cargo.lock`。
+
+| 客体内执行 | 实际结果 |
+| --- | --- |
+| `cargo build --locked --offline -p radishmemory-desktop` | 生成 AArch64 ELF，debug 产物 370,674,424 字节，SHA-256 为 `54ba57a9b5de3c8db4237c517c339971d32326018014662aa7ed0ba16aaaecf9` |
+| `cargo test --locked --offline -p radishmemory-desktop --lib font` | 3 项通过，0 项失败。比例与等宽字体族均可绘制样本中文，拉丁文本尺寸保持一致。中英混排在 1×、1.5×、2× 下换行且各行无重叠 |
+
+第三项回归使用合成文件 `项目资料-v2.md`，用 ASCII 词 `displaytoken` 检索。桌面绘制帧包含中文来源标题、中英混排查询框和简繁混排结果预览。本轮结束时客体桌面正在使用，原生窗口待验。
+
+复验用的可执行文件位于 Debian 构建用户的 `~/radishmemory-font-af90b16/target/debug/radishmemory-desktop`。宿主仓库的忽略目录 `.tmp/2026-12-05-linux-font-af90b16/native/` 保留了隔离 profile 和合成输入 `项目资料-v2.md`（103 字节，含 UTF-8 BOM 和 CRLF）。发布准备期复验时按上表核对可执行文件摘要和对发布候选的适用性，再按[后续事项](../status/current.md#后续事项)进行目视复验。
