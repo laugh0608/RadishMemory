@@ -60,11 +60,13 @@ git rev-list --left-right --count origin/master...dev
 
 ### CI 与 required context
 
-远程 Ruleset 只绑定稳定 context `Candidate Quality`，并限定来源为 GitHub Actions App。当前它聚合 `Repo Hygiene` 与三平台 `Rust Quality`：前者覆盖治理文件、文本、链接、JSON、敏感路径、模板、Ruleset、workflow、提交信息和 diff 卫生，后者在 Linux、macOS 和 Windows 运行固定工具链的 fmt、Clippy 和 locked test。
+远程 Ruleset 只绑定稳定 context `Candidate Quality`，并限定来源为 GitHub Actions App。它聚合 `Repo Hygiene` 与 `Rust Quality`。前者覆盖治理文件、文本、链接、JSON、敏感路径、模板、Ruleset、workflow、提交信息和 diff 卫生。后者在 Linux amd64 和 Windows 运行固定工具链的 fmt、Clippy 和 locked test，macOS 原生相关包在本机回归。
 
 随着实现推进，schema 兼容、权限拒绝、记忆状态、删除传播和供应链检查应按稳定职责加入聚合 job，而不频繁更换远程 required context。
 
 2026-10-18 首次拆分 Windows 的 Source Vault 与其余 workspace 测试。2026-11-29 的 PR #6 中，Linux 和 macOS 都在完成桌面测试后进入 Source Vault 时触及 10 分钟上限。三平台改为按包并行运行 application 与 Source Vault 一组、其余 workspace 一组。两组合计覆盖全工作区，每个平台执行完整 fmt 和 Clippy。逐 job 10 分钟上限及聚合失败关闭继续生效。[仓库治理](../governance/repository-governance.md#ci-契约)
+
+2026-12-09 的 PR #7 中，Windows 的 `remaining-workspace` 用时 9 分 59 秒，其中 Clippy 用时 1 分 35 秒，测试步骤用时 7 分 57 秒。桌面包单元测试占其中约 4 分 41 秒。Windows 将桌面包发到独立的并行测试组，由同一个 `Candidate Quality` 门禁汇总三组结果。逐 job 保留 10 分钟上限。[PR #7 Windows 日志](https://github.com/laugh0608/RadishMemory/actions/runs/48292462757/job/148263205127)
 
 Conventional Commits 由仓库检查器对 PR commit range 执行，不在 Ruleset 中添加提交信息正则，避免 GitHub 自动生成的 merge commit 与远程规则冲突。
 

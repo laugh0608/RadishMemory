@@ -2092,6 +2092,7 @@ def check_workflow_contract(repo_root: Path, errors: list[str]) -> None:
         "        test_scope: [remaining-workspace, application-and-vault]",
         "          - platform: Linux\n            os: ubuntu-24.04",
         "          - platform: Windows\n            os: windows-latest",
+        "          - platform: Windows\n            test_scope: desktop\n            os: windows-latest",
         "rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt",
         "cargo fmt --all --check",
         "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
@@ -2099,8 +2100,14 @@ def check_workflow_contract(repo_root: Path, errors: list[str]) -> None:
         "name: Lint Rust workspace\n        if: matrix.test_scope == 'remaining-workspace'",
         "TEST_SCOPE: ${{ matrix.test_scope }}",
         'case "${TEST_SCOPE}" in',
-        "remaining-workspace)\n              cargo test --workspace --exclude radishmemory-application --exclude radishmemory-source-vault --all-targets --all-features --locked",
+        'remaining-workspace)\n'
+        '              exclude_args=(--exclude radishmemory-application --exclude radishmemory-source-vault)\n'
+        '              if [[ "${RUNNER_OS}" == "Windows" ]]; then\n'
+        '                exclude_args+=(--exclude radishmemory-desktop)\n'
+        '              fi\n'
+        '              cargo test --workspace "${exclude_args[@]}" --all-targets --all-features --locked',
         "application-and-vault)\n              cargo test --package radishmemory-application --package radishmemory-source-vault --all-targets --all-features --locked",
+        "desktop)\n              cargo test --package radishmemory-desktop --all-targets --all-features --locked",
         'echo "Unknown Rust test scope: ${TEST_SCOPE}" >&2\n              exit 1',
         "name: Candidate Quality",
         "RUST_QUALITY_RESULT: ${{ needs.rust-quality.result }}",

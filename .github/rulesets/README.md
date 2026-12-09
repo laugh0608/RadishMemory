@@ -21,7 +21,7 @@ Conventional Commits 由仓库检查器校验 PR commit range，不在 Ruleset �
 
 当前 `Candidate Quality` 聚合 Ubuntu 上的 `Repo Hygiene`，以及 Linux amd64 和 Windows 的 `Rust Quality`。Ruleset 仍只绑定稳定聚合 context，不单独绑定矩阵展开后的 job 名称。
 
-Linux amd64 和 Windows 各有两个必需测试组，分别覆盖 application 与 Source Vault、其余 workspace。每个 job 限时 10 分钟，任一组未成功均阻断 `Candidate Quality`。[CI 契约](../../docs/governance/repository-governance.md#ci-契约)
+Linux amd64 与 Windows 均运行 application 与 Source Vault、其余 workspace 两组测试，Windows 将桌面包单独放到第三组。每个 job 限时 10 分钟，任一组未成功均阻断 `Candidate Quality`。[CI 契约](../../docs/governance/repository-governance.md#ci-契约)
 
 ## `dev` 策略
 
