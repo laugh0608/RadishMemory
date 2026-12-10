@@ -268,18 +268,73 @@ fn explicit_title_search_returns_the_current_original_in_both_body_modes() {
         assert!(painted_text(&output).contains("Title match"));
         output.drop_without_applying_deltas();
         harness.click(&link).drop_without_applying_deltas();
-        harness
-            .results
-            .send(ok(engine.execute(harness.commands.try_recv().unwrap())))
-            .unwrap();
+        let selected = ok(engine.execute(harness.commands.try_recv().unwrap()));
+        let view = selected.view.as_ref().unwrap();
+        assert!(!view.search_results()[0].title_only());
+        assert!(view.search_results()[1].title_only());
+        let excerpt = view.selected_excerpt().unwrap();
+        assert_eq!(excerpt.text, "现行正文");
+        assert_eq!(excerpt.byte_start, 0);
+        let lineage = view.selected_lineage_id().unwrap().clone();
+        let v2 = view.selected_source_id().unwrap().clone();
+        harness.results.send(selected).unwrap();
+        let output = harness.frame(false, vec![]);
+        assert!(painted_text(&output).contains("Title match"));
+        output.drop_without_applying_deltas();
         harness
             .click("View original")
             .drop_without_applying_deltas();
         let original = ok(engine.execute(harness.commands.try_recv().unwrap()));
         assert_eq!(
-            original.original.unwrap().params().content.as_str(),
+            original
+                .original
+                .as_ref()
+                .unwrap()
+                .params()
+                .content
+                .as_str(),
             "现行正文"
         );
+
+        let mut other = fixture.engine();
+        ok(other.execute(if encrypted {
+            Command::OpenEncrypted
+        } else {
+            Command::OpenPlain
+        }));
+        let corrected = ok(other.execute(Command::CorrectNote(lineage, v2, "修订正文".into())));
+        let corrected_view = corrected.view.unwrap();
+        let v3 = corrected_view.selected_source_id().unwrap();
+        harness.results.send(original).unwrap();
+        harness.click(&link).drop_without_applying_deltas();
+        let refreshed = ok(engine.execute(harness.commands.try_recv().unwrap()));
+        assert!(
+            refreshed
+                .message
+                .as_deref()
+                .unwrap()
+                .contains("Source changed")
+        );
+        assert!(refreshed.original.is_none());
+        let view = refreshed.view.as_ref().unwrap();
+        assert!(view.selected_excerpt().is_none());
+        assert_eq!(view.selected_source_id(), Some(v3));
+        let [body, title] = view.search_results() else {
+            panic!("expected the body match and refreshed title match");
+        };
+        assert!(!body.title_only());
+        assert!(title.title_only());
+        assert_eq!(title.source_id(), v3);
+        assert_eq!(title.version().get(), 3);
+        assert_eq!(title.content().as_str(), "修订正文");
+        harness.results.send(refreshed).unwrap();
+        let output = harness.frame(false, vec![]);
+        let visible = painted_text(&output);
+        assert!(visible.contains("Title match"));
+        assert!(!visible.contains("现行正文"));
+        assert!(!visible.contains("Original text"));
+        output.drop_without_applying_deltas();
+
         ok(engine.execute(Command::Delete));
         let remaining = ok(engine.execute(Command::Search("霁川信标".into())));
         assert_eq!(remaining.view.as_ref().unwrap().search_results().len(), 1);

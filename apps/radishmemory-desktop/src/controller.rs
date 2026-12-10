@@ -225,7 +225,10 @@ where
             .into_iter()
             .next()
             .flatten();
-        let Some(evidence) = evidence.filter(citation_is_current) else {
+        // Preserve the query's match kind once the citation and its title are revalidated.
+        let Some(evidence) = evidence
+            .filter(|entry| citation_is_current(entry) && entry.result.title() == result.title())
+        else {
             self.refresh_changed_sources(Some(lineage_id))?;
             return Ok(false);
         };
@@ -238,7 +241,6 @@ where
             .find(self.view.submitted_query.trim())
             .unwrap_or(0);
         self.apply_selection(lineage_id, Some(source_id), evidence.versions)?;
-        self.view.search_results[result_index] = evidence.result;
         self.view.selected_fragment = Some(SelectedFragment {
             result_index,
             start,
