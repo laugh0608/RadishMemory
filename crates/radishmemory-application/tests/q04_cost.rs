@@ -113,10 +113,17 @@ fn request(root: &Directory, index: usize, version: usize) -> FileReadRequest {
     FileReadRequest::new(path, vec![root.0.clone()]).unwrap()
 }
 
-fn summary(mode: &str, case: &str, cache: &str, observations: &[Observation], count: usize) {
+fn summary(
+    mode: &str,
+    profile: &str,
+    case: &str,
+    cache: &str,
+    observations: &[Observation],
+    count: usize,
+) {
     let (p50, p95) = percentiles(observations);
     println!(
-        "Q04-SUMMARY mode={mode} profile=han case={case} cache={cache} samples={} percentile=nearest_rank p50_us={} p95_us={} hits={count}",
+        "Q04-SUMMARY mode={mode} profile={profile} case={case} cache={cache} samples={} percentile=nearest_rank p50_us={} p95_us={} hits={count}",
         observations.len(),
         p50.as_micros(),
         p95.as_micros()
@@ -147,7 +154,7 @@ fn populate(root: &Directory, library: &mut Library, mode: &str, count: usize) -
         );
         imports.push(observation);
     }
-    summary(mode, "import", "growing", &imports, count);
+    summary(mode, "han", "import", "growing", &imports, count);
     let mut updates = Vec::new();
     for version in 2..=3 {
         for entry in &mut entries {
@@ -175,7 +182,7 @@ fn populate(root: &Directory, library: &mut Library, mode: &str, count: usize) -
             updates.push(observation);
         }
     }
-    summary(mode, "update", "growing", &updates, updates.len());
+    summary(mode, "han", "update", "growing", &updates, updates.len());
     entries
 }
 
@@ -341,6 +348,7 @@ fn repeat<T>(
     root: &Directory,
     mut library: Library,
     mode: &str,
+    profile: &str,
     case: &str,
     mut operation: impl FnMut(&mut Library) -> T,
     check: impl Fn(&T) -> usize,
@@ -356,12 +364,12 @@ fn repeat<T>(
         } else {
             "repeated"
         };
-        sample(mode, "han", case, cache, index, &observation);
+        sample(mode, profile, case, cache, index, &observation);
         if index != 0 {
             observations.push(observation);
         }
     }
-    summary(mode, case, "repeated", &observations, count);
+    summary(mode, profile, case, "repeated", &observations, count);
     library
 }
 
@@ -376,11 +384,11 @@ fn measure_open(root: &Directory, mut library: Library, mode: &str) -> Library {
             observations.push(observation);
         }
     }
-    summary(mode, "open", "reopened", &observations, 1);
+    summary(mode, "han", "open", "reopened", &observations, 1);
     library
 }
 
-fn storage(root: &Directory, mode: &str, entries: &[Entry]) {
+fn storage(root: &Directory, mode: &str, profile: &str, entries: &[Entry]) {
     let connection = Connection::open(root.0.join("library.sqlite3")).unwrap();
     let pages: i64 = connection
         .pragma_query_value(None, "page_count", |row| row.get(0))
@@ -419,7 +427,7 @@ fn storage(root: &Directory, mode: &str, entries: &[Entry]) {
         0
     };
     println!(
-        "Q04-STORAGE mode={mode} profile=han corpus={CORPUS} sources={} versions={total_versions} database_bytes={} used_page_bytes={} object_bytes={object_bytes}",
+        "Q04-STORAGE mode={mode} profile={profile} corpus={CORPUS} sources={} versions={total_versions} database_bytes={} used_page_bytes={} object_bytes={object_bytes}",
         entries.len(),
         pages * size,
         (pages - free) * size
@@ -457,12 +465,13 @@ fn q04_hundred_sources_mixed_sizes_and_versions_release_baseline() {
         check_catalog(&library.catalog(), &entries);
         check_maintenance(&library.maintain(false), &entries, false);
         verify_queries(&mut library, &entries, mode, "imported");
-        storage(&root, mode, &entries);
+        storage(&root, mode, "han", &entries);
         library = measure_open(&root, library, mode);
         library = repeat(
             &root,
             library,
             mode,
+            "han",
             "catalog",
             |library| library.catalog(),
             |actual| check_catalog(actual, &entries),
@@ -471,6 +480,7 @@ fn q04_hundred_sources_mixed_sizes_and_versions_release_baseline() {
             &root,
             library,
             mode,
+            "han",
             "versions",
             |library| library.history(&entries[0].lineage),
             |actual| check_history(actual, &entries[0]),
@@ -480,6 +490,7 @@ fn q04_hundred_sources_mixed_sizes_and_versions_release_baseline() {
                 &root,
                 library,
                 mode,
+                "han",
                 query.label,
                 |library| library.search(&query.text, query.top_k, query.allowed),
                 |actual| check_hits(actual, &query, &entries),
@@ -490,6 +501,7 @@ fn q04_hundred_sources_mixed_sizes_and_versions_release_baseline() {
             &root,
             library,
             mode,
+            "han",
             "verify",
             |library| library.maintain(false),
             |report| check_maintenance(report, &entries, false),
@@ -498,13 +510,91 @@ fn q04_hundred_sources_mixed_sizes_and_versions_release_baseline() {
             &root,
             library,
             mode,
+            "han",
             "rebuild",
             |library| library.maintain(true),
             |report| check_maintenance(report, &entries, true),
         );
         check_catalog(&library.catalog(), &entries);
         verify_queries(&mut library, &entries, mode, "rebuilt");
-        storage(&root, mode, &entries);
+        storage(&root, mode, "han", &entries);
+    }
+}
+
+#[test]
+#[ignore = "bounded release comparison for the title search profile; not a performance gate"]
+fn q04_hundred_sources_title_search_release_comparison() {
+    if cfg!(debug_assertions) {
+        panic!("run this measurement with --release");
+    }
+
+    // The literal filename prefix is present in every title and absent from every body.
+    const TITLE_QUERY: &str = "synthetic-q04";
+    println!(
+        "Q04-TITLE-RUN corpus={CORPUS} sources={SOURCES} versions=160 repeats={REPEATS} provider=synthetic"
+    );
+    for encrypted in [false, true] {
+        let root = Directory::new();
+        let mode = if encrypted { "encrypted" } else { "plain" };
+        let mut library = empty(&root, encrypted);
+        let entries = populate(&root, &mut library, mode, SOURCES);
+        check_catalog(&library.catalog(), &entries);
+        for (profile, titles_enabled) in [("han_v1", false), ("han_v2", true)] {
+            if titles_enabled {
+                match &mut library {
+                    Library::Plain(library) => assert_eq!(
+                        library
+                            .change_recall_profile(RecallProfile::HanPhraseV2)
+                            .unwrap(),
+                        RecallProfile::HanPhraseV2
+                    ),
+                    Library::Encrypted(library) => assert_eq!(
+                        library
+                            .change_recall_profile(RecallProfile::HanPhraseV2)
+                            .unwrap()
+                            .recall_profile,
+                        RecallProfile::HanPhraseV2
+                    ),
+                }
+            }
+            storage(&root, mode, profile, &entries);
+            for (label, text, title_only, hits) in [
+                ("body_five", COMMON_QUERY, false, 5),
+                (
+                    "title_five",
+                    TITLE_QUERY,
+                    true,
+                    if titles_enabled { 5 } else { 0 },
+                ),
+            ] {
+                let query = Query {
+                    label,
+                    text: text.into(),
+                    top_k: 5,
+                    allowed: Sensitivity::Personal,
+                    expected: None,
+                    hits,
+                };
+                library = repeat(
+                    &root,
+                    library,
+                    mode,
+                    profile,
+                    query.label,
+                    |library| library.search(&query.text, query.top_k, query.allowed),
+                    |actual| {
+                        assert!(actual.iter().all(|hit| hit.title_only() == title_only));
+                        check_hits(actual, &query, &entries)
+                    },
+                );
+            }
+            assert!(
+                library
+                    .search(TITLE_QUERY, 5, Sensitivity::Restricted)
+                    .is_empty()
+            );
+            verify_queries(&mut library, &entries, mode, profile);
+        }
     }
 }
 
