@@ -2,6 +2,8 @@
 
 **macOS 文本资料库有限技术验收已于 2026-12-05 通过。** 在已显示原文的加密库中，所有者拒绝一次工具栏刷新触发的钥匙串提示，窗口返回 `ListSources … KeyStoreCancelled`，旧正文、标题和来源列表持续撤下。关窗后库文件与封存件一致。海棠观测已完成一轮短间隔用户复核。参与者用同一查询读回更正后的安排，删除并重开后目标零命中，归档对照仍可回源。[用户复核记录](../evaluation/phase1-long-project-value-review.md) · [刷新拒绝记录](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)
 
+**2026-12-10 榆岸步道隔夜复核在提示后找回了现行原文。** 参与者面对 20 条合成资料，首先卡在搜索入口。获知入口位置后自行查询，随后在提示下回报了与现行 v2 一致的正文。下一项本机开发优先改进搜索入口的可发现性。[隔夜复核记录](../evaluation/phase1-long-project-value-review.md#2026-12-10-榆岸步道隔夜找回)
+
 [专题地图](../topics.md#当前五项后续的任务与验收链)只路由职责与证据；实际执行顺序只见[后续事项](#后续事项)。历史接续与验证流水已移至[11 月 10 日归档](2026-11-10-planning-history.md)，11 月 8 日的提交与原生结果见[日终记录](2026-11-08-desktop-library.md)，不能将旧授权或旧环境状态当作当前事实。
 
 ## 当前阶段
@@ -99,7 +101,7 @@ pwsh ./scripts/check-repo.ps1
    - **加密回执提交失败的 SQLite 回归已通过。** 回执 `COMMIT` 被延迟外键拒绝后，新回执不可读回，原请求与已退役状态保持。恢复后提交同一回执，只保留一次删除执行、十项组件结果和一条 v2 回执。[回执提交失败复核](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)
    - **有限技术出口已通过。** A 单 v11 副本已显示 60 字节原文，所有者确认准备提示清空后，唯一一次工具栏刷新遇拒。等待和返回后旧资料均已撤下，关窗后五项摘要匹配。此前只在打开阶段取消的窗口另有记录。点击当帧与交付前的精确时序沿用合成回归。[刷新拒绝](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-open-cancelled) · [此前的逐项复核](../evaluation/phase1-encrypted-refresh-native.md#macos-finite-exit-review)
 3. **本批离线性能预算已通过。** [单次加密检索复测](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)中，两轮各 610 条样本及正确性检查通过。加密五命中首次和 p95 均低于 1 秒，全库认证为 3 轮，其它选定操作及资源也达到预算。201 条目录继续作为功能证据。GUI、真实 Keychain、1000 / 10000 来源、物理冷缓存和全平台成本按各自范围验收。
-4. **海棠观测已完成本次有限用户复核，暂缓选择下一项新能力。** macOS 明文库含两条合成资料，首轮关窗至下次任务间隔 12 分 15 秒。参与者用「第六」找回决定、核对安排，更正后以同一查询读到 v2。观察者确认旧词零命中，显式历史仍可读，删除决定并独立重开后仅归档对照可回源。使用者暂未提出影响使用的缺口，后续根据具体使用反馈或另行选定的验收范围推进。更长时间及更大资料量仍待复核。完整 P1-S05 和平台扩展保留独立出口。[操作分工、时间与结果](../evaluation/phase1-long-project-value-review.md)
+4. **用户复核已覆盖短间隔和一次隔夜场景。** 海棠观测在两条合成资料中验证提示后找回、更正与删除。榆岸步道在间隔 22 小时 59 分 22 秒后，用 20 条合成资料验证提示后找回现行 v2，首次卡点为搜索入口。下一步在本机 macOS 改进该入口，并用新合成任务复测能否独立开始搜索。完整 P1-S05 和平台扩展保留独立出口。[两轮操作与结果](../evaluation/phase1-long-project-value-review.md)
 功能开发在本机 Mac 上跟进资料库使用反馈，按受影响的明文或加密路径验收。待功能完善、准备正式发布并转入长期维护时，再集中验收 Linux / Windows 桌面兼容。
 
 开发只用本机 macOS，优先完成当前可做的功能。本机不再提供 Windows / Linux UTM 虚拟机，待相应机器到位后再做原生兼容验收。特殊验证可用 Docker，移动端可复用本机已有的 Android / iOS 模拟器。每轮先检查可用空间，结束或中止后清理本轮容器、测试卷、绑定挂载目录中的测试数据，以及模拟器里的测试应用、数据和临时文件。保留共享卷、宿主原文件和已有模拟器。

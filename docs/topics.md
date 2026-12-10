@@ -53,7 +53,7 @@ current 维护实际能力、跨专题顺位、未关闭问题和停止线；原
 | 1. 已迁移库启动引导 | 客户端体验；存储提供只读格式 / 迁移资格 | [有限批次](evaluation/phase1-local-library-quality.md#finite-desktop-closeout)；先区分 v6、未完成迁移、已完成受支持格式与损坏 / 未知，保持显式 key 调用和失败关闭 |
 | 2. 用户路径与必要质量 | 客户端体验；检索、存储与质量协同 | 原 Q01 / Q02 / Q03 / Q05 / Q06、[原生尺寸与旧格式](evaluation/phase1-recall-native-acceptance.md)及[Source Vault 整合清单](evaluation/phase1-local-library-quality.md#source-vault-closeout)；已有结果按原批次复用，必要缺口不因有限范围而免除 |
 | 3. 本批性能边界 | 检索与上下文；质量和存储协同 | [Q04 有限规模评审](evaluation/phase1-local-library-scale.md#finite-scale-review)；代表输入与预算先定，100 来源成本与 201 条功能不互换，后续规模按支持目标启动 |
-| 4. 技术后价值复核 | 交付、质量与评测；客户端与产品协同 | [有限出口](evaluation/phase1-local-library-quality.md#finite-desktop-closeout)、[产品价值场景](product-scope.md#首个价值验证场景)与[海棠观测短间隔找回复核](evaluation/phase1-long-project-value-review.md) |
+| 4. 技术后价值复核 | 交付、质量与评测；客户端与产品协同 | [有限出口](evaluation/phase1-local-library-quality.md#finite-desktop-closeout)、[产品价值场景](product-scope.md#首个价值验证场景)与[长期项目用户复核](evaluation/phase1-long-project-value-review.md) |
 | 5. 平台后置与独立暂停 | 相应平台 / 存储专题；质量协同 | Windows / Linux 原[平台计划](evaluation/phase1-windows-linux-provider-gui-plan.md)、完整 P1-S05 与原合同继续开放；M01 沿[诊断计划](evaluation/phase1-keychain-prompt-diagnostic-plan.md)暂停，恢复需重新核对身份和冻结范围 |
 
 ## 后续能力与维护

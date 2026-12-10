@@ -160,7 +160,7 @@ footer p { margin-top: 7px; line-height: 1.7; }
 </details></footer>
 <script type="application/json" id="map-data">
 {
-  "reviewed": "2026-12-05",
+  "reviewed": "2026-12-10",
   "states": {
     "partial": ["部分交付","已有可用切片，节点范围仍有缺口。"],
     "verified": ["范围已验","所述版本、平台或样本已达到该项判据。"],
@@ -214,7 +214,8 @@ footer p { margin-top: 7px; line-height: 1.7; }
     "refresh-prompt-retest": ["刷新提示归因与原生复验条件","../evaluation/phase1-encrypted-refresh-native.md#refresh-prompt-retest-gate"],
     "bundled-a-refresh": ["A 单临时包装的原生刷新","../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-result"],
     "refresh-denied": ["单次刷新遇真实钥匙串拒绝","../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied"],
-    "long-project-review": ["海棠观测找回、更正、删除与重开结果","../evaluation/phase1-long-project-value-review.md"],
+    "long-project-review": ["长期项目用户复核","../evaluation/phase1-long-project-value-review.md"],
+    "overnight-review": ["榆岸步道隔夜找回结果","../evaluation/phase1-long-project-value-review.md#2026-12-10-榆岸步道隔夜找回"],
     "finite-exit-review": ["macOS 有限技术出口复核","../evaluation/phase1-encrypted-refresh-native.md#macos-finite-exit-review"],
     "open-observation": ["有资料库的原生打开按钮与锁错误","../implementation/phase1-source-vault-host.md#populated-open-lock-control"],
     "unlocked-open": ["有资料库允许凭据读取后的原生打开","../implementation/phase1-source-vault-host.md#populated-open-unlocked"],
@@ -260,7 +261,7 @@ footer p { margin-top: 7px; line-height: 1.7; }
     "cargo-m0": ["radishmemory-m0 · Cargo.toml","../../apps/radishmemory-m0/Cargo.toml"]
   },
   "nodes": [
-    {"id": "project", "parent": null, "title": "RadishMemory", "state": "partial", "stage": "阶段 1 · macOS 有限验收", "note": "单机文本资料库已能保存、找回和更正资料。macOS 文本资料库已通过有限技术验收。海棠观测完成一轮短间隔找回、更正与删除复核，使用者暂未提出下一项缺口。", "refs": ["current", "finite", "resume"], "up": []},
+    {"id": "project", "parent": null, "title": "RadishMemory", "state": "partial", "stage": "阶段 1 · macOS 有限验收", "note": "单机文本资料库已能保存、找回和更正资料。macOS 文本资料库已通过有限技术验收。榆岸步道隔夜复核在提示后找回现行原文，首次卡点在搜索入口。", "refs": ["current", "finite", "overnight-review", "resume"], "up": []},
     {"id": "library", "parent": "project", "title": "资料库与安全存储", "state": "partial", "stage": "M0 → 阶段 1", "note": "原始字节、来源版本和本机删除证据归资料库管理。当前默认 v6 明文库与显式加密对象库有各自的打开和恢复入口。", "refs": ["arch", "current"], "up": []},
     {"id": "intake", "parent": "library", "title": "采集入口 · Capture Gateway", "state": "partial", "stage": "M0 / 阶段 1", "note": "文件选取和桌面手输已接入版本化写入。网页、媒体、对话和应用事件属于后续采集范围。", "refs": ["file", "note", "arch"], "up": []},
     {"id": "snapshot", "parent": "intake", "title": "显式选择与文件快照", "state": "verified", "stage": "P1-I01 · P1-F01–F18", "note": "一次选择一个 .txt 或 .md。快照保留至多 8 MiB 的合法 UTF-8 原始字节，路径留在本次授权范围。文件入口合同有三平台证据。", "refs": ["file", "current"], "up": ["pkg-file"]},
@@ -366,12 +367,12 @@ footer p { margin-top: 7px; line-height: 1.7; }
     {"id": "q06", "parent": "quality", "title": "Q06 回源与旧结果撤回", "state": "partial", "stage": "阶段 1 · macOS 局部", "note": "已验证正文后段、更新删除及跨窗口刷新。新合成库正常刷新时原文撤下且来源保留，独立重开可回读同一原文。有资料库打开时取消返回 KeyStoreCancelled，资料保持关闭。A 单回源后拒绝一次刷新，ListSources 返回 KeyStoreCancelled，旧正文、标题和来源列表持续撤下。点击当帧沿用合成证据。", "refs": ["q", "refresh-denied", "bundled-a-refresh", "refresh-prompt-retest", "fresh-slot-reopen", "fresh-slot-refresh", "populated-open-cancelled", "single-refresh", "refresh-preparation", "credential-loads", "open-observation", "unlocked-open", "credential", "next"], "up": ["citations", "mock"]},
     {"id": "q07", "parent": "quality", "title": "Q07 加密保护范围", "state": "partial", "stage": "阶段 1 · P1-S05", "note": "原始对象已认证加密，SQLite / FTS 仍留可读正文。分别核验缺 key、错误 key、损坏、取消和重启。", "refs": ["closeout", "privacy"], "up": ["crypto"]},
     {"id": "q08", "parent": "quality", "title": "Q08 资产迁移与恢复", "state": "planned", "stage": "待独立方案", "note": "单原件可精确导出。整体迁移、密钥丢失、重装和备份恢复仍需独立契约及演练。", "refs": ["q", "road"], "up": ["exact"]},
-    {"id": "accept", "parent": "delivery", "title": "原生验收与交付出口", "state": "partial", "stage": "阶段 1", "note": "macOS 文本资料库有限技术验收通过。海棠观测两条合成笔记的短间隔用户复核已完成。完整 P1-S05 和发布仍待独立验收。", "refs": ["finite", "refresh-denied", "finite-exit-review", "current"], "up": []},
+    {"id": "accept", "parent": "delivery", "title": "原生验收与交付出口", "state": "partial", "stage": "阶段 1", "note": "macOS 文本资料库有限技术验收通过。短间隔与隔夜用户复核各有一次结果，隔夜找回需要提示。完整 P1-S05 和发布仍待独立验收。", "refs": ["finite", "refresh-denied", "finite-exit-review", "overnight-review", "current"], "up": []},
     {"id": "s05", "parent": "accept", "title": "P1-S05 加密宿主整体验收", "state": "open", "stage": "阶段 1 · 扩展验收", "note": "正常链路、部分恢复与损坏窗口已有记录。所有适用失败窗口、平台差异和完整 P1-SF 合同仍待逐项收口。", "refs": ["native", "closeout", "current"], "up": ["coord", "shell"]},
     {"id": "platforms", "parent": "accept", "title": "Windows / Linux 原生平台", "state": "partial", "stage": "阶段 1 · ARM64", "note": "两轮真实凭据、GUI 正常链路、重登、导出和本地删除已验证。Debian 已补新字体构建和无窗口回归。两平台新字体的可见显示、中文格式和新增流程待验。", "refs": ["platform", "debian-font", "next"], "up": ["provider", "shell"]},
     {"id": "native-resume", "parent": "accept", "title": "macOS 删除恢复 · B 单", "state": "verified", "stage": "阶段 1 · macOS 已执行缺回执场景", "note": "B1 升级保留首次执行，B2 继续一次原请求并补齐唯一 v2。B3 重开无待办，mockcontrol 零命中，库文件与 B2 终态一致。", "refs": ["resume", "next"], "up": ["objdel", "receipt", "pending"]},
     {"id": "m01", "parent": "accept", "title": "Keychain 提示诊断 · M01", "state": "paused", "stage": "阶段 1 · 诊断暂停", "note": "D01 / D02 留有限观测。M01 需重新核对身份、源码漂移及冻结范围后再决定恢复。", "refs": ["keyobs", "next"], "up": ["provider"]},
-    {"id": "value", "parent": "accept", "title": "长期项目价值复核", "state": "partial", "stage": "macOS 明文 · 两条合成资料已复核", "note": "参与者在间隔 12 分钟后找回并更正决定，同一查询读到 v2。删除并重开后目标零命中、归档仍可回源。更长周期与更大资料量仍待观察。", "refs": ["long-project-review", "product", "finite", "next"], "up": ["workflows"]},
+    {"id": "value", "parent": "accept", "title": "长期项目价值复核", "state": "partial", "stage": "macOS 明文 · 20 条资料隔夜复核", "note": "海棠观测验证两条合成资料的找回、更正与删除。榆岸步道隔夜复核在提示后找到 20 条资料中的现行决定。下一步改进搜索入口，复核能否独立发起搜索。", "refs": ["long-project-review", "overnight-review", "product", "finite", "next"], "up": ["workflows"]},
     {"id": "release", "parent": "accept", "title": "发行与外部试用", "state": "planned", "stage": "独立交付出口", "note": "签名发行包、试用范围、分发授权、维护与支持平台需另行确认。", "refs": ["product", "road", "current"], "up": []},
     {"id": "engineering", "parent": "delivery", "title": "评测与工程治理", "state": "built", "stage": "跨阶段", "note": "仓库检查、依赖复核与合成验收为变更提供可复验入口。具体产品能力仍沿其验收合同判定。", "refs": ["govern", "collab", "fixture"], "up": []},
     {"id": "suite-m0", "parent": "engineering", "title": "M0 合成评测基线", "state": "verified", "stage": "M0 · 12 个场景", "note": "冻结 fixture 覆盖 86 个有序操作、12 个指标 gate。runner 词项扩展、历史投影和部分断言的证据边界见契约。", "refs": ["fixture", "m0base", "current"], "up": ["pkg-m0"]},
@@ -379,7 +380,7 @@ footer p { margin-top: 7px; line-height: 1.7; }
     {"id": "repo", "parent": "engineering", "title": "分支、CI 与仓库检查", "state": "built", "stage": "跨阶段", "note": "dev 经 PR 进入 master，回流时按路径和对象识别继承资产。Linux amd64 与 Windows 各运行一次全工作区 Clippy，并按 application 与 Source Vault、其余成员分组测试。Windows 桌面包独立成组。Candidate Quality 汇总五个矩阵项与仓库基线。macOS 原生回归在本机执行。", "refs": ["govern", "collab"], "up": []},
     {"id": "roadmap", "parent": "delivery", "title": "阶段路线与出口", "state": "partial", "stage": "阶段 0–5", "note": "路线图定义长期范围和进入条件。当前批次、顺位与停止线可从节点详情打开当前状态查阅。", "refs": ["road", "current"], "up": []},
     {"id": "phase-0", "parent": "roadmap", "title": "评测基线", "state": "verified", "stage": "阶段 0 · M0 基线", "note": "字段、固定 fixture、Rust 模块边界及本地合成闭环已建立。此处的通过范围为 M0 基线。", "refs": ["m0", "fixture", "m0base"], "up": ["suite-m0"]},
-    {"id": "phase-1", "parent": "roadmap", "title": "单机资料库", "state": "partial", "stage": "阶段 1 · 有限验收", "note": "桌面文本资料和最小原生闭环已建立。macOS 文本资料库有限技术验收通过。已完成海棠观测短间隔用户复核。完整 P1-S05、PDF / 图片和向量仍开放。", "refs": ["road", "finite", "next"], "up": ["phase-0", "workflows"]},
+    {"id": "phase-1", "parent": "roadmap", "title": "单机资料库", "state": "partial", "stage": "阶段 1 · 有限验收", "note": "桌面文本资料和最小原生闭环已建立。macOS 文本资料库有限技术验收通过，已有短间隔与隔夜的用户复核结果。完整 P1-S05、PDF / 图片和向量仍开放。", "refs": ["road", "finite", "overnight-review", "next"], "up": ["phase-0", "workflows"]},
     {"id": "phase-2", "parent": "roadmap", "title": "记忆生命周期", "state": "planned", "stage": "阶段 2", "note": "建设完整记忆类型、候选收件箱、时态与冲突，以及用户可操作的记住、更正和遗忘。", "refs": ["road", "memory"], "up": ["phase-1", "engine"]},
     {"id": "phase-3", "parent": "roadmap", "title": "多模型与上下文", "state": "planned", "stage": "阶段 3", "note": "比较不同 Provider 与本地模型对同一 ContextPack 的结果，扩展编译与外发治理，并按条件接入可选 Gateway。", "refs": ["road", "mind"], "up": ["phase-2", "compiler"]},
     {"id": "phase-4", "parent": "roadmap", "title": "零知识同步", "state": "planned", "stage": "阶段 4", "note": "同一官方客户端支持官方及自部署端点。验证离线写入、设备吊销、冲突、跨设备删除与第二设备恢复。", "refs": ["road", "zk", "server"], "up": ["sync"]},
