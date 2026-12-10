@@ -8,7 +8,7 @@
 
 **Q06 标题命中回源修复已通过 macOS 明文原生复验。** 独立进程更正合成笔记后，点击原生窗口的旧结果会撤下旧原文并重算至现行版本。打开两版原文时均保留 `Title match`，字节与各自输入一致。明文与合成加密的无窗口回归也已通过。[原生回源与跨进程更正](../evaluation/phase1-chinese-retrieval-baseline.md#macos-明文原生回源与跨进程更正)
 
-[专题地图](../topics.md#当前五项后续的任务与验收链)只路由职责与证据；实际执行顺序只见[后续事项](#后续事项)。历史接续与验证流水已移至[11 月 10 日归档](2026-11-10-planning-history.md)，11 月 8 日的提交与原生结果见[日终记录](2026-11-08-desktop-library.md)，不能将旧授权或旧环境状态当作当前事实。
+[专题地图](../topics.md#当前五项后续的任务与验收链)路由职责与证据，近期顺位见[后续事项](#后续事项)。12 月 10 日的提交、代码核对与验收结果见[桌面检索日终记录](2026-12-10-desktop-search-closeout.md)，此前的接续与验证流水见[11 月 10 日归档](2026-11-10-planning-history.md)。
 
 ## 当前阶段
 
@@ -93,7 +93,15 @@ pwsh ./scripts/check-repo.ps1
 
 ## 后续事项
 
-以下是唯一执行顺序，实施与系统操作按当前任务范围授权，不沿用历史冻结包。原五项内容已按交付依赖重排；专题地图只引用本节。
+近期执行顺序在本节维护。原生窗口和系统操作按当次范围授权。
+
+### 下次建议
+
+先做 Q06 的键盘与读屏回源复核。上一轮在 macOS 明文合成库中验证了鼠标回源，原生 Accessibility 将跨进程更正后呈现的 v2 结果报告为 `AXStaticText`。下次在独立合成副本上，分别核对首次仅标题命中和更正后重新出现的现行结果。检查两者能否通过 Tab 到达、用 Enter 打开，并在 VoiceOver 中识别为可激活的结果。回源后核对版本、`Title match` 与原文字节范围，检查刷新后焦点是否落在可继续操作的位置。[原生观察](../evaluation/phase1-chinese-retrieval-baseline.md#macos-明文原生回源与跨进程更正)
+
+若复现焦点或激活问题，先定位结果控件及刷新后的焦点，再补最小修复与布局回归，并用同一用例复验。若操作通过，记录窗口条件、控件角色和实际操作路径。收口后继续用新合成资料做一次无提示的找回与原文核对。更大规模、跨平台与完整 P1-S05 继续沿各自判据安排。
+
+### 已验证事项与阶段边界
 
 1. **启动引导限定原生验收已通过。** 2026-11-15 的六个隔离窗口覆盖四类启动状态。LLDB 在唯一一次显式打开前的密钥观测点零命中，正对照只查询指定合成条目属性并返回 `KeyMissing`。详见[启动引导原生记录](../evaluation/phase1-local-library-quality.md#desktop-startup-native)。
 2. **所选 macOS 用户路径与质量已完成有限技术验收。** [加密库 201 条分页](../evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport)、[加密手输和双入口 760×520 筛选 / 对照](../evaluation/phase1-local-library-quality.md#macos-text-workflows-760)、[固定中文语料的独立人工复核与双入口对账](../evaluation/phase1-chinese-retrieval-baseline.md#q01-human-recheck)已通过所选范围。本批适用的失败与恢复结果见[有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)。[Q03 明文修复遇读锁失败与恢复](../evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)已通过。[此前的有资料凭据失败试验](../evaluation/phase1-local-library-quality.md#macos-populated-key-failure-attempt)中，显式加密打开和刷新均正常返回。12 月 5 日的独立窗口已验证刷新遇真实拒绝后的正文撤回。[待处理采集](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)已通过单个发布失败场景的 macOS 取消关闭、确认关闭与独立重开。[删除回执 v2](../implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)已接入明文、加密与 M0 runner 的生成和回读。已有库经显式升级后允许继续写入回执。[明文旧库](../evaluation/phase1-local-library-quality.md#macos-plaintext-receipt-result)与[使用既有系统凭据的加密旧库](../evaluation/phase1-encrypted-receipt-upgrade-native.md#native-result)均已通过各自的 macOS 原生升级验收。[旧客户端重开](../evaluation/phase1-encrypted-receipt-upgrade-native.md#legacy-desktop-reopen)已验证两种格式升级后均被旧版拒绝，窗口保持资料视图关闭，退出后文件与封存件一致。影响本批的安全 / 一致性缺口仍阻塞对应能力，缺口归属见[Source Vault 整合清单](../evaluation/phase1-local-library-quality.md#source-vault-closeout)。

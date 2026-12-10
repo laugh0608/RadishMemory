@@ -1,6 +1,6 @@
 # Phase 1 版本化中文检索落地
 
-首次记录：2026-10-28；最近复核：2026-11-02。
+首次记录为 2026-10-28，最近复核为 2026-12-10。
 
 状态：`production dual-entry implemented; synthetic and limited macOS verification recorded; full Q01/Q04 acceptance open`
 
@@ -239,3 +239,11 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 `3cde127` 收录两种模式的 760×520 headless 入口 / 完整确认文案边界回归及[macOS 有限原生结果](../evaluation/phase1-recall-native-acceptance.md#2026-11-02-macos-原生局部结果)：明文 / 加密升级、降级 Cancel / Confirm、中文蓝色 / 红色 / 主题找回、关闭重开及四份精确导出已有证据。真实窗口仍未调整到已核实的 760×520 内容尺寸，Han 升级后的旧 ASCII 词未在 GUI 重跑，Windows / Linux、真实 key 首尾取消及独立人工标签仍待完成；不将正常链路、headless 或无可见提示扩成完整 Q01 / P1-S05 通过。
 
 本日完整提交、代码与文档复核及接续建议见[日终记录](../status/2026-11-02-chinese-recall.md)；下一次实际顺位以[当前状态](../status/current.md#后续事项)为准。
+
+## 2026-12-10 标题检索与引用回源
+
+`7fd4487` 将带常驻 `Search sources` 标签的查询框与筛选移到目录上方。`2f8236d` 按 [ADR 0009](../adr/0009-versioned-chinese-recall.md#标题与正文检索扩展)接入可显式启用的 `HanPhraseV2`。SQLite 用 canonical 来源标题重算两列标题词项，与正文分别匹配完整查询。资料入口按相同的权限和版本资格先取正文结果，再用去重后的标题结果填满剩余名额。加密 `LibraryReader` 在同一次认证读取中回源并交付 `title_only`。本地摘录式问答从当前正文命中选证据。
+
+`df55237` 让桌面控制器在点开结果时复验引用、现行版本与标题，并保留已提交查询的命中类型。引用或标题失效时，控制器按原查询和筛选重算结果。回源继续使用版本、片段和正文的精确字节范围。明文及合成加密回归覆盖保留 `Title match` 和更正后的旧结果撤回。macOS 两种正文模式的标题检索启停与回源、旧适配器拒绝及切回、明文原生跨进程更正有各自的[验收记录](../evaluation/phase1-chinese-retrieval-baseline.md#标题匹配基线与兼容评审)。
+
+`5b9e9a3` 增补 100 来源、160 版本的 locked release 对照。两轮仅标题命中的 p95 都在明文 100 ms 与加密 1 秒的本机应用预算内，加密每次记录 3 轮对象认证。[Q04 复测](../evaluation/phase1-local-library-scale.md#2026-12-10-标题检索离线性能复测)记录样本、大小和范围。原生键盘及读屏回源、真实凭据下的延迟、更大规模及跨平台验收分别取证，近期顺位见[当前后续事项](../status/current.md#后续事项)。

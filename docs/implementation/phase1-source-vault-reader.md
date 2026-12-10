@@ -73,7 +73,7 @@
 
 ### 实现与定向验证
 
-`LibraryReader::search_source_hits` 将排序后的片段及其精确来源作为固定结果交付。应用层的两种正文模式共用请求构造，加密路径在原独占会话中调用此入口，复验通过后才构造对外的 `SourceSearchResult`。在 Source Vault 内部复用现有末次复验，回源缺失在通过该复验后映射为 `SourceNotFound`。请求、key 和借用视图均在当前调用内结束。
+`LibraryReader::search_source_hits` 将排序后的片段及其精确来源作为固定结果交付。应用层的两种正文模式共用请求构造，加密路径在原独占会话中调用此入口，复验通过后才构造对外的 `SourceSearchResult`。在 Source Vault 内部复用现有末次复验，回源缺失在通过该复验后映射为 `SourceNotFound`。请求、key 和借用视图均在当前调用内结束。现行资料检索通过 `ObjectReadView::search_source_matches` 取得查询命中类型，`HanPhraseV2` 的仅标题命中随已认证结果一并返回。[标题检索与引用回源](phase1-chinese-recall.md#2026-12-10-标题检索与引用回源)
 
 macOS ARM64 的定向回归通过 47 项。多命中的次序、原文和来源版本与既有查询一致，跨进程 writer 在交付前仍被锁阻止。已构造结果后的密文损坏或 Unix 数据库路径替换会拒绝整批内容。零命中也会拒绝迟到密文损坏。旧版本、过期、权限排除、pending 和已删除来源不进入结果，外来 namespace 和记忆检索范围被拒绝。应用入口的多命中、零命中和权限排除分别记录 3 轮全库对象认证和 1 次 provider load，动作完成后可从另一进程获取写锁。
 

@@ -139,7 +139,9 @@ macOS 显式隔离入口可选择启用[单动作调用区间观测](evaluation/
 
 当前搜索与目录实现包含全量正文读取、事实复验和内存排序 / 分页，桌面通过单一串行后台 worker 执行相关操作，UI 接收结果快照；移出 UI 线程没有降低全库认证成本或持锁时间。后续优化应先取得数据量、正文大小和版本分布对应的性能证据，再决定增量校验、SQL 分页、top-k 或进一步的调度调整；不能通过省略权限、时间、删除或完整性检查降低成本。
 
-[ADR 0009](adr/0009-versioned-chinese-recall.md)将全文派生格式独立版本化，正文 schema v6 / v7–v12 与 canonical 字段保持。新库默认使用冻结汉字短语 profile，旧库保持旧格式；健康库仅在显式操作中验真并原子重建，升级后的额外 profile 表使旧客户端拒绝，显式降级重建旧索引后才恢复兼容。该格式同时服务来源与确认记忆，不能绕过时间、权限、状态或删除资格；新增字段仍是明文派生数据。实现与有限成本见[落地记录](implementation/phase1-chinese-recall.md)。
+全文派生格式独立版本化。新建库默认使用正文检索 `HanPhraseV1`，已有库按自身格式打开。用户可在健康库中显式启用 `HanPhraseV2`，由维护路径验真并原子重建索引。只支持 `HanPhraseV1` 的客户端会拒绝 `HanPhraseV2`。显式切回后，仍须满足旧客户端的正文和删除回执格式要求。索引字段仍为本地明文派生数据。[ADR 0009](adr/0009-versioned-chinese-recall.md#标题与正文检索扩展) · [检索落地记录](implementation/phase1-chinese-recall.md#2026-12-10-标题检索与引用回源)
+
+资料专用检索在 namespace、权限、时间、当前版本、删除资格和用户筛选内先取正文匹配，再用仅标题匹配补足 top-k。加密入口在一次认证读取会话内交付排序后的片段和精确来源。标题命中保留为检索视图的标记，引用仍指向该版本真实正文的字节范围。通用 `LocalSearch` 对来源和确认记忆继续匹配正文，本地摘录式问答由正文命中提供证据。
 
 ADR 0007 要求派生损坏时可在 canonical 完整的前提下显式 rebuild。维护入口必须在普通启动失败时仍可安全到达，并限制允许操作；canonical / binding 损坏不能被重建、空库或外部原件 fallback 掩盖。显式加密入口已有打开失败后的 verify / rebuild，且派生损坏重启恢复已有有限 macOS 原生证据。默认 v6 也已实现启动失败后的显式维护入口，正常修复及读锁失败后恢复已有 macOS 窗口证据。历史观察见[审阅记录](implementation/2026-09-05-project-review.md)，实际覆盖与剩余验收见[质量记录](evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)。
 
