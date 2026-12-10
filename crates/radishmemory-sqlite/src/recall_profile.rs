@@ -6,13 +6,19 @@ use rusqlite::{Connection, OptionalExtension};
 pub enum RecallProfile {
     LegacyUnicode61,
     HanPhraseV1,
+    HanPhraseV2,
 }
 
 pub const HAN_PROFILE_ID: &str = "radishmemory.recall.han-basic-a/1";
+const TITLE_PROFILE_ID: &str = "radishmemory.recall.han-basic-a/2";
 pub(crate) const PROFILE_TABLE: &str = "radishmemory_recall_profile";
 const PROFILE_SQL: &str = "CREATE TABLE radishmemory_recall_profile (
     singleton INTEGER PRIMARY KEY NOT NULL CHECK (singleton = 1),
     profile TEXT NOT NULL CHECK (profile = 'radishmemory.recall.han-basic-a/1')
+) STRICT";
+const TITLE_PROFILE_SQL: &str = "CREATE TABLE radishmemory_recall_profile (
+    singleton INTEGER PRIMARY KEY NOT NULL CHECK (singleton = 1),
+    profile TEXT NOT NULL CHECK (profile = 'radishmemory.recall.han-basic-a/2')
 ) STRICT";
 const HAN_FTS_SQL: &str = "CREATE VIRTUAL TABLE radishmemory_recall_fts USING fts5(
     object_kind UNINDEXED,
@@ -24,6 +30,36 @@ const HAN_FTS_SQL: &str = "CREATE VIRTUAL TABLE radishmemory_recall_fts USING ft
     word_terms,
     tokenize = 'unicode61'
 )";
+const TITLE_FTS_SQL: &str = "CREATE VIRTUAL TABLE radishmemory_recall_fts USING fts5(
+    object_kind UNINDEXED,
+    object_id UNINDEXED,
+    namespace_id UNINDEXED,
+    sensitivity UNINDEXED,
+    content UNINDEXED,
+    han_terms,
+    word_terms,
+    title_han_terms,
+    title_word_terms,
+    tokenize = 'unicode61'
+)";
+
+impl RecallProfile {
+    fn profile_definition(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::LegacyUnicode61 => None,
+            Self::HanPhraseV1 => Some((HAN_PROFILE_ID, PROFILE_SQL)),
+            Self::HanPhraseV2 => Some((TITLE_PROFILE_ID, TITLE_PROFILE_SQL)),
+        }
+    }
+
+    fn fts_definition(self) -> &'static str {
+        match self {
+            Self::LegacyUnicode61 => legacy_fts_sql(),
+            Self::HanPhraseV1 => HAN_FTS_SQL,
+            Self::HanPhraseV2 => TITLE_FTS_SQL,
+        }
+    }
+}
 
 fn legacy_fts_sql() -> &'static str {
     let sql = include_str!("../migrations/0004_local_recall.sql");
@@ -52,9 +88,13 @@ pub(crate) fn metadata(connection: &Connection) -> Result<RecallProfile, SqliteE
     let Some(sql) = definition(connection, PROFILE_TABLE)? else {
         return Ok(RecallProfile::LegacyUnicode61);
     };
-    if !same_sql(&sql, PROFILE_SQL) {
+    let (profile, expected_id) = if same_sql(&sql, PROFILE_SQL) {
+        (RecallProfile::HanPhraseV1, HAN_PROFILE_ID)
+    } else if same_sql(&sql, TITLE_PROFILE_SQL) {
+        (RecallProfile::HanPhraseV2, TITLE_PROFILE_ID)
+    } else {
         return Err(SqliteError::schema_drift(None));
-    }
+    };
     let rows = connection
         .prepare("SELECT singleton, profile FROM radishmemory_recall_profile")
         .map_err(|error| SqliteError::schema_drift(Some(error)))?
@@ -64,10 +104,10 @@ pub(crate) fn metadata(connection: &Connection) -> Result<RecallProfile, SqliteE
         .map_err(|error| SqliteError::schema_drift(Some(error)))?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| SqliteError::schema_drift(Some(error)))?;
-    if rows != [(1, HAN_PROFILE_ID.to_owned())] {
-        return Err(SqliteError::schema_drift(None));
+    match rows.as_slice() {
+        [(1, profile_id)] if profile_id == expected_id => Ok(profile),
+        _ => Err(SqliteError::schema_drift(None)),
     }
-    Ok(RecallProfile::HanPhraseV1)
 }
 
 /// Absence is legacy only when the FTS definition is actually the legacy one.
@@ -75,11 +115,7 @@ pub(crate) fn read(connection: &Connection) -> Result<RecallProfile, SqliteError
     let profile = metadata(connection)?;
     let sql = definition(connection, "radishmemory_recall_fts")?
         .ok_or_else(|| SqliteError::schema_drift(None))?;
-    let expected = match profile {
-        RecallProfile::LegacyUnicode61 => legacy_fts_sql(),
-        RecallProfile::HanPhraseV1 => HAN_FTS_SQL,
-    };
-    if !same_sql(&sql, expected) {
+    if !same_sql(&sql, profile.fts_definition()) {
         return Err(SqliteError::schema_drift(None));
     }
     Ok(profile)
@@ -92,31 +128,23 @@ pub(crate) fn replace_schema(
     target: RecallProfile,
 ) -> Result<(), SqliteError> {
     connection
-        .execute_batch("DROP TABLE radishmemory_recall_fts")
+        .execute_batch(
+            "DROP TABLE radishmemory_recall_fts; DROP TABLE IF EXISTS radishmemory_recall_profile",
+        )
         .map_err(SqliteError::migration)?;
-    match target {
-        RecallProfile::HanPhraseV1 => {
-            connection
-                .execute_batch(HAN_FTS_SQL)
-                .map_err(SqliteError::migration)?;
-            connection
-                .execute_batch(PROFILE_SQL)
-                .map_err(SqliteError::migration)?;
-            connection
-                .execute(
-                    "INSERT INTO radishmemory_recall_profile VALUES (1, ?1)",
-                    [HAN_PROFILE_ID],
-                )
-                .map_err(SqliteError::migration)?;
-        }
-        RecallProfile::LegacyUnicode61 => {
-            connection
-                .execute_batch(legacy_fts_sql())
-                .map_err(SqliteError::migration)?;
-            connection
-                .execute_batch("DROP TABLE radishmemory_recall_profile")
-                .map_err(SqliteError::migration)?;
-        }
+    connection
+        .execute_batch(target.fts_definition())
+        .map_err(SqliteError::migration)?;
+    if let Some((identifier, definition)) = target.profile_definition() {
+        connection
+            .execute_batch(definition)
+            .map_err(SqliteError::migration)?;
+        connection
+            .execute(
+                "INSERT INTO radishmemory_recall_profile VALUES (1, ?1)",
+                [identifier],
+            )
+            .map_err(SqliteError::migration)?;
     }
     Ok(())
 }
@@ -183,15 +211,17 @@ mod tests {
     }
 
     #[test]
-    fn real_commit_failure_rolls_back_both_recall_schema_directions() {
-        for target in [RecallProfile::LegacyUnicode61, RecallProfile::HanPhraseV1] {
+    fn real_commit_failure_rolls_back_recall_schema_transitions() {
+        use RecallProfile::{HanPhraseV1, HanPhraseV2, LegacyUnicode61};
+        for (original, target) in [
+            (HanPhraseV1, LegacyUnicode61),
+            (LegacyUnicode61, HanPhraseV1),
+            (HanPhraseV1, HanPhraseV2),
+            (HanPhraseV2, HanPhraseV1),
+        ] {
             let mut db = database();
-            if target == RecallProfile::HanPhraseV1 {
-                db.change_recall_profile(RecallProfile::LegacyUnicode61)
-                    .unwrap();
-            }
+            db.change_recall_profile(original).unwrap();
             let before = schema(&db.connection);
-            let original = db.recall_profile().unwrap();
             let error = db.change_recall_profile_with_check(target, |connection| {
                 connection.execute_batch("PRAGMA defer_foreign_keys=ON;
                     INSERT INTO radishmemory_fragment_heading_path VALUES('missing-synthetic-fragment',0,'Synthetic heading')")

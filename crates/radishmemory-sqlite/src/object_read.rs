@@ -23,6 +23,19 @@ impl EncryptedCaptureDatabase {
     }
 }
 impl ObjectReadView<'_> {
+    pub fn search_source_matches(
+        &self,
+        request: &LocalSearchRequest,
+    ) -> Result<Vec<crate::SourceSearchMatch>> {
+        self.require_namespace(request.namespace_id())?;
+        let load = source_loader(self.sources)?;
+        crate::derived_index::search_source_matches(
+            &self.database.connection,
+            request,
+            &|_, ns, id| load(ns, id),
+        )
+    }
+
     fn require_namespace(&self, namespace: &Identifier) -> Result<()> {
         if namespace.as_str() != self.database.namespace {
             return Err(invalid());

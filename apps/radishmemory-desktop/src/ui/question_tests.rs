@@ -41,6 +41,26 @@ fn local_question_revalidates_exact_evidence_before_answer_and_open_in_both_body
         } else {
             ok(engine.execute(open()));
         }
+        ok(engine.execute(Command::ChangeRecallProfile(
+            radishmemory_application::RecallProfile::HanPhraseV2,
+        )));
+        ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            Some(NonEmptyText::new("signal audit").unwrap()),
+            "signal is available".into(),
+        )));
+        let preview = ok(engine.execute(Command::PreviewQuestion(
+            QuestionInput {
+                question: "信号复核如何安排？".into(),
+                keywords: "signal audit".into(),
+            },
+            SourceSearchFilters::default(),
+        )));
+        let question = preview.view.as_ref().unwrap().question().unwrap();
+        assert!(matches!(question.state, QuestionState::Insufficient));
+        assert!(question.evidence.is_empty());
+        ok(engine.execute(Command::Delete));
+
         let prefix = format!("# Synthetic\r\n{}\r\n", "前文".repeat(225));
         let v1 = format!("{prefix}orchard 青色方案");
         let alpha = ok(engine.execute(Command::SaveNote(

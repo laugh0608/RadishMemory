@@ -92,6 +92,7 @@ impl<R: ApplicationRuntime, P: LibraryProvider> LibraryController<R, P> {
             .map_err(crate::backend::app_error)?;
         let candidates = hits
             .iter()
+            .filter(|hit| !hit.title_only())
             .filter_map(|hit| {
                 let content = hit.content().as_str();
                 let start = content.find(query).or_else(|| {

@@ -222,10 +222,11 @@ pub struct SourceSearchResult {
     version: Version,
     title: Option<NonEmptyText>,
     content: NonEmptyText,
+    title_only: bool,
 }
 
 impl SourceSearchResult {
-    fn from_resolved(fragment: &SourceFragment, source: &SourceArtifact) -> Self {
+    fn from_resolved(fragment: &SourceFragment, source: &SourceArtifact, title_only: bool) -> Self {
         let citation = Citation::for_fragment(fragment);
         let fragment = fragment.params();
         let source = source.params();
@@ -235,6 +236,7 @@ impl SourceSearchResult {
             version: source.version,
             title: source.title.clone(),
             content: fragment.content.clone(),
+            title_only,
         }
     }
 
@@ -276,6 +278,11 @@ impl SourceSearchResult {
     #[must_use]
     pub fn title(&self) -> Option<&NonEmptyText> {
         self.title.as_ref()
+    }
+
+    #[must_use]
+    pub const fn title_only(&self) -> bool {
+        self.title_only
     }
 
     #[must_use]

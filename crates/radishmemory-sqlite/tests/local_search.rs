@@ -370,6 +370,111 @@ fn local_search_filters_before_top_k_and_uses_stable_ids_for_ties() {
 }
 
 #[test]
+fn title_matches_share_authority_sort_after_body_and_require_the_new_profile() {
+    use radishmemory_sqlite::RecallProfile::{HanPhraseV1, HanPhraseV2};
+
+    let synthetic = SyntheticDatabase::new("title-search");
+    let mut database = SqliteDatabase::open(synthetic.path()).unwrap();
+    for (name, namespace, sensitivity, content) in [
+        ("title", "namespace-1", Sensitivity::Personal, "First body"),
+        (
+            "body",
+            "namespace-1",
+            Sensitivity::Personal,
+            "Synthetic body",
+        ),
+        (
+            "restricted",
+            "namespace-1",
+            Sensitivity::Restricted,
+            "Restricted body",
+        ),
+        (
+            "foreign",
+            "namespace-2",
+            Sensitivity::Personal,
+            "Foreign body",
+        ),
+    ] {
+        seed_source(
+            &mut database,
+            SourceSpec {
+                namespace_id: namespace,
+                source_id: &format!("source-{name}"),
+                fragment_id: &format!("fragment-{name}"),
+                content,
+                captured_at: "2026-08-01T08:00:00Z",
+                sensitivity,
+            },
+        );
+    }
+    let search = |query: &str, limit| {
+        LocalSearchRequest::new(
+            id("namespace-1"),
+            text(query),
+            timestamp("2026-08-02T00:00:00Z"),
+            limit,
+            [Sensitivity::Personal],
+        )
+        .unwrap()
+        .for_sources(SourceSearchScope::default())
+    };
+    let query = search("synthetic", 10);
+    assert_eq!(database.recall_profile().unwrap(), HanPhraseV1);
+    assert_eq!(database.search_source_matches(&query).unwrap().len(), 1);
+    database.change_recall_profile(HanPhraseV2).unwrap();
+    let hits = database.search_source_matches(&query).unwrap();
+    assert_eq!(
+        hits.iter()
+            .map(|hit| (hit.fragment.params().source_id.as_str(), hit.title_only))
+            .collect::<Vec<_>>(),
+        [("source-body", false), ("source-title", true)]
+    );
+    assert_eq!(
+        database
+            .search_source_matches(&search("synthetic", 1))
+            .unwrap()[0]
+            .fragment
+            .params()
+            .source_id,
+        id("source-body")
+    );
+    assert!(
+        database
+            .search_source_matches(&search("local-search first", 10))
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        hit_ids(&database.search(&query).unwrap()),
+        ["fragment-body"]
+    );
+
+    let raw = Connection::open(synthetic.path()).unwrap();
+    raw.execute("UPDATE radishmemory_recall_fts SET title_word_terms='wrong value' WHERE object_id='fragment-title'", []).unwrap();
+    assert_eq!(
+        database
+            .search_source_matches(&query)
+            .err()
+            .unwrap()
+            .storage_reason(),
+        Some(SqliteStorageReason::DerivedDataMismatch)
+    );
+    database.rebuild_recall_derivations().unwrap();
+    assert_eq!(database.search_source_matches(&query).unwrap().len(), 2);
+    database.change_recall_profile(HanPhraseV1).unwrap();
+    assert_eq!(database.search_source_matches(&query).unwrap().len(), 1);
+    drop(database);
+    assert_eq!(
+        SqliteDatabase::open(synthetic.path())
+            .unwrap()
+            .recall_profile()
+            .unwrap(),
+        HanPhraseV1
+    );
+}
+
+#[test]
 fn save_time_filter_applies_before_top_k_with_exact_utc_bounds() {
     let synthetic = SyntheticDatabase::new("saved-time-filter");
     let mut database = SqliteDatabase::open(synthetic.path()).unwrap();

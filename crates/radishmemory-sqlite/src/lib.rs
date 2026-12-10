@@ -39,6 +39,7 @@ use radishmemory_file_entry as _;
 use rusqlite::{Connection, TransactionBehavior};
 
 pub use capability::{REVIEWED_BUNDLED_SQLITE_VERSION, SqliteCapabilities};
+pub use derived_index::SourceSearchMatch;
 pub use encrypted_capture::{
     CaptureAbandonmentTarget, CaptureObject, CaptureObjectState, EncryptedCaptureDatabase,
     ObjectReadView,
@@ -229,6 +230,17 @@ impl SqliteDatabase {
         }
         readback.commit().map_err(SqliteError::storage)?;
         Ok(actual)
+    }
+
+    pub fn search_source_matches(
+        &self,
+        request: &LocalSearchRequest,
+    ) -> Result<Vec<SourceSearchMatch>, SqliteError> {
+        derived_index::search_source_matches(
+            &self.connection,
+            request,
+            &source_store::load_source_artifact,
+        )
     }
 
     #[cfg(test)]

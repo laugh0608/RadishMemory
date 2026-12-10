@@ -200,6 +200,108 @@ fn recall_format_confirmation_cancel_and_confirm_dispatch_exactly_once() {
 }
 
 #[test]
+fn explicit_title_search_returns_the_current_original_in_both_body_modes() {
+    use super::test_support::painted_text;
+
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let title_note = ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            Some(NonEmptyText::new("霁川信标复核").unwrap()),
+            "霁川信标旧正文".into(),
+        )));
+        let view = title_note.view.unwrap();
+        let lineage = view.selected_lineage_id().unwrap().clone();
+        let original = view.selected_source_id().unwrap().clone();
+        ok(engine.execute(Command::CorrectNote(lineage, original, "现行正文".into())));
+        ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            Some(NonEmptyText::new("霁川信标清单").unwrap()),
+            "霁川信标正文 命中".into(),
+        )));
+        let mut harness = Harness::new();
+        let baseline = ok(engine.execute(Command::Search("霁川信标".into())));
+        assert_eq!(baseline.view.as_ref().unwrap().search_results().len(), 1);
+        harness.results.send(baseline).unwrap();
+        harness
+            .click("Enable title search…")
+            .drop_without_applying_deltas();
+        harness.click("Cancel").drop_without_applying_deltas();
+        harness.no_command();
+        harness
+            .click("Enable title search…")
+            .drop_without_applying_deltas();
+        harness.click("Confirm").drop_without_applying_deltas();
+        let command = harness.commands.try_recv().unwrap();
+        assert!(matches!(
+            command,
+            Command::ChangeRecallProfile(RecallProfile::HanPhraseV2)
+        ));
+        harness.no_command();
+        let upgraded = ok(engine.execute(command));
+        assert_eq!(upgraded.recall_profile, Some(RecallProfile::HanPhraseV2));
+        assert!(upgraded.view.as_ref().unwrap().search_results().is_empty());
+        harness.results.send(upgraded).unwrap();
+        harness.app.search_query = "霁川信标".into();
+        harness.click("Search").drop_without_applying_deltas();
+        let searched = ok(engine.execute(harness.commands.try_recv().unwrap()));
+        let [body, title] = searched.view.as_ref().unwrap().search_results() else {
+            panic!("expected one body match and one separate title match");
+        };
+        assert!(!body.title_only());
+        assert!(title.title_only());
+        assert_eq!(title.version().get(), 2);
+        assert_eq!(title.content().as_str(), "现行正文");
+        let link = format!(
+            "霁川信标复核 · v2 · bytes {}..{}",
+            title.byte_start(),
+            title.byte_end()
+        );
+        harness.results.send(searched).unwrap();
+        let output = harness.frame(false, vec![]);
+        assert!(painted_text(&output).contains("Title match"));
+        output.drop_without_applying_deltas();
+        harness.click(&link).drop_without_applying_deltas();
+        harness
+            .results
+            .send(ok(engine.execute(harness.commands.try_recv().unwrap())))
+            .unwrap();
+        harness
+            .click("View original")
+            .drop_without_applying_deltas();
+        let original = ok(engine.execute(harness.commands.try_recv().unwrap()));
+        assert_eq!(
+            original.original.unwrap().params().content.as_str(),
+            "现行正文"
+        );
+        ok(engine.execute(Command::Delete));
+        let remaining = ok(engine.execute(Command::Search("霁川信标".into())));
+        assert_eq!(remaining.view.as_ref().unwrap().search_results().len(), 1);
+        harness.results.send(remaining).unwrap();
+        harness
+            .click("Use text-only search…")
+            .drop_without_applying_deltas();
+        harness.click("Confirm").drop_without_applying_deltas();
+        let command = harness.commands.try_recv().unwrap();
+        assert!(matches!(
+            command,
+            Command::ChangeRecallProfile(RecallProfile::HanPhraseV1)
+        ));
+        harness.no_command();
+        assert_eq!(
+            ok(engine.execute(command)).recall_profile,
+            Some(RecallProfile::HanPhraseV1)
+        );
+    }
+}
+
+#[test]
 fn recall_change_failure_withdraws_views_and_refresh_reports_actual_commit_state() {
     for after_commit in [false, true] {
         let fixture = Fixture::new();

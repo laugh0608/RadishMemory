@@ -547,7 +547,8 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
             Command::ChangeRecallProfile(target) => {
                 self.recall_profile = Some(self.controller()?.change_recall_profile(target)?);
                 snapshot.message = Some(match target {
-                    RecallProfile::HanPhraseV1 => "Chinese phrase search enabled. Earlier clients require the legacy search format and a compatible library.".into(),
+                    RecallProfile::HanPhraseV1 => "Chinese phrase search enabled for saved text.".into(),
+                    RecallProfile::HanPhraseV2 => "Search now matches source titles and saved text.".into(),
                     RecallProfile::LegacyUnicode61 => "Legacy search restored. Chinese short-term recall is limited again. Other library formats are unchanged.".into(),
                 });
             }

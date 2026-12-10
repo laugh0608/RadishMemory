@@ -70,7 +70,10 @@ fn quoted(text: &str) -> String {
 
 /// Use the same locked SQLite tokenizer as the stored word column. The scratch
 /// database contains only one bounded query; it never sees a library body/path.
-pub(crate) fn expression(query: &str) -> Result<Option<String>, SqliteError> {
+pub(crate) fn expressions(
+    query: &str,
+    include_titles: bool,
+) -> Result<Option<(String, Option<String>)>, SqliteError> {
     if query.len() > MAX_QUERY_BYTES {
         return Err(SqliteError::search_query_limit());
     }
@@ -84,7 +87,7 @@ pub(crate) fn expression(query: &str) -> Result<Option<String>, SqliteError> {
     let mut clauses = Vec::new();
     for (han, run) in runs(query) {
         if han {
-            clauses.push(format!("han_terms : {}", quoted(&han_tokens(run))));
+            clauses.push((true, quoted(&han_tokens(run))));
         } else {
             for part in run.split_whitespace() {
                 tokenizer
@@ -104,13 +107,13 @@ pub(crate) fn expression(query: &str) -> Result<Option<String>, SqliteError> {
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(SqliteError::search)?;
                 if !tokens.is_empty() {
-                    clauses.push(format!(
-                        "word_terms : {}",
+                    clauses.push((
+                        false,
                         tokens
                             .iter()
                             .map(|token| quoted(token))
                             .collect::<Vec<_>>()
-                            .join(" + ")
+                            .join(" + "),
                     ));
                 }
                 if clauses.len() > MAX_QUERY_TERMS {
@@ -122,7 +125,22 @@ pub(crate) fn expression(query: &str) -> Result<Option<String>, SqliteError> {
             return Err(SqliteError::search_query_limit());
         }
     }
-    Ok((!clauses.is_empty()).then(|| clauses.join(" AND ")))
+    let render = |han, words| {
+        clauses
+            .iter()
+            .map(|(is_han, expression)| {
+                let column = if *is_han { han } else { words };
+                format!("{column} : {expression}")
+            })
+            .collect::<Vec<_>>()
+            .join(" AND ")
+    };
+    Ok((!clauses.is_empty()).then(|| {
+        (
+            render("han_terms", "word_terms"),
+            include_titles.then(|| render("title_han_terms", "title_word_terms")),
+        )
+    }))
 }
 
 #[cfg(test)]
@@ -180,15 +198,17 @@ mod tests {
         connection
             .execute("INSERT INTO test_recall VALUES(?1,?2)", params![han, words])
             .unwrap();
-        expression(query).unwrap().is_some_and(|query| {
-            connection
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM test_recall WHERE test_recall MATCH ?1)",
-                    [query],
-                    |row| row.get(0),
-                )
-                .unwrap()
-        })
+        expressions(query, false)
+            .unwrap()
+            .is_some_and(|(query, _)| {
+                connection
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM test_recall WHERE test_recall MATCH ?1)",
+                        [query],
+                        |row| row.get(0),
+                    )
+                    .unwrap()
+            })
     }
 
     #[test]
@@ -235,20 +255,28 @@ mod tests {
 
     #[test]
     fn query_limits_reject_instead_of_silently_truncating() {
-        assert!(expression(&"a".repeat(MAX_QUERY_BYTES)).unwrap().is_some());
+        assert!(
+            expressions(&"a".repeat(MAX_QUERY_BYTES), true)
+                .unwrap()
+                .is_some()
+        );
         assert_eq!(
-            expression(&"a".repeat(MAX_QUERY_BYTES + 1))
+            expressions(&"a".repeat(MAX_QUERY_BYTES + 1), true)
                 .unwrap_err()
                 .code(),
             crate::SqliteErrorCode::SearchQueryLimit
         );
-        assert!(expression(&vec!["x"; MAX_QUERY_TERMS].join(" ")).is_ok());
+        assert!(expressions(&vec!["x"; MAX_QUERY_TERMS].join(" "), true).is_ok());
         assert_eq!(
-            expression(&vec!["x"; MAX_QUERY_TERMS + 1].join(" "))
+            expressions(&vec!["x"; MAX_QUERY_TERMS + 1].join(" "), true)
                 .unwrap_err()
                 .code(),
             crate::SqliteErrorCode::SearchQueryLimit
         );
-        assert!(expression("   ，！\" : * \u{301}").unwrap().is_none());
+        assert!(
+            expressions("   ，！\" : * \u{301}", true)
+                .unwrap()
+                .is_none()
+        );
     }
 }

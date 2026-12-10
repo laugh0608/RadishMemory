@@ -6,9 +6,8 @@ use crate::{
     SourceLineageSummary, SourceSearchResult, SourceVersionSummary, Timestamp,
 };
 use radishmemory_core::{
-    DeletionState, Governance, GovernedCanonicalObject, LocalSearch, LocalSearchHit,
-    LocalSearchRequest, ProducerType, SourceCatalog, SourceCatalogRequest, SourceSearchScope,
-    SourceVault,
+    DeletionState, Governance, GovernedCanonicalObject, LocalSearchRequest, ProducerType,
+    SourceCatalog, SourceCatalogRequest, SourceSearchScope, SourceVault,
 };
 use radishmemory_file_entry::export_managed_source;
 use radishmemory_source_vault::LibraryReader;
@@ -57,7 +56,7 @@ pub(crate) fn visible_citations(
                 return None;
             }
             Some(SourceCitationEvidence {
-                result: SourceSearchResult::from_resolved(&entry.fragment, &entry.source),
+                result: SourceSearchResult::from_resolved(&entry.fragment, &entry.source, false),
                 original: entry.source,
                 versions: entry.versions,
             })
@@ -227,16 +226,14 @@ pub(crate) fn search_sources(
 ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
     let operation = ApplicationOperation::SearchSources;
     let hits = reader
-        .search(request)
+        .search_source_matches(request)
         .map_err(|error| ApplicationError::storage(operation, error))?;
     let _cost = radishmemory_sqlite::read_cost::span(
         radishmemory_sqlite::read_cost::Stage::ResultResolution,
     );
     let mut results = Vec::new();
     for hit in hits {
-        let LocalSearchHit::SourceFragment(fragment) = hit else {
-            continue;
-        };
+        let fragment = hit.fragment;
         let source = reader
             .source(
                 request.namespace_id(),
@@ -244,7 +241,11 @@ pub(crate) fn search_sources(
                 operation,
             )?
             .ok_or_else(|| ApplicationError::source_not_found(operation))?;
-        results.push(SourceSearchResult::from_resolved(&fragment, &source));
+        results.push(SourceSearchResult::from_resolved(
+            &fragment,
+            &source,
+            hit.title_only,
+        ));
     }
     Ok(results)
 }

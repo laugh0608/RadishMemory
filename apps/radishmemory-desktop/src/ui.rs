@@ -41,6 +41,8 @@ enum Confirmation {
     Migrate,
     UpgradeRecall,
     DowngradeRecall,
+    EnableTitleSearch,
+    DisableTitleSearch,
     UpgradeDeletionEvidence,
     RebuildPlainRecall,
     Abandon,
@@ -408,7 +410,16 @@ impl RadishMemoryApp {
                             ui.label("Search: Chinese phrases (last refreshed)");
                             if ui.add_enabled(can_mutate, egui::Button::new("Use legacy search…")).clicked() { action = Some(UiAction::Confirm(Confirmation::DowngradeRecall)); }
                         }
+                        Some(radishmemory_application::RecallProfile::HanPhraseV2) => {
+                            ui.label("Search: titles and text (last refreshed)");
+                            if ui.add_enabled(can_mutate, egui::Button::new("Use text-only search…")).clicked() { action = Some(UiAction::Confirm(Confirmation::DisableTitleSearch)); }
+                        }
                         None => { ui.label("Search format unavailable. Refresh before changing it."); }
+                    }
+                    if self.state.recall_profile.is_some_and(|profile| profile != radishmemory_application::RecallProfile::HanPhraseV2)
+                        && ui.add_enabled(can_mutate, egui::Button::new("Enable title search…")).clicked()
+                    {
+                        action = Some(UiAction::Confirm(Confirmation::EnableTitleSearch));
                     }
                 });
             }
@@ -492,9 +503,14 @@ impl RadishMemoryApp {
 
             ui.horizontal(|ui| {
                 let label = ui.strong("Search sources");
+                let hint = if self.state.recall_profile == Some(radishmemory_application::RecallProfile::HanPhraseV2) {
+                    "Search titles or saved text"
+                } else {
+                    "Search saved text"
+                };
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut self.search_query)
-                        .hint_text("Search saved text")
+                        .hint_text(hint)
                         .desired_width(340.0),
                 ).labelled_by(label.id);
                 if ui.button("Search").clicked()
@@ -713,6 +729,9 @@ impl RadishMemoryApp {
                                         fragment_id: result.fragment_id().clone(),
                                     });
                                 }
+                                if result.title_only() {
+                                    ui.small("Title match");
+                                }
                                 comparison::add_button(ui, controller, result, self.state.holds_original, &mut action);
                                 ui.label(content_preview(result.content().as_str()));
                                 ui.small(format!(
@@ -795,6 +814,8 @@ impl RadishMemoryApp {
                     Confirmation::Migrate => "Close the current library and migrate or resume its source bodies using the existing key. FTS remains plaintext. Do not delete the key afterward; it is required to reopen encrypted objects.",
                     Confirmation::UpgradeRecall => "Enable contiguous Chinese phrase matching and rebuild the search index. Earlier clients require legacy search and compatible library formats. Source bodies and their encryption mode are unchanged. Encrypted mode reads the existing system key.",
                     Confirmation::DowngradeRecall => "Rebuild the legacy search index. Chinese short words may be missed again. This does not restore an old backup or change source bodies, encryption mode, or deletion receipt format. Encrypted mode reads the existing system key.",
+                    Confirmation::EnableTitleSearch => "Rebuild the local search index to match titles and saved text. Earlier clients require a compatible library format and text-only search. Encrypted mode reads the existing system key.",
+                    Confirmation::DisableTitleSearch => "Rebuild the Chinese phrase index for saved text. Encrypted mode reads the existing system key.",
                     Confirmation::UpgradeDeletionEvidence => "Close other apps using this library and keep a restorable backup before upgrading. Earlier versions cannot reopen the upgraded library. Existing deletion requests and receipts are preserved. Encrypted libraries use the existing system key.",
                     Confirmation::RebuildPlainRecall => "Recheck the existing plaintext library and rebuild its search index, source tips and memory projection. The library will reopen only after verification.",
                     Confirmation::Abandon => "Permanently abandon exactly the inspected uncommitted capture. Its original request cannot be replayed afterward. Existing committed sources and unknown files are not targets.",
@@ -810,6 +831,8 @@ impl RadishMemoryApp {
                             Confirmation::Migrate => action = Some(UiAction::Command(Command::Migrate)),
                             Confirmation::UpgradeRecall => action = Some(UiAction::Command(Command::ChangeRecallProfile(radishmemory_application::RecallProfile::HanPhraseV1))),
                             Confirmation::DowngradeRecall => action = Some(UiAction::Command(Command::ChangeRecallProfile(radishmemory_application::RecallProfile::LegacyUnicode61))),
+                            Confirmation::EnableTitleSearch => action = Some(UiAction::Command(Command::ChangeRecallProfile(radishmemory_application::RecallProfile::HanPhraseV2))),
+                            Confirmation::DisableTitleSearch => action = Some(UiAction::Command(Command::ChangeRecallProfile(radishmemory_application::RecallProfile::HanPhraseV1))),
                             Confirmation::UpgradeDeletionEvidence => action = Some(UiAction::Command(Command::UpgradeDeletionEvidence)),
                             Confirmation::RebuildPlainRecall => action = Some(UiAction::Command(Command::RebuildPlainRecall)),
                             Confirmation::Abandon => action = Some(UiAction::Command(Command::Abandon)),
