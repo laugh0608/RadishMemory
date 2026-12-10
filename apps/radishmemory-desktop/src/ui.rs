@@ -490,6 +490,41 @@ impl RadishMemoryApp {
                 return;
             };
 
+            ui.horizontal(|ui| {
+                let label = ui.strong("Search sources");
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut self.search_query)
+                        .hint_text("Search saved text")
+                        .desired_width(340.0),
+                ).labelled_by(label.id);
+                if ui.button("Search").clicked()
+                    || (response.lost_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter)))
+                {
+                    action = Some(UiAction::Search);
+                }
+            });
+            let previous_filters = self.search_filters;
+            ui.horizontal_wrapped(|ui| {
+                search_filter(ui, "All sources", &mut self.search_filters.entry, &[
+                    (SourceEntry::Note, "In-app notes"),
+                    (SourceEntry::FileImport, "Imported files"),
+                ]);
+                search_filter(ui, "All formats", &mut self.search_filters.media_type, &[
+                    (MediaType::TextPlain, "Plain text"),
+                    (MediaType::TextMarkdown, "Markdown"),
+                ]);
+                search_filter(ui, "Any save time", &mut self.search_filters.saved_within, &[
+                    (SourceSavedWithin::Day, "Last 24 hours"),
+                    (SourceSavedWithin::Week, "Last 7 days"),
+                    (SourceSavedWithin::ThirtyDays, "Last 30 days"),
+                ]);
+            });
+            if self.search_filters != previous_filters {
+                action = Some(UiAction::Search);
+            }
+            ui.separator();
+
             let selected_is_note = controller.current_version().is_some_and(|version| is_note_producer(version.producer()));
             let busy = self.busy();
             ui.columns(2, |columns| {
@@ -533,44 +568,6 @@ impl RadishMemoryApp {
                 }
 
                 let content_ui = &mut content_columns[0];
-                content_ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // Reserve the button before allowing the editor to fill the remaining row.
-                        let search_clicked = ui.button("Search").clicked();
-                        let response = ui.add(
-                            egui::TextEdit::singleline(&mut self.search_query)
-                                .hint_text("Search managed text locally")
-                                .desired_width(ui.available_width()),
-                        );
-                        if search_clicked
-                            || (response.lost_focus()
-                                && ui.input(|input| input.key_pressed(egui::Key::Enter)))
-                        {
-                            action = Some(UiAction::Search);
-                        }
-                    });
-                });
-                let previous_filters = self.search_filters;
-                content_ui.horizontal_wrapped(|ui| {
-                    search_filter(ui, "All sources", &mut self.search_filters.entry, &[
-                        (SourceEntry::Note, "In-app notes"),
-                        (SourceEntry::FileImport, "Imported files"),
-                    ]);
-                    search_filter(ui, "All formats", &mut self.search_filters.media_type, &[
-                        (MediaType::TextPlain, "Plain text"),
-                        (MediaType::TextMarkdown, "Markdown"),
-                    ]);
-                    search_filter(ui, "Any save time", &mut self.search_filters.saved_within, &[
-                        (SourceSavedWithin::Day, "Last 24 hours"),
-                        (SourceSavedWithin::Week, "Last 7 days"),
-                        (SourceSavedWithin::ThirtyDays, "Last 30 days"),
-                    ]);
-                });
-                if self.search_filters != previous_filters {
-                    action = Some(UiAction::Search);
-                }
-                content_ui.separator();
-
                 if let Some(source) = controller.current_version() {
                     content_ui.heading(source_label(source.title()));
                     if controller.selected_lineage().is_none() {

@@ -1,5 +1,62 @@
-use super::{test_support::Harness, *};
+use super::{
+    test_support::{Harness, label_position},
+    *,
+};
 use crate::worker::tests::{Fixture, ok, ready};
+
+#[test]
+fn labeled_search_precedes_the_catalog_and_submits_with_enter() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    let library = ok(engine.execute(Command::SaveNote(
+        NoteFormat::Text,
+        None,
+        "河岸档案已归档".into(),
+    )));
+
+    let mut harness = Harness::new();
+    harness.viewport_size = egui::vec2(760.0, 520.0);
+    harness.results.send(library).unwrap();
+    let initial = harness.frame(false, vec![]);
+    let label = label_position(&initial, "Search sources");
+    let field = label_position(&initial, "Search saved text");
+    let submit = label_position(&initial, "Search");
+    let catalog = label_position(&initial, "Sources");
+    assert!(label.x < field.x && field.x < submit.x);
+    assert!(submit.x < harness.viewport_size.x && submit.y < catalog.y);
+    initial.drop_without_applying_deltas();
+
+    harness
+        .click("Search saved text")
+        .drop_without_applying_deltas();
+    let filled = harness.frame(false, vec![egui::Event::Text("河岸档案".into())]);
+    label_position(&filled, "Search sources");
+    filled.drop_without_applying_deltas();
+    harness.no_command();
+    harness
+        .frame(
+            false,
+            vec![egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        )
+        .drop_without_applying_deltas();
+
+    let command = harness.commands.try_recv().unwrap();
+    let Command::Search(query) = &command else {
+        panic!("Enter must submit a search");
+    };
+    assert_eq!(query.text, "河岸档案");
+    assert_eq!(query.filters, SourceSearchFilters::default());
+    let searched = ok(engine.execute(command));
+    assert_eq!(searched.view.unwrap().search_results().len(), 1);
+    harness.no_command();
+}
 
 #[test]
 fn search_filters_combine_and_clear_stale_results_in_both_body_modes() {
