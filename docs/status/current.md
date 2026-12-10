@@ -4,7 +4,7 @@
 
 **2026-12-10 改进搜索入口后，参与者在新任务中无提示发起查询。** 榆岸步道隔夜复核首先卡在搜索入口。新版在目录前提供带常驻标题的搜索区，同一参与者用新的 20 条合成资料自行查询并回报正确的现行记录。标题匹配期望另有记录。[隔夜复核](../evaluation/phase1-long-project-value-review.md#2026-12-10-榆岸步道隔夜找回) · [入口复验](../evaluation/phase1-long-project-value-review.md#2026-12-10-搜索入口复验)
 
-**桌面可显式启用标题与正文检索。** `HanPhraseV2` 在同一个搜索框匹配两类内容。合成库副本从 1 条正文命中扩展到 15 条不同来源，14 条仅标题命中。明文与加密无窗口流程、旧适配器识别与检索格式往返已有证据。新格式的原生界面待复验。[标题匹配基线与兼容结果](../evaluation/phase1-chinese-retrieval-baseline.md#标题匹配基线与兼容评审)
+**macOS 明文库已通过原生标题检索复验。** `HanPhraseV2` 在同一个搜索框匹配标题和正文。隔离合成库原生结果为 1 条 → 15 条 → 1 条，14 条仅标题命中有标记，其中一条的原文逐字节核对相符。切回正文检索后正常关窗，资料库完整性检查通过。加密入口已有无窗口回归，原生窗口待复验。[原生明文结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生明文标题检索复验)
 
 [专题地图](../topics.md#当前五项后续的任务与验收链)只路由职责与证据；实际执行顺序只见[后续事项](#后续事项)。历史接续与验证流水已移至[11 月 10 日归档](2026-11-10-planning-history.md)，11 月 8 日的提交与原生结果见[日终记录](2026-11-08-desktop-library.md)，不能将旧授权或旧环境状态当作当前事实。
 
@@ -103,7 +103,7 @@ pwsh ./scripts/check-repo.ps1
    - **加密回执提交失败的 SQLite 回归已通过。** 回执 `COMMIT` 被延迟外键拒绝后，新回执不可读回，原请求与已退役状态保持。恢复后提交同一回执，只保留一次删除执行、十项组件结果和一条 v2 回执。[回执提交失败复核](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)
    - **有限技术出口已通过。** A 单 v11 副本已显示 60 字节原文，所有者确认准备提示清空后，唯一一次工具栏刷新遇拒。等待和返回后旧资料均已撤下，关窗后五项摘要匹配。此前只在打开阶段取消的窗口另有记录。点击当帧与交付前的精确时序沿用合成回归。[刷新拒绝](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-open-cancelled) · [此前的逐项复核](../evaluation/phase1-encrypted-refresh-native.md#macos-finite-exit-review)
 3. **本批离线性能预算已通过。** [单次加密检索复测](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)中，两轮各 610 条样本及正确性检查通过。加密五命中首次和 p95 均低于 1 秒，全库认证为 3 轮，其它选定操作及资源也达到预算。201 条目录继续作为功能证据。GUI、真实 Keychain、1000 / 10000 来源、物理冷缓存和全平台成本按各自范围验收。
-4. **用户复核已覆盖短间隔、一次隔夜场景和搜索入口复验。** 海棠观测验证提示后找回、更正与删除。榆岸步道在间隔 22 小时 59 分 22 秒后提示找回现行 v2，首次卡点为搜索入口。调整入口后，参与者在同平台的新合成任务中无提示发起查询。后续标题匹配反馈已有显式开启的本地实现和无窗口合成结果，下一复核项为 macOS 原生窗口的启用、命中标记、原文回读和停用。完整 P1-S05 和平台扩展保留独立出口。[原使用观察](../evaluation/phase1-long-project-value-review.md) · [标题匹配结果](../evaluation/phase1-chinese-retrieval-baseline.md#标题匹配基线与兼容评审)
+4. **用户复核已覆盖短间隔、一次隔夜场景和搜索入口复验。** 海棠观测验证提示后找回、更正与删除。榆岸步道在间隔 22 小时 59 分 22 秒后提示找回现行 v2，首次卡点为搜索入口。调整入口后，参与者在同平台的新合成任务中无提示发起查询。标题匹配已通过 macOS 明文原生窗口的启用、标记、原文回读和停用。下一复核项为隔离加密合成库的同一原生流程，系统凭据操作按该轮范围授权。完整 P1-S05 和平台扩展保留独立出口。[原使用观察](../evaluation/phase1-long-project-value-review.md) · [标题匹配原生明文结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生明文标题检索复验)
 功能开发在本机 Mac 上跟进资料库使用反馈，按受影响的明文或加密路径验收。待功能完善、准备正式发布并转入长期维护时，再集中验收 Linux / Windows 桌面兼容。
 
 开发只用本机 macOS，优先完成当前可做的功能。本机不再提供 Windows / Linux UTM 虚拟机，待相应机器到位后再做原生兼容验收。特殊验证可用 Docker，移动端可复用本机已有的 Android / iOS 模拟器。每轮先检查可用空间，结束或中止后清理本轮容器、测试卷、绑定挂载目录中的测试数据，以及模拟器里的测试应用、数据和临时文件。保留共享卷、宿主原文件和已有模拟器。
