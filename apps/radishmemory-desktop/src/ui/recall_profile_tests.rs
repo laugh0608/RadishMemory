@@ -416,3 +416,110 @@ fn pending_original_request_blocks_recall_change_before_provider_access() {
         Some(RecallProfile::LegacyUnicode61)
     );
 }
+
+fn activate_result_from_keyboard(harness: &mut Harness, label: &str) -> Command {
+    use egui::accesskit::{Action, Role};
+    let press = |key| {
+        [true, false]
+            .map(|pressed| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            })
+            .into()
+    };
+    // Traverse the actual focus order. Never assign focus or dispatch a synthetic click.
+    harness.frame(false, vec![]).drop_without_applying_deltas();
+    for _ in 0..64 {
+        let frame = harness.frame(false, press(egui::Key::Tab));
+        let tree = frame.platform_output.accesskit_update.as_ref().unwrap();
+        let focused = tree.nodes.iter().find(|(id, _)| *id == tree.focus);
+        if let Some((_, node)) = focused
+            && node.label() == Some(label)
+        {
+            assert_eq!(node.role(), Role::Link);
+            assert!(node.supports_action(Action::Click));
+            harness.no_command();
+            harness
+                .frame(false, press(egui::Key::Enter))
+                .drop_without_applying_deltas();
+            let command = harness.commands.try_recv().unwrap();
+            assert!(matches!(command, Command::SelectResult(..)));
+            harness.no_command();
+            return command;
+        }
+    }
+    panic!("Tab never reached the result link {label}");
+}
+
+#[test]
+fn keyboard_opens_only_current_title_hits_before_and_after_external_correction() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    let saved = ok(engine.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("晴洲轮渡").unwrap()),
+        "上午九点".into(),
+    )));
+    let view = saved.view.unwrap();
+    let lineage = view.selected_lineage_id().unwrap().clone();
+    let source = view.selected_source_id().unwrap().clone();
+    let query = || Command::Search("晴洲轮渡".into());
+    let initial = ok(engine.execute(query()));
+    assert_eq!(initial.recall_profile, Some(RecallProfile::HanPhraseV1));
+    assert!(initial.view.unwrap().search_results().is_empty());
+    ok(engine.execute(Command::ChangeRecallProfile(RecallProfile::HanPhraseV2)));
+
+    let mut harness = Harness::new();
+    harness.context.enable_accesskit();
+    let first = ok(engine.execute(query()));
+    let hit = &first.view.as_ref().unwrap().search_results()[0];
+    assert!(hit.title_only());
+    let label = format!(
+        "晴洲轮渡 · v1 · bytes {}..{}",
+        hit.byte_start(),
+        hit.byte_end()
+    );
+    harness.results.send(first).unwrap();
+    let opened = ok(engine.execute(activate_result_from_keyboard(&mut harness, &label)));
+    let excerpt = opened.view.as_ref().unwrap().selected_excerpt().unwrap();
+    assert_eq!(excerpt.text, "上午九点");
+    assert!(excerpt.result.title_only());
+    harness.results.send(opened).unwrap();
+
+    let mut writer = fixture.engine();
+    ok(writer.execute(Command::OpenPlain));
+    let update = ok(writer.execute(Command::CorrectNote(lineage, source, "下午三点出发".into())));
+    let revised = update.view.unwrap().selected_source_id().unwrap().clone();
+    let stale = ok(engine.execute(activate_result_from_keyboard(&mut harness, &label)));
+    let refreshed = stale.view.as_ref().unwrap();
+    assert!(refreshed.selected_excerpt().is_none());
+    let current = &refreshed.search_results()[0];
+    assert_eq!(current.source_id(), &revised);
+    assert!(current.title_only());
+    let label = format!(
+        "晴洲轮渡 · v2 · bytes {}..{}",
+        current.byte_start(),
+        current.byte_end()
+    );
+    harness.results.send(stale).unwrap();
+    let opened = ok(engine.execute(activate_result_from_keyboard(&mut harness, &label)));
+    let excerpt = opened.view.as_ref().unwrap().selected_excerpt().unwrap();
+    assert_eq!(excerpt.text, "下午三点出发");
+    assert_eq!(excerpt.result.source_id(), &revised);
+    assert!(excerpt.result.title_only());
+    assert_eq!(
+        (excerpt.byte_start, excerpt.byte_end),
+        (0, "下午三点出发".len() as u64)
+    );
+
+    ok(engine.execute(Command::Delete));
+    let mut reopened = fixture.engine();
+    ok(reopened.execute(Command::OpenPlain));
+    let after = ok(reopened.execute(query()));
+    assert_eq!(after.recall_profile, Some(RecallProfile::HanPhraseV2));
+    assert!(after.view.unwrap().search_results().is_empty());
+}

@@ -714,15 +714,18 @@ impl RadishMemoryApp {
                                 let title = result
                                     .title()
                                     .map_or("Untitled source", |title| title.as_str());
-                                if ui
-                                    .link(format!(
-                                        "{title} · v{} · bytes {}..{}",
-                                        result.version().get(),
-                                        result.byte_start(),
-                                        result.byte_end()
-                                    ))
-                                    .clicked()
-                                {
+                                let link = ui.link(format!(
+                                    "{title} · v{} · bytes {}..{}",
+                                    result.version().get(),
+                                    result.byte_start(),
+                                    result.byte_end()
+                                ));
+                                // egui 0.36 paints selectable links as AccessKit labels.
+                                // Keep text selection while restoring the existing link action.
+                                ui.ctx().accesskit_node_builder(link.id, |node| {
+                                    node.set_role(egui::accesskit::Role::Link);
+                                });
+                                if link.clicked() {
                                     action = Some(UiAction::SelectSearchResult {
                                         lineage_id: result.lineage_id().clone(),
                                         source_id: result.source_id().clone(),

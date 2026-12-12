@@ -97,9 +97,9 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-先做 Q06 的键盘与读屏回源复核。上一轮在 macOS 明文合成库中验证了鼠标回源，原生 Accessibility 将跨进程更正后呈现的 v2 结果报告为 `AXStaticText`。下次在独立合成副本上，分别核对首次仅标题命中和更正后重新出现的现行结果。检查两者能否通过 Tab 到达、用 Enter 打开，并在 VoiceOver 中识别为可激活的结果。回源后核对版本、`Title match` 与原文字节范围，检查刷新后焦点是否落在可继续操作的位置。[原生观察](../evaluation/phase1-chinese-retrieval-baseline.md#macos-明文原生回源与跨进程更正)
+Q06 的[离屏键盘回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-12-q06-键盘回源)已复现并修复结果控件在 AccessKit 中被标为普通文本的问题。下一次在独立合成副本上补 macOS 原生键盘和读屏，核对首次仅标题命中和更正后的现行结果。检查两者能否通过 Tab 到达、用 Enter 打开，并在 VoiceOver 中识别为可激活的结果。回源后核对版本、`Title match` 与原文字节范围，检查刷新后焦点是否落在可继续操作的位置。[原生观察](../evaluation/phase1-chinese-retrieval-baseline.md#macos-明文原生回源与跨进程更正)
 
-若复现焦点或激活问题，先定位结果控件及刷新后的焦点，再补最小修复与布局回归，并用同一用例复验。若操作通过，记录窗口条件、控件角色和实际操作路径。收口后继续用新合成资料做一次无提示的找回与原文核对。更大规模、跨平台与完整 P1-S05 继续沿各自判据安排。
+若原生焦点或朗读仍有问题，按同案定位并复验。通过后转向一次[无提示找回](../evaluation/phase1-long-project-value-review.md#默认新库的标题找回)。让参与者从默认新库找现行安排，记录是否需要提示、是否误选。扩大样本、跨平台与完整 P1-S05 各按原判据处理。
 
 ### 已验证事项与阶段边界
 
