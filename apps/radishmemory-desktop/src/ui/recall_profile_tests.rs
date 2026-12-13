@@ -396,6 +396,107 @@ fn recall_change_failure_withdraws_views_and_refresh_reports_actual_commit_state
 }
 
 #[test]
+fn encrypted_title_switch_withdraws_the_view_while_waiting_and_recovers_the_committed_format() {
+    use super::test_support::painted_text;
+    use RecallProfile::{HanPhraseV1, HanPhraseV2};
+    use SourceVaultErrorCode::{KeyStoreCancelled, KeyStoreDenied};
+
+    for (initial, target, button, code) in [
+        (
+            HanPhraseV1,
+            HanPhraseV2,
+            "Enable title search…",
+            KeyStoreDenied,
+        ),
+        (
+            HanPhraseV2,
+            HanPhraseV1,
+            "Use text-only search…",
+            KeyStoreCancelled,
+        ),
+    ] {
+        // Maintenance, then the post-commit catalog and selected versions.
+        for at in 1..=3 {
+            let fixture = Fixture::new();
+            let mut engine = fixture.engine();
+            ready(&mut engine);
+            if initial == HanPhraseV1 {
+                ok(engine.execute(Command::ChangeRecallProfile(initial)));
+            }
+            let title = "霁川信标现场拍照约定";
+            let body = "照片文件名写上区域和方向。";
+            ok(engine.execute(Command::SaveNote(
+                NoteFormat::Text,
+                Some(NonEmptyText::new(title).unwrap()),
+                body.into(),
+            )));
+            let query = if initial == HanPhraseV1 {
+                "文件名"
+            } else {
+                "信标 文件名"
+            };
+            ok(engine.execute(Command::Search(query.into())));
+            let opened = ok(engine.execute(Command::ReadOriginal { edit: false }));
+            let view = opened.view.as_ref().unwrap();
+            assert_eq!(view.search_results().len(), 1);
+            let source = view.selected_source_id().unwrap().clone();
+            let mut h = Harness::new();
+            h.results.send(opened).unwrap();
+            let before = painted_text(&h.frame(false, vec![]));
+            let private = ["Original text", title, body, source.as_str()];
+            assert!(private.iter().all(|s| before.contains(s)));
+            let loads = fixture.provider.key_loads();
+            fixture.provider.fail_on_key_load_with(loads + at, code);
+            h.click(button).drop_without_applying_deltas();
+            h.no_command();
+            for frame in [h.click("Confirm"), h.frame(false, vec![])] {
+                let text = painted_text(&frame);
+                assert!(
+                    private.iter().all(|s| !text.contains(s)),
+                    "stale data on load {at}"
+                );
+                assert!(text.contains("may ask for key access more than once"));
+                assert!(h.app.busy() && !h.app.can_mutate());
+                frame.drop_without_applying_deltas();
+            }
+            let command = h.commands.try_recv().unwrap();
+            assert!(matches!(command, Command::ChangeRecallProfile(t) if t == target));
+            h.no_command();
+            let failed = engine.execute(command);
+            assert_eq!(failed.error.is_some(), at == 1);
+            assert_eq!(failed.refresh_error.is_some(), at > 1);
+            assert!(failed.view.is_none() && failed.recall_profile.is_none());
+            h.results.send(failed).unwrap();
+            for _ in 0..2 {
+                let text = painted_text(&h.frame(false, vec![]));
+                assert!(text.contains("Local library unavailable"));
+                assert!(text.contains(&format!("{code:?}")));
+                assert_eq!(text.contains("do not repeat the write"), at > 1);
+                assert!(private.iter().all(|s| !text.contains(s)));
+                assert!(!h.app.busy() && h.app.controller.is_none());
+                h.no_command();
+                assert_eq!(fixture.provider.key_loads(), loads + at);
+            }
+            h.click("Refresh").drop_without_applying_deltas();
+            let refresh = h.commands.try_recv().unwrap();
+            assert!(matches!(refresh, Command::Refresh));
+            let recovered = ok(engine.execute(refresh));
+            assert_eq!(
+                recovered.recall_profile,
+                Some(if at == 1 { initial } else { target })
+            );
+            assert!(recovered.view.as_ref().unwrap().search_results().is_empty());
+            h.results.send(recovered).unwrap();
+            let text = painted_text(&h.frame(false, vec![]));
+            assert!(text.contains(title) && !text.contains(body));
+            assert_eq!(fixture.provider.key_loads(), loads + at + 2);
+            assert_eq!(fixture.provider.key_creations(), 1);
+            h.no_command();
+        }
+    }
+}
+
+#[test]
 fn pending_original_request_blocks_recall_change_before_provider_access() {
     let fixture = Fixture::new();
     let mut engine = fixture.engine();

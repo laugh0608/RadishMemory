@@ -36,6 +36,72 @@ fn encrypted_capture_refresh_reads_only_the_committed_lineage() {
     assert_eq!(counts, [4, 5, 4, 5]);
 }
 
+#[test]
+fn encrypted_title_search_round_trip_counts_each_authenticated_action() {
+    use RecallProfile::{HanPhraseV1, HanPhraseV2};
+    const BODY: &str = "照片文件名写上区域和方向。现场复核当天按这个约定归档。\n";
+    let fixture = Fixture::new();
+    let mut setup = fixture.engine();
+    ready(&mut setup);
+    let saved = ok(setup.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("霁川信标现场拍照约定").unwrap()),
+        BODY.into(),
+    )));
+    let source = saved.view.unwrap().selected_source_id().unwrap().clone();
+    ok(setup.execute(Command::ChangeRecallProfile(HanPhraseV1)));
+    drop(setup);
+
+    let mut engine = fixture.engine();
+    let mut run = |command, expected| {
+        let before = fixture.provider.key_loads();
+        let result = ok(engine.execute(command));
+        assert!(result.refresh_error.is_none());
+        assert_eq!(fixture.provider.key_loads() - before, expected);
+        result
+    };
+    let search = || Command::Search("信标 文件名".into());
+    assert!(run(Command::StartLibrary, 0).view.is_none());
+    assert_eq!(
+        run(Command::OpenEncrypted, 2).recall_profile,
+        Some(HanPhraseV1)
+    );
+    assert!(run(search(), 1).view.unwrap().search_results().is_empty());
+    let enabled = run(Command::ChangeRecallProfile(HanPhraseV2), 3);
+    assert_eq!(enabled.recall_profile, Some(HanPhraseV2));
+    assert_eq!(enabled.view.unwrap().selected_source_id(), Some(&source));
+    let results = run(search(), 1).view.unwrap();
+    let [hit] = results.search_results() else {
+        panic!("expected a single combined hit");
+    };
+    assert_eq!(hit.match_kind(), SourceMatchKind::TitleAndBody);
+    assert_eq!(hit.source_id(), &source);
+    let selected = run(
+        Command::SelectResult(
+            hit.lineage_id().clone(),
+            source.clone(),
+            hit.fragment_id().clone(),
+        ),
+        1,
+    )
+    .view
+    .unwrap();
+    let excerpt = selected.selected_excerpt().unwrap();
+    assert_eq!(excerpt.result.source_id(), &source);
+    assert_eq!(excerpt.byte_start as usize, BODY.find("文件名").unwrap());
+    assert_eq!(excerpt.text, &BODY[excerpt.byte_start as usize..]);
+    let original = run(Command::ReadOriginal { edit: false }, 1)
+        .original
+        .unwrap();
+    assert_eq!(original.params().source_id, source);
+    assert_eq!(original.params().content.as_str(), BODY);
+    let restored = run(Command::ChangeRecallProfile(HanPhraseV1), 3);
+    assert_eq!(restored.recall_profile, Some(HanPhraseV1));
+    assert!(restored.view.unwrap().search_results().is_empty());
+    assert!(run(search(), 1).view.unwrap().search_results().is_empty());
+    assert_eq!(fixture.provider.key_creations(), 1);
+}
+
 fn assert_rejected(snapshot: Snapshot, code: SourceVaultErrorCode) {
     assert_eq!(
         snapshot

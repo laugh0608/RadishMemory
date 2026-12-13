@@ -250,6 +250,15 @@ fn rejected_authenticated_read_withdraws_the_open_original_until_explicit_recove
 
 #[test]
 fn encrypted_refresh_withdraws_the_original_even_if_dispatch_fails() {
+    assert_dispatch_failure_withdraws_original(None);
+}
+
+#[test]
+fn confirmed_encrypted_search_change_withdraws_the_original_even_if_dispatch_fails() {
+    assert_dispatch_failure_withdraws_original(Some("Use text-only search…"));
+}
+
+fn assert_dispatch_failure_withdraws_original(confirmation: Option<&str>) {
     let fixture = Fixture::new();
     let mut engine = fixture.engine();
     ready(&mut engine);
@@ -268,13 +277,23 @@ fn encrypted_refresh_withdraws_the_original_even_if_dispatch_fails() {
     assert!(painted_text(&frame).contains("dispatchviewtoken"));
     frame.drop_without_applying_deltas();
 
+    let loads = fixture.provider.key_loads();
+    let button = if let Some(label) = confirmation {
+        h.click(label).drop_without_applying_deltas();
+        h.click("Cancel").drop_without_applying_deltas();
+        assert!(painted_text(&h.frame(false, vec![])).contains("dispatchviewtoken"));
+        h.click(label).drop_without_applying_deltas();
+        h.no_command();
+        "Confirm"
+    } else {
+        "Refresh"
+    };
     // The command receiver is gone before the UI receives a worker result.
     drop(std::mem::replace(
         &mut h.commands,
         std::sync::mpsc::channel().1,
     ));
-    let loads = fixture.provider.key_loads();
-    for frame in [h.click("Refresh"), h.frame(false, vec![])] {
+    for frame in [h.click(button), h.frame(false, vec![])] {
         let text = painted_text(&frame);
         assert!(text.contains("WorkerStopped"));
         for stale in ["Original text", "dispatchviewtoken", source.as_str()] {
