@@ -480,10 +480,18 @@ pub(crate) fn search_with_sources(
         .collect())
 }
 
-/// One source result and whether its title supplied the match.
+/// Describes the first tier that matched a source. Only Body is sufficient
+/// evidence for a local answer, even if a combined hit contains some terms.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SourceMatchKind {
+    Body,
+    Title,
+    TitleAndBody,
+}
+
 pub struct SourceSearchMatch {
     pub fragment: Box<SourceFragment>,
-    pub title_only: bool,
+    pub match_kind: SourceMatchKind,
 }
 
 pub(crate) fn search_source_matches(
@@ -496,10 +504,10 @@ pub(crate) fn search_source_matches(
     }
     search_matches(connection, request, load_source, true)?
         .into_iter()
-        .map(|(hit, title_only)| match hit {
+        .map(|(hit, match_kind)| match hit {
             LocalSearchHit::SourceFragment(fragment) => Ok(SourceSearchMatch {
                 fragment,
-                title_only,
+                match_kind,
             }),
             LocalSearchHit::MemoryRecord(_) => Err(derived_mismatch()),
         })
@@ -511,13 +519,17 @@ fn search_matches(
     request: &LocalSearchRequest,
     load_source: SourceLoader<'_>,
     include_titles: bool,
-) -> Result<Vec<(LocalSearchHit, bool)>, SqliteError> {
+) -> Result<Vec<(LocalSearchHit, SourceMatchKind)>, SqliteError> {
     let catalog = Catalog::load_with(connection, load_source, Some(request))?;
     verify_catalog(connection, &catalog)?;
     let preparation_cost = crate::read_cost::span(crate::read_cost::Stage::QueryPreparation);
     let profile = crate::recall_profile::read(connection)?;
-    let (body_expression, title_expression) = match profile {
-        RecallProfile::LegacyUnicode61 => (fts_expression(request.query().as_str()), None),
+    let expressions = match profile {
+        RecallProfile::LegacyUnicode61 => crate::recall_codec::Expressions {
+            body: fts_expression(request.query().as_str()),
+            title: None,
+            combined: None,
+        },
         RecallProfile::HanPhraseV1 | RecallProfile::HanPhraseV2 => {
             let Some(expressions) = crate::recall_codec::expressions(
                 request.query().as_str(),
@@ -544,31 +556,42 @@ fn search_matches(
     let query_result = (|| {
         let limit = request.top_k();
         let mut hits = Vec::with_capacity(limit.min(eligible.len()));
-        for key in matching_keys(connection, &body_expression)?
+        for key in matching_keys(connection, &expressions.body)?
             .into_iter()
             .take(limit)
         {
             let candidate = catalog.candidates.get(&key).ok_or_else(derived_mismatch)?;
-            hits.push((candidate.hit.clone(), false));
+            hits.push((candidate.hit.clone(), SourceMatchKind::Body));
         }
-        if let Some(expression) = title_expression.filter(|_| hits.len() < limit) {
-            let mut seen_sources = BTreeSet::new();
-            for (hit, _) in &hits {
-                let LocalSearchHit::SourceFragment(fragment) = hit else {
-                    return Err(derived_mismatch());
-                };
-                seen_sources.insert(fragment.params().source_id.clone());
-            }
+        if expressions.title.is_none() || hits.len() == limit {
+            return Ok(hits);
+        }
+        let mut seen_sources = BTreeSet::new();
+        for (hit, _) in &hits {
+            let LocalSearchHit::SourceFragment(fragment) = hit else {
+                return Err(derived_mismatch());
+            };
+            seen_sources.insert(fragment.params().source_id.clone());
+        }
+        // Preserve both earlier rankings. A union-of-columns query also matches
+        // the higher tiers, so exclude their sources before filling remaining slots.
+        for (expression, kind) in [
+            (expressions.title, SourceMatchKind::Title),
+            (expressions.combined, SourceMatchKind::TitleAndBody),
+        ] {
+            let Some(expression) = expression else {
+                continue;
+            };
             for key in matching_keys(connection, &expression)? {
                 let candidate = catalog.candidates.get(&key).ok_or_else(derived_mismatch)?;
                 let LocalSearchHit::SourceFragment(fragment) = &candidate.hit else {
                     return Err(derived_mismatch());
                 };
                 if seen_sources.insert(fragment.params().source_id.clone()) {
-                    hits.push((candidate.hit.clone(), true));
+                    hits.push((candidate.hit.clone(), kind));
                 }
                 if hits.len() == limit {
-                    break;
+                    return Ok(hits);
                 }
             }
         }

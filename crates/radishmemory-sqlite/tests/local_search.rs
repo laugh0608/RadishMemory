@@ -371,7 +371,10 @@ fn local_search_filters_before_top_k_and_uses_stable_ids_for_ties() {
 
 #[test]
 fn title_matches_share_authority_sort_after_body_and_require_the_new_profile() {
-    use radishmemory_sqlite::RecallProfile::{HanPhraseV1, HanPhraseV2};
+    use radishmemory_sqlite::{
+        RecallProfile::{HanPhraseV1, HanPhraseV2},
+        SourceMatchKind,
+    };
 
     let synthetic = SyntheticDatabase::new("title-search");
     let mut database = SqliteDatabase::open(synthetic.path()).unwrap();
@@ -420,15 +423,26 @@ fn title_matches_share_authority_sort_after_body_and_require_the_new_profile() {
         .for_sources(SourceSearchScope::default())
     };
     let query = search("synthetic", 10);
+    assert_eq!(database.recall_profile().unwrap(), HanPhraseV2);
+    database.change_recall_profile(HanPhraseV1).unwrap();
+    assert!(
+        database
+            .search_source_matches(&search("local-search first", 10))
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(database.recall_profile().unwrap(), HanPhraseV1);
     assert_eq!(database.search_source_matches(&query).unwrap().len(), 1);
     database.change_recall_profile(HanPhraseV2).unwrap();
     let hits = database.search_source_matches(&query).unwrap();
     assert_eq!(
         hits.iter()
-            .map(|hit| (hit.fragment.params().source_id.as_str(), hit.title_only))
+            .map(|hit| (hit.fragment.params().source_id.as_str(), hit.match_kind))
             .collect::<Vec<_>>(),
-        [("source-body", false), ("source-title", true)]
+        [
+            ("source-body", SourceMatchKind::Body),
+            ("source-title", SourceMatchKind::Title)
+        ]
     );
     assert_eq!(
         database
@@ -439,11 +453,39 @@ fn title_matches_share_authority_sort_after_body_and_require_the_new_profile() {
             .source_id,
         id("source-body")
     );
-    assert!(
+    for terms in ["local-search first", "FIRST local-search"] {
+        let hits = database.search_source_matches(&search(terms, 10)).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].fragment.params().source_id, id("source-title"));
+        assert_eq!(hits[0].match_kind, SourceMatchKind::TitleAndBody);
+        assert!(database.search(&search(terms, 10)).unwrap().is_empty());
+    }
+    for terms in [
+        "source-first",
+        "local-search restricted",
+        "local-search foreign",
+        "first synthetic body missing",
+    ] {
+        assert!(
+            database
+                .search_source_matches(&search(terms, 10))
+                .unwrap()
+                .is_empty(),
+            "{terms}"
+        );
+    }
+    let ranked = database
+        .search_source_matches(&search("synthetic body", 10))
+        .unwrap();
+    assert_eq!(ranked.len(), 2);
+    assert_eq!(ranked[0].match_kind, SourceMatchKind::Body);
+    assert_eq!(ranked[1].match_kind, SourceMatchKind::TitleAndBody);
+    assert_eq!(
         database
-            .search_source_matches(&search("local-search first", 10))
-            .unwrap()
-            .is_empty()
+            .search_source_matches(&search("synthetic body", 1))
+            .unwrap()[0]
+            .match_kind,
+        SourceMatchKind::Body
     );
     assert_eq!(
         hit_ids(&database.search(&query).unwrap()),

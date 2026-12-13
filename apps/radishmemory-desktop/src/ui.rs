@@ -504,7 +504,7 @@ impl RadishMemoryApp {
             ui.horizontal(|ui| {
                 let label = ui.strong("Search sources");
                 let hint = if self.state.recall_profile == Some(radishmemory_application::RecallProfile::HanPhraseV2) {
-                    "Search titles or saved text"
+                    "Search titles and text"
                 } else {
                     "Search saved text"
                 };
@@ -732,8 +732,10 @@ impl RadishMemoryApp {
                                         fragment_id: result.fragment_id().clone(),
                                     });
                                 }
-                                if result.title_only() {
-                                    ui.small("Title match");
+                                match result.match_kind() {
+                                    radishmemory_application::SourceMatchKind::Title => {ui.small("Title match");}
+                                    radishmemory_application::SourceMatchKind::TitleAndBody => {ui.small("Title + text match");}
+                                    radishmemory_application::SourceMatchKind::Body => {}
                                 }
                                 comparison::add_button(ui, controller, result, self.state.holds_original, &mut action);
                                 ui.label(content_preview(result.content().as_str()));

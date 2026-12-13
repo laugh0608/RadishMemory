@@ -68,12 +68,25 @@ fn quoted(text: &str) -> String {
     format!("\"{}\"", text.replace('"', "\"\""))
 }
 
+/// Original query spans before tokenization, for matching and literal emphasis.
+/// These spans do not encode normalized unicode61 terms or citation offsets.
+pub fn literal_query_terms(query: &str) -> impl Iterator<Item = &str> {
+    runs(query).flat_map(|(_, run)| run.split_whitespace())
+}
+
+#[cfg_attr(test, derive(Debug))]
+pub(crate) struct Expressions {
+    pub body: String,
+    pub title: Option<String>,
+    pub combined: Option<String>,
+}
+
 /// Use the same locked SQLite tokenizer as the stored word column. The scratch
 /// database contains only one bounded query; it never sees a library body/path.
 pub(crate) fn expressions(
     query: &str,
     include_titles: bool,
-) -> Result<Option<(String, Option<String>)>, SqliteError> {
+) -> Result<Option<Expressions>, SqliteError> {
     if query.len() > MAX_QUERY_BYTES {
         return Err(SqliteError::search_query_limit());
     }
@@ -85,40 +98,35 @@ pub(crate) fn expressions(
         )
         .map_err(SqliteError::search)?;
     let mut clauses = Vec::new();
-    for (han, run) in runs(query) {
-        if han {
-            clauses.push((true, quoted(&han_tokens(run))));
+    for part in literal_query_terms(query) {
+        if part.starts_with(is_han) {
+            clauses.push((true, quoted(&han_tokens(part))));
         } else {
-            for part in run.split_whitespace() {
-                tokenizer
-                    .execute("DELETE FROM query_terms", [])
-                    .map_err(SqliteError::search)?;
-                tokenizer
-                    .execute(
-                        "INSERT INTO query_terms(rowid, text) VALUES (1, ?1)",
-                        params![part],
-                    )
-                    .map_err(SqliteError::search)?;
-                let tokens = tokenizer
-                    .prepare("SELECT term FROM query_tokens WHERE doc=1 ORDER BY offset")
-                    .map_err(SqliteError::search)?
-                    .query_map([], |row| row.get::<_, String>(0))
-                    .map_err(SqliteError::search)?
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(SqliteError::search)?;
-                if !tokens.is_empty() {
-                    clauses.push((
-                        false,
-                        tokens
-                            .iter()
-                            .map(|token| quoted(token))
-                            .collect::<Vec<_>>()
-                            .join(" + "),
-                    ));
-                }
-                if clauses.len() > MAX_QUERY_TERMS {
-                    return Err(SqliteError::search_query_limit());
-                }
+            tokenizer
+                .execute("DELETE FROM query_terms", [])
+                .map_err(SqliteError::search)?;
+            tokenizer
+                .execute(
+                    "INSERT INTO query_terms(rowid, text) VALUES (1, ?1)",
+                    params![part],
+                )
+                .map_err(SqliteError::search)?;
+            let tokens = tokenizer
+                .prepare("SELECT term FROM query_tokens WHERE doc=1 ORDER BY offset")
+                .map_err(SqliteError::search)?
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(SqliteError::search)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(SqliteError::search)?;
+            if !tokens.is_empty() {
+                clauses.push((
+                    false,
+                    tokens
+                        .iter()
+                        .map(|token| quoted(token))
+                        .collect::<Vec<_>>()
+                        .join(" + "),
+                ));
             }
         }
         if clauses.len() > MAX_QUERY_TERMS {
@@ -135,11 +143,16 @@ pub(crate) fn expressions(
             .collect::<Vec<_>>()
             .join(" AND ")
     };
-    Ok((!clauses.is_empty()).then(|| {
-        (
-            render("han_terms", "word_terms"),
-            include_titles.then(|| render("title_han_terms", "title_word_terms")),
-        )
+    Ok((!clauses.is_empty()).then(|| Expressions {
+        body: render("han_terms", "word_terms"),
+        title: include_titles.then(|| render("title_han_terms", "title_word_terms")),
+        // FTS5 applies each column set to a complete phrase within one row.
+        combined: (include_titles && clauses.len() > 1).then(|| {
+            render(
+                "{han_terms title_han_terms}",
+                "{word_terms title_word_terms}",
+            )
+        }),
     }))
 }
 
@@ -198,17 +211,15 @@ mod tests {
         connection
             .execute("INSERT INTO test_recall VALUES(?1,?2)", params![han, words])
             .unwrap();
-        expressions(query, false)
-            .unwrap()
-            .is_some_and(|(query, _)| {
-                connection
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM test_recall WHERE test_recall MATCH ?1)",
-                        [query],
-                        |row| row.get(0),
-                    )
-                    .unwrap()
-            })
+        expressions(query, false).unwrap().is_some_and(|query| {
+            connection
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM test_recall WHERE test_recall MATCH ?1)",
+                    [query.body],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        })
     }
 
     #[test]

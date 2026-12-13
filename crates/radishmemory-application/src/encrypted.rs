@@ -376,7 +376,7 @@ impl<R: ApplicationRuntime, P: LibraryProvider> EncryptedLibrary<R, P> {
             Ok(hits
                 .into_iter()
                 .map(|hit| {
-                    SourceSearchResult::from_resolved(&hit.fragment, &hit.source, hit.title_only)
+                    SourceSearchResult::from_resolved(&hit.fragment, &hit.source, hit.match_kind)
                 })
                 .collect())
         })

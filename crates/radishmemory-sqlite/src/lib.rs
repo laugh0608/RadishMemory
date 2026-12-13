@@ -39,7 +39,7 @@ use radishmemory_file_entry as _;
 use rusqlite::{Connection, TransactionBehavior};
 
 pub use capability::{REVIEWED_BUNDLED_SQLITE_VERSION, SqliteCapabilities};
-pub use derived_index::SourceSearchMatch;
+pub use derived_index::{SourceMatchKind, SourceSearchMatch};
 pub use encrypted_capture::{
     CaptureAbandonmentTarget, CaptureObject, CaptureObjectState, EncryptedCaptureDatabase,
     ObjectReadView,
@@ -51,6 +51,7 @@ pub use error::{
 pub use fixture_runner::FixtureDeletionFailure;
 pub use library_format::{LibraryFormat, inspect_library_format};
 pub use migration::SQLITE_SCHEMA_VERSION;
+pub use recall_codec::literal_query_terms;
 pub use recall_profile::RecallProfile;
 pub use source_citation::ResolvedSourceCitation;
 pub use source_vault_key::{KeyInitializationTransaction, SourceVaultKeyDatabase};

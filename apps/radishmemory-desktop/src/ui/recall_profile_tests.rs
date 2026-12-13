@@ -152,6 +152,7 @@ fn recall_format_confirmation_cancel_and_confirm_dispatch_exactly_once() {
         } else {
             ok(engine.execute(Command::OpenPlain));
         }
+        ok(engine.execute(Command::ChangeRecallProfile(RecallProfile::HanPhraseV1)));
         ok(engine.execute(Command::Import(fixture.input("项目默认使用蓝色主题。"))));
         let populated = ok(engine.execute(Command::Search("蓝色".into())));
         assert_eq!(populated.view.as_ref().unwrap().search_results().len(), 1);
@@ -211,6 +212,7 @@ fn explicit_title_search_returns_the_current_original_in_both_body_modes() {
         } else {
             ok(engine.execute(Command::OpenPlain));
         }
+        ok(engine.execute(Command::ChangeRecallProfile(RecallProfile::HanPhraseV1)));
         let title_note = ok(engine.execute(Command::SaveNote(
             NoteFormat::Text,
             Some(NonEmptyText::new("霁川信标复核").unwrap()),
@@ -384,7 +386,7 @@ fn recall_change_failure_withdraws_views_and_refresh_reports_actual_commit_state
             Some(if after_commit {
                 RecallProfile::LegacyUnicode61
             } else {
-                RecallProfile::HanPhraseV1
+                RecallProfile::HanPhraseV2
             })
         );
         assert!(recovered.view.unwrap().search_results().is_empty());
@@ -468,10 +470,6 @@ fn keyboard_opens_only_current_title_hits_before_and_after_external_correction()
     let lineage = view.selected_lineage_id().unwrap().clone();
     let source = view.selected_source_id().unwrap().clone();
     let query = || Command::Search("晴洲轮渡".into());
-    let initial = ok(engine.execute(query()));
-    assert_eq!(initial.recall_profile, Some(RecallProfile::HanPhraseV1));
-    assert!(initial.view.unwrap().search_results().is_empty());
-    ok(engine.execute(Command::ChangeRecallProfile(RecallProfile::HanPhraseV2)));
 
     let mut harness = Harness::new();
     harness.context.enable_accesskit();

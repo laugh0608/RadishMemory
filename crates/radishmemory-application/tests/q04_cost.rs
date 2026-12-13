@@ -89,8 +89,13 @@ impl Library {
 }
 
 fn empty(root: &Directory, encrypted: bool) -> Library {
-    let plain =
+    let mut plain =
         LocalLibrary::open(root.0.join("library.sqlite3"), Runtime::default(), config()).unwrap();
+    assert_eq!(plain.recall_profile().unwrap(), RecallProfile::HanPhraseV2);
+    // Keep the measured V1 series comparable with the frozen baseline.
+    plain
+        .change_recall_profile(RecallProfile::HanPhraseV1)
+        .unwrap();
     assert_eq!(plain.recall_profile().unwrap(), RecallProfile::HanPhraseV1);
     if !encrypted {
         return Library::Plain(plain);
@@ -524,12 +529,15 @@ fn q04_hundred_sources_mixed_sizes_and_versions_release_baseline() {
 #[test]
 #[ignore = "bounded release comparison for the title search profile; not a performance gate"]
 fn q04_hundred_sources_title_search_release_comparison() {
+    use radishmemory_application::SourceMatchKind::{Body, Title, TitleAndBody};
+
     if cfg!(debug_assertions) {
         panic!("run this measurement with --release");
     }
 
     // The literal filename prefix is present in every title and absent from every body.
     const TITLE_QUERY: &str = "synthetic-q04";
+    let mixed = format!("{TITLE_QUERY} {COMMON_QUERY}");
     println!(
         "Q04-TITLE-RUN corpus={CORPUS} sources={SOURCES} versions=160 repeats={REPEATS} provider=synthetic"
     );
@@ -558,14 +566,11 @@ fn q04_hundred_sources_title_search_release_comparison() {
                 }
             }
             storage(&root, mode, profile, &entries);
-            for (label, text, title_only, hits) in [
-                ("body_five", COMMON_QUERY, false, 5),
-                (
-                    "title_five",
-                    TITLE_QUERY,
-                    true,
-                    if titles_enabled { 5 } else { 0 },
-                ),
+            let title_hits = if titles_enabled { 5 } else { 0 };
+            for (label, text, kind, hits) in [
+                ("body_five", COMMON_QUERY, Body, 5),
+                ("title_five", TITLE_QUERY, Title, title_hits),
+                ("mixed_five", mixed.as_str(), TitleAndBody, title_hits),
             ] {
                 let query = Query {
                     label,
@@ -583,16 +588,14 @@ fn q04_hundred_sources_title_search_release_comparison() {
                     query.label,
                     |library| library.search(&query.text, query.top_k, query.allowed),
                     |actual| {
-                        assert!(actual.iter().all(|hit| hit.title_only() == title_only));
+                        assert!(actual.iter().all(|hit| hit.match_kind() == kind));
                         check_hits(actual, &query, &entries)
                     },
                 );
             }
-            assert!(
-                library
-                    .search(TITLE_QUERY, 5, Sensitivity::Restricted)
-                    .is_empty()
-            );
+            for query in [TITLE_QUERY, mixed.as_str()] {
+                assert!(library.search(query, 5, Sensitivity::Restricted).is_empty());
+            }
             verify_queries(&mut library, &entries, mode, profile);
         }
     }

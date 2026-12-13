@@ -56,7 +56,11 @@ pub(crate) fn visible_citations(
                 return None;
             }
             Some(SourceCitationEvidence {
-                result: SourceSearchResult::from_resolved(&entry.fragment, &entry.source, false),
+                result: SourceSearchResult::from_resolved(
+                    &entry.fragment,
+                    &entry.source,
+                    crate::SourceMatchKind::Body,
+                ),
                 original: entry.source,
                 versions: entry.versions,
             })
@@ -244,7 +248,7 @@ pub(crate) fn search_sources(
         results.push(SourceSearchResult::from_resolved(
             &fragment,
             &source,
-            hit.title_only,
+            hit.match_kind,
         ));
     }
     Ok(results)

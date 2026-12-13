@@ -44,6 +44,8 @@ const TITLE_FTS_SQL: &str = "CREATE VIRTUAL TABLE radishmemory_recall_fts USING 
 )";
 
 impl RecallProfile {
+    pub(crate) const NEW_LIBRARY: Self = Self::HanPhraseV2;
+
     fn profile_definition(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::LegacyUnicode61 => None,
@@ -269,6 +271,8 @@ mod tests {
     #[test]
     fn a_new_profile_requires_exact_derived_fields_not_only_original_content() {
         let mut db = database();
+        db.change_recall_profile(RecallProfile::HanPhraseV1)
+            .unwrap();
         // Unknown row with a valid-looking codec is also rejected by canonical comparison.
         db.connection.execute(
             "INSERT INTO radishmemory_recall_fts VALUES('source_fragment','missing','synthetic','personal','蓝色','h84dd h8272',' 界 ')", [],

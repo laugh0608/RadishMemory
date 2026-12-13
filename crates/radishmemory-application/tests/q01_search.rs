@@ -182,6 +182,10 @@ fn q01_new_profile_matches_fixed_labels_across_both_production_entries() {
     let requests = inputs(&plain_root);
     let database = plain_root.0.join("library.sqlite3");
     let mut plain = LocalLibrary::open(&database, Runtime::default(), config()).unwrap();
+    assert_eq!(plain.recall_profile().unwrap(), RecallProfile::HanPhraseV2);
+    plain
+        .change_recall_profile(RecallProfile::HanPhraseV1)
+        .unwrap();
     let mut plain_labels = SourceLabels::new();
     for (document, request) in DOCUMENTS.iter().zip(&requests) {
         remember(
@@ -206,6 +210,7 @@ fn q01_new_profile_matches_fixed_labels_across_both_production_entries() {
     let (runtime, config) = plain.close();
     assert_storage_mode(&plain_root, 6, DOCUMENTS.len(), 0);
     let mut plain = LocalLibrary::open(&database, runtime, config.clone()).unwrap();
+    assert_eq!(plain.recall_profile().unwrap(), RecallProfile::HanPhraseV1);
     assert_eq!(
         baseline,
         observe("v6", "reopened", &plain_labels, |q, k, s| plain
@@ -213,6 +218,7 @@ fn q01_new_profile_matches_fixed_labels_across_both_production_entries() {
     );
     plain.rebuild_recall().unwrap();
     plain.verify_library().unwrap();
+    assert_eq!(plain.recall_profile().unwrap(), RecallProfile::HanPhraseV1);
     assert_eq!(
         baseline,
         observe("v6", "rebuilt", &plain_labels, |q, k, s| plain
@@ -228,12 +234,15 @@ fn q01_new_profile_matches_fixed_labels_across_both_production_entries() {
 
     let encrypted_root = Directory::new();
     let requests = inputs(&encrypted_root);
-    let empty = LocalLibrary::open(
+    let mut empty = LocalLibrary::open(
         encrypted_root.0.join("library.sqlite3"),
         Runtime::default(),
         config.clone(),
     )
     .unwrap();
+    empty
+        .change_recall_profile(RecallProfile::HanPhraseV1)
+        .unwrap();
     let (runtime, config) = empty.close();
     let provider = SyntheticLibraryProvider::default();
     let location =
@@ -241,6 +250,10 @@ fn q01_new_profile_matches_fixed_labels_across_both_production_entries() {
             .unwrap();
     location.initialize_key().unwrap();
     assert_eq!(location.migrate_bodies().unwrap().objects_verified, 0);
+    assert_eq!(
+        location.verify_library().unwrap().recall_profile,
+        RecallProfile::HanPhraseV1
+    );
     let mut encrypted = location.open(runtime).unwrap();
     let mut encrypted_labels = SourceLabels::new();
     for (document, request) in DOCUMENTS.iter().zip(&requests) {
@@ -268,7 +281,10 @@ fn q01_new_profile_matches_fixed_labels_across_both_production_entries() {
     );
     let (runtime, location) = encrypted.close();
     location.rebuild_recall().unwrap();
-    location.verify_library().unwrap();
+    assert_eq!(
+        location.verify_library().unwrap().recall_profile,
+        RecallProfile::HanPhraseV1
+    );
     let mut encrypted = location.open(runtime).unwrap();
     assert_eq!(
         baseline,

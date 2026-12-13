@@ -20,7 +20,7 @@ type Result<T> = std::result::Result<T, VaultMaintenanceError>;
 pub struct ResolvedSourceSearchHit {
     pub fragment: Box<SourceFragment>,
     pub source: SourceArtifact,
-    pub title_only: bool,
+    pub match_kind: radishmemory_sqlite::SourceMatchKind,
 }
 
 /// Holds the existing key and an exclusive database session until dropped.
@@ -218,7 +218,7 @@ impl LibraryReader<'_> {
                     resolved.push(ResolvedSourceSearchHit {
                         fragment,
                         source,
-                        title_only: hit.title_only,
+                        match_kind: hit.match_kind,
                     });
                 }
                 Ok(Some(resolved))

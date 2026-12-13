@@ -41,9 +41,6 @@ fn local_question_revalidates_exact_evidence_before_answer_and_open_in_both_body
         } else {
             ok(engine.execute(open()));
         }
-        ok(engine.execute(Command::ChangeRecallProfile(
-            radishmemory_application::RecallProfile::HanPhraseV2,
-        )));
         ok(engine.execute(Command::SaveNote(
             NoteFormat::Text,
             Some(NonEmptyText::new("signal audit").unwrap()),
@@ -57,6 +54,16 @@ fn local_question_revalidates_exact_evidence_before_answer_and_open_in_both_body
             SourceSearchFilters::default(),
         )));
         let question = preview.view.as_ref().unwrap().question().unwrap();
+        assert!(matches!(question.state, QuestionState::Insufficient));
+        assert!(question.evidence.is_empty());
+        let combined = ok(engine.execute(Command::PreviewQuestion(
+            QuestionInput {
+                question: "信号复核如何安排？".into(),
+                keywords: "available audit".into(),
+            },
+            SourceSearchFilters::default(),
+        )));
+        let question = combined.view.as_ref().unwrap().question().unwrap();
         assert!(matches!(question.state, QuestionState::Insufficient));
         assert!(question.evidence.is_empty());
         ok(engine.execute(Command::Delete));

@@ -286,7 +286,7 @@ pub(crate) fn migrate_from(connection: &mut Connection, found: i64) -> Result<()
         .map_err(SqliteError::migration)?;
     apply_pending(&transaction, found, SQLITE_SCHEMA_VERSION)?;
     if found == 0 {
-        crate::recall_profile::replace_schema(&transaction, crate::RecallProfile::HanPhraseV1)?;
+        crate::recall_profile::replace_schema(&transaction, crate::RecallProfile::NEW_LIBRARY)?;
         crate::derived_index::rebuild(&transaction)?;
         upgrade_evidence(&transaction, SQLITE_SCHEMA_VERSION)?;
     }

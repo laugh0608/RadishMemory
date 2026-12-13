@@ -20,7 +20,7 @@ fn labeled_search_precedes_the_catalog_and_submits_with_enter() {
     harness.results.send(library).unwrap();
     let initial = harness.frame(false, vec![]);
     let label = label_position(&initial, "Search sources");
-    let field = label_position(&initial, "Search saved text");
+    let field = label_position(&initial, "Search titles and text");
     let submit = label_position(&initial, "Search");
     let catalog = label_position(&initial, "Sources");
     assert!(label.x < field.x && field.x < submit.x);
@@ -28,7 +28,7 @@ fn labeled_search_precedes_the_catalog_and_submits_with_enter() {
     initial.drop_without_applying_deltas();
 
     harness
-        .click("Search saved text")
+        .click("Search titles and text")
         .drop_without_applying_deltas();
     let filled = harness.frame(false, vec![egui::Event::Text("河岸档案".into())]);
     label_position(&filled, "Search sources");
