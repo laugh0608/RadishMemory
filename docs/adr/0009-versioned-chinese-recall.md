@@ -2,9 +2,9 @@
 
 日期：2026-10-28
 
-状态：Accepted（本任务已确认汉字连续短语、显式升级及旧客户端拒绝 / 显式降级范围；实施与验收另记）
+状态：Accepted（2026-12-13 修订新库默认值和资料检索规则。[实现与验收进度](../status/current.md)单独记录。）
 
-契约标识：`radishmemory.recall.han-basic-a/1`
+派生格式标识为 `radishmemory.recall.han-basic-a/1`（正文）和 `radishmemory.recall.han-basic-a/2`（标题与正文）。新库默认值及查询规则见 [2026-12-13 修订](#2026-12-13-新库默认与跨字段查询)。
 
 ## 背景与范围
 
@@ -24,12 +24,18 @@
 
 ## 派生 schema 与识别
 
-现有 SQLite v6 / v7–v12 继续表示正文及恢复状态，历史 migration SQL 保持。旧派生格式为 `LegacyUnicode61`，没有 profile 表且必须严格符合旧结构。新格式为 `HanPhraseV1`：
+SQLite v6 / v7–v12 表示正文及恢复状态，历史 migration SQL 保持。检索格式单独识别，具体表定义见 [SQLite 适配器](../../crates/radishmemory-sqlite/src/recall_profile.rs)。
 
-- `radishmemory_recall_profile` 是 STRICT 单例表：`singleton INTEGER PRIMARY KEY CHECK(singleton = 1)`，`profile TEXT NOT NULL`，唯一合法值为上述契约标识；恰有一行。
-- `radishmemory_recall_fts` 保留 `object_kind`、`object_id`、`namespace_id`、`sensitivity` 和精确 `content`，均 UNINDEXED；新增 indexed `han_terms`、`word_terms`，tokenizer 固定 unicode61。每行三个内容字段都须与验真的 canonical 重算结果一致，并检查 FTS 内部索引完整性。
+| 检索格式 | 识别条件 | 索引内容 |
+| --- | --- | --- |
+| `LegacyUnicode61` | 无 profile 表且 FTS 定义与旧结构一致 | 原有正文索引 |
+| `HanPhraseV1` | 单例表约束与唯一一行均对应 `radishmemory.recall.han-basic-a/1` | `han_terms`、`word_terms` |
+| `HanPhraseV2` | 单例表约束与唯一一行均对应 `radishmemory.recall.han-basic-a/2` | V1 的两列及 `title_han_terms`、`title_word_terms` |
+
+- V1 和 V2 的 `radishmemory_recall_profile` 都是 STRICT 表，`singleton` 固定为 1。每个版本的 `CHECK` 只接受本版标识。只改一行标识无法完成切换。
+- 两版 `radishmemory_recall_fts` 都保留 `object_kind`、`object_id`、`namespace_id`、`sensitivity` 和精确 `content`，均为 UNINDEXED。词项列使用 unicode61。逐行对照已验真的 canonical 重算结果，并检查 FTS 内部索引完整性。
 - 基础表集合 / schema 定义由历史 migration 推导，再仅对已知 profile 应用明确的派生定义。任何未知 profile、缺行、多行、部分结构、profile 缺失但新字段仍在、未知表 / view / trigger 均失败关闭。不放宽全局 schema 校验。
-- 新创建的库直接使用新 profile；旧库正常打开不自动升级。新版本可读旧 profile，使用与其一致的旧查询，并在桌面显示升级动作。新 profile 的额外表使旧客户端拒绝，不能在旧客户端中忽略后继续写入。
+- 旧库正常打开不自动升级。新版本按库内格式查询，桌面提供显式切换。遇到无法识别的表定义或标识时，旧客户端必须拒绝打开。
 
 ## 原子升级、降级与恢复边界
 
@@ -51,8 +57,12 @@ FTS 与新增字段继承正文敏感度，仍以明文存在 SQLite。此变更
 
 ## 标题与正文检索扩展
 
-所有者确认在同一个桌面搜索框中匹配现行资料的标题与正文。新增显式开启的 `HanPhraseV2`，标识为 `radishmemory.recall.han-basic-a/2`。它沿用第一版的编码、分词、短语和查询上限，增加由 canonical 来源标题重算的 `title_han_terms` 和 `title_word_terms`。标题和正文分别判定完整查询，词项不跨字段拼接。标题词项仍是本地 SQLite 中的敏感派生数据。
+2026-12-10 首批显式启用的 `HanPhraseV2`（`radishmemory.recall.han-basic-a/2`）沿用第一版编码、分词、短语和查询上限，增加由 canonical 来源标题重算的 `title_han_terms` 和 `title_word_terms`。当时新库默认 `HanPhraseV1`，整组查询须在标题或正文一处命中。[标题匹配基线](../evaluation/phase1-chinese-retrieval-baseline.md#标题匹配基线与兼容评审)
 
-桌面资料查询先保留正文命中，再接标题独有命中。双方各自沿 FTS 排名与稳定 ID 顺序。标题命中按现行来源去重，并排除已经在正文结果中出现的来源。界面标出标题命中，引用仍定位到该版本真实正文片段。桌面本地问答仍由正文命中提供证据，普通记忆和 M0 检索继续使用正文命中范围。namespace、权限、保留、状态、现行版本和筛选仍在两类匹配、排名和 top-k 前执行。
+### 2026-12-13 新库默认与跨字段查询
 
-现有 `LegacyUnicode61` 与 `HanPhraseV1` 继续按原格式打开，新建库首批仍用 `HanPhraseV1`。桌面通过确认界面显式重建标题索引。若需在只支持第一版的客户端打开，可显式重建回 `HanPhraseV1`，仍须满足该客户端的正文和回执格式限制。切换沿用原有健康检查、待处理请求限制、事务与回读。验收覆盖标题和正文交集、精确引用、越权与历史排除、删除、派生漂移以及两种正文模式中的显式格式往返。[标题匹配基线](../evaluation/phase1-chinese-retrieval-baseline.md#标题匹配基线与兼容评审)
+[青屿灯展复核](../evaluation/phase1-long-project-value-review.md#2026-12-13-青屿灯展)后，所有者确认以下调整。新建库（包括空库直接准备对象密钥）默认使用 `HanPhraseV2`，标题和正文词项都在本地明文 SQLite 中，继承来源敏感度。已有库沿用自身格式，打开、迁移正文或修复不自动切换。旧库仍由用户显式确认重建。只支持第一版的客户端会拒绝新库，显式切回 `HanPhraseV1` 后仍须满足正文与回执格式限制。切换沿用健康检查、待处理请求限制、事务与回读。
+
+- 仅资料检索在 `HanPhraseV2` 上扩展。每个查询项须在同一现行来源的标题或同一个正文片段内完整匹配，所有项取 AND。可用空格分隔关键词，例如「青屿灯展 松风廊」。单个连续汉字短语不得在两个字段间拼接，也不得跨版本或来源凑齐。已有 V2 库直接使用新查询规则，索引字节和格式标识不变。
+- 保留原有正文完整命中和仅标题完整命中的顺序，最后补充依靠标题与正文组合才命中的结果。各组使用 FTS 排名与稳定 ID，后两组按来源去重，排除前面已返回的来源，共享 top-k。namespace、权限、保留、状态、现行版本和筛选在三组匹配与排名前执行。
+- 桌面区分标题命中和组合命中，按已提交查询在结果标题和正文预览中高亮原文，引用仍绑定真实正文片段和字节范围。高亮只用于显示，不写入来源、索引或引用。普通记忆、M0 检索和本地摘录式问答继续只用完整正文命中。
