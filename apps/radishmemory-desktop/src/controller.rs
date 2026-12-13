@@ -1,5 +1,7 @@
 mod question;
+mod search_preview;
 pub(crate) use question::{QUESTION_INPUT_LIMIT, QuestionInput, QuestionState, QuestionView};
+use search_preview::SearchPreview;
 
 use radishmemory_application::{
     ApplicationRuntime, DeletionEvidence, FileCaptureReceipt, FileExportReceipt, FileExportRequest,
@@ -39,6 +41,7 @@ pub struct LibraryView {
     versions: Vec<SourceVersionSummary>,
     selected_source_id: Option<Identifier>,
     search_results: Vec<SourceSearchResult>,
+    search_previews: Vec<SearchPreview>,
     submitted_query: String,
     submitted_filters: SourceSearchFilters,
     selected_fragment: Option<SelectedFragment>,
@@ -232,14 +235,7 @@ where
             self.refresh_changed_sources(Some(lineage_id))?;
             return Ok(false);
         };
-        // Literal positioning is a navigation aid. MATCH may find text by
-        // normalization or separate query terms, so the whole fragment stays browsable.
-        let start = evidence
-            .result
-            .content()
-            .as_str()
-            .find(self.view.submitted_query.trim())
-            .unwrap_or(0);
+        let start = self.view.result_start(result_index);
         self.apply_selection(lineage_id, Some(source_id), evidence.versions)?;
         self.view.selected_fragment = Some(SelectedFragment {
             result_index,
@@ -261,19 +257,15 @@ where
         {
             return Err(selection_invalid());
         }
-        let result = self
+        let index = self
             .view
             .search_results
             .iter()
-            .find(|result| result.fragment_id() == fragment_id)
+            .position(|result| result.fragment_id() == fragment_id)
             .ok_or_else(selection_invalid)?;
         self.comparison.push(ComparisonSelection {
-            citation: result.citation().clone(),
-            start: result
-                .content()
-                .as_str()
-                .find(self.view.submitted_query.trim())
-                .unwrap_or(0),
+            citation: self.view.search_results[index].citation().clone(),
+            start: self.view.result_start(index),
         });
         if let Err(error) = self.refresh_comparison() {
             self.comparison.pop();
@@ -530,6 +522,7 @@ where
                 filters,
             )
             .map_err(|source| DesktopError::application(&source))?;
+        self.view.search_previews = search_preview::previews(query, &self.view.search_results);
         self.view.submitted_query.push_str(query);
         self.view.submitted_filters = filters;
         Ok(())
@@ -639,8 +632,36 @@ impl LibraryView {
         &self.search_results
     }
 
+    pub(crate) fn search_previews(
+        &self,
+    ) -> impl Iterator<Item = (&SourceSearchResult, &SearchPreview)> {
+        self.search_results.iter().zip(&self.search_previews)
+    }
+
+    // Literal positioning is only a navigation aid. A normalized match may
+    // have no literal byte position, so the whole fragment stays browsable.
+    fn result_start(&self, index: usize) -> usize {
+        let result = &self.search_results[index];
+        if result.title_only() {
+            return 0;
+        }
+        let preview = &self.search_previews[index];
+        result
+            .content()
+            .as_str()
+            .find(self.submitted_query.trim())
+            .or_else(|| {
+                preview
+                    .body_matches
+                    .first()
+                    .map(|hit| preview.body.start + hit.start)
+            })
+            .unwrap_or(0)
+    }
+
     pub(crate) fn clear_search_results(&mut self) {
         self.search_results.clear();
+        self.search_previews.clear();
         self.submitted_query.clear();
         self.submitted_filters = SourceSearchFilters::default();
         self.selected_fragment = None;
@@ -728,12 +749,7 @@ impl LibraryView {
 }
 
 pub(crate) fn text_excerpt(content: &str, start: usize) -> (&str, Option<usize>, Option<usize>) {
-    let remaining = &content[start..];
-    let len = remaining
-        .char_indices()
-        .nth(EXCERPT_CHARACTERS)
-        .map_or(remaining.len(), |(offset, _)| offset);
-    let end = start + len;
+    let end = search_preview::window(content, start).end;
     let previous = (start > 0).then(|| {
         content[..start]
             .char_indices()

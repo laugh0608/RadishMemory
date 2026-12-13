@@ -211,3 +211,222 @@ fn search_citation_opens_a_late_fragment_and_withdraws_stale_text_in_both_body_m
         assert_search_cleared(&mut harness, "second-tail-context");
     }
 }
+
+fn highlighted_parts<'a>(frame: &'a egui::FullOutput, label: &str) -> Vec<&'a str> {
+    let job = frame
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::epaint::Shape::Text(text) if text.galley.text() == label => {
+                Some(&text.galley.job)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("missing result: {label}"));
+    job.sections
+        .iter()
+        .filter(|section| section.format.background != egui::Color32::TRANSPARENT)
+        .map(|section| &job.text[section.byte_range.start.0..section.byte_range.end.0])
+        .collect()
+}
+
+#[test]
+fn new_libraries_highlight_submitted_terms_and_open_the_verified_late_hit() {
+    use radishmemory_application::{RecallProfile, SourceMatchKind};
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let title = "青屿灯展第二次联排志愿者集合通知";
+        let prefix = "前文".repeat(225);
+        let tail = "请到松风廊北门报到。";
+        let body = format!("{prefix}{tail}");
+        let link = format!("{title} · v1 · bytes 0..{}", body.len());
+        let saved = ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            Some(NonEmptyText::new(title).unwrap()),
+            body.clone(),
+        )));
+        assert_eq!(saved.recall_profile, Some(RecallProfile::HanPhraseV2));
+        let mut h = Harness::new();
+        h.results.send(saved).unwrap();
+        let title_hit = ok(engine.execute(search(&mut h, "青屿灯展 第二次联排")));
+        h.results.send(title_hit).unwrap();
+        h.frame(false, vec![]).drop_without_applying_deltas();
+        let frame = h.frame(false, vec![]);
+        assert_eq!(highlighted_parts(&frame, &link), ["青屿灯展第二次联排"]);
+        assert!(painted_text(&frame).contains(&format!("{}…", "前文".repeat(200))));
+        frame.drop_without_applying_deltas();
+        let mixed = ok(engine.execute(search(&mut h, "青屿灯展 松风廊")));
+        let hits = mixed.view.as_ref().unwrap().search_results();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].match_kind(), SourceMatchKind::TitleAndBody);
+        assert_eq!(hits[0].content().as_str(), body);
+        h.results.send(mixed).unwrap();
+        h.frame(false, vec![]).drop_without_applying_deltas();
+        h.app.search_query = "志愿者 v1 前文".into();
+        let frame = h.frame(false, vec![]);
+        assert!(painted_text(&frame).contains("Title + text match"));
+        assert_eq!(highlighted_parts(&frame, &link), ["青屿灯展"]);
+        let preview = format!("…{}请到松风廊北门报到。", "前文".repeat(15));
+        assert_eq!(highlighted_parts(&frame, &preview), ["松风廊"]);
+        frame.drop_without_applying_deltas();
+        h.click("Add to comparison").drop_without_applying_deltas();
+        let compared = ok(engine.execute(h.commands.try_recv().unwrap()));
+        let card = compared.view.as_ref().unwrap().comparison()[0]
+            .excerpt
+            .as_ref()
+            .unwrap();
+        assert_eq!(card.text, "松风廊北门报到。");
+        h.results.send(compared).unwrap();
+        h.click(&link).drop_without_applying_deltas();
+        let selected = ok(engine.execute(h.commands.try_recv().unwrap()));
+        let excerpt = selected.view.as_ref().unwrap().selected_excerpt().unwrap();
+        assert_eq!(excerpt.text, "松风廊北门报到。");
+        assert_eq!(excerpt.byte_start, (prefix.len() + "请到".len()) as u64);
+        assert_eq!(excerpt.byte_end, body.len() as u64);
+    }
+}
+
+#[test]
+fn refining_shared_clues_keeps_the_distinguishing_text_in_each_preview() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    let mut h = Harness::new();
+    ok(engine.execute(Command::OpenPlain));
+    let morning = "海豚组周日上午的雨天安排。下雨时，上午 10:15 到听竹馆南侧门廊集合。";
+    let afternoon = "海豚组周日下午的雨天安排。下雨时，下午 13:25 到北门集合。";
+    for (area, body) in [
+        ("甲", "海豚组周日上午的晴天安排。天气晴朗时去草坪。"),
+        ("乙", afternoon),
+        ("丙", morning),
+        ("丁", "海豚组周日下午的晴天安排。天气晴朗时去球场。"),
+    ] {
+        let saved = ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            Some(NonEmptyText::new(format!("松湖夏令营周日集合安排（{area}区）")).unwrap()),
+            body.into(),
+        )));
+        h.results.send(saved).unwrap();
+        h.frame(false, vec![]).drop_without_applying_deltas();
+    }
+
+    let first = ok(engine.execute(search(&mut h, "松湖夏令营 海豚")));
+    assert_eq!(first.view.as_ref().unwrap().search_results().len(), 4);
+    h.results.send(first).unwrap();
+    let rain = ok(engine.execute(search(&mut h, "松湖夏令营 海豚 周日 下雨")));
+    assert_eq!(rain.view.as_ref().unwrap().search_results().len(), 2);
+    h.results.send(rain).unwrap();
+    let frame = h.frame(false, vec![]);
+    for text in [morning, afternoon] {
+        assert_eq!(highlighted_parts(&frame, text), ["海豚", "周日", "下雨"]);
+    }
+    assert!(!painted_text(&frame).contains("晴天"));
+    frame.drop_without_applying_deltas();
+
+    let last = ok(engine.execute(search(&mut h, "松湖夏令营 海豚 周日 下雨 上午")));
+    let hits = last.view.as_ref().unwrap().search_results();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].content().as_str(), morning);
+    let link = format!(
+        "松湖夏令营周日集合安排（丙区） · v1 · bytes 0..{}",
+        morning.len()
+    );
+    h.results.send(last).unwrap();
+    let frame = h.frame(false, vec![]);
+    assert_eq!(highlighted_parts(&frame, &link), ["松湖夏令营周日"]);
+    assert_eq!(
+        highlighted_parts(&frame, morning),
+        ["海豚", "周日上午", "下雨", "上午"]
+    );
+    assert!(!painted_text(&frame).contains("下午"));
+    h.no_command();
+}
+
+#[test]
+fn mixed_clues_select_one_delivery_and_refresh_only_its_current_revision() {
+    use radishmemory_application::SourceMatchKind;
+
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        let open = || {
+            if encrypted {
+                Command::OpenEncrypted
+            } else {
+                Command::OpenPlain
+            }
+        };
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(open()));
+        }
+        let note = |title: &str, body: &str| {
+            Command::SaveNote(
+                NoteFormat::Text,
+                Some(NonEmptyText::new(title).unwrap()),
+                body.into(),
+            )
+        };
+        ok(engine.execute(note(
+            "南桥书市周日物料交接单（甲组）",
+            "贴着帆船贴纸的箱子送到西苑书店。",
+        )));
+        ok(engine.execute(note(
+            "石湖童书节周日物料交接单（甲组）",
+            "贴着蓝鲸贴纸的箱子送到栈桥书屋。",
+        )));
+        let saved = ok(engine.execute(note(
+            "南桥书市周日物料交接单（丙组）",
+            "送到拾光馆的是贴着蓝鲸贴纸的箱子。",
+        )));
+        let old = saved.view.as_ref().unwrap();
+        let lineage = old.selected_lineage_id().unwrap().clone();
+        let source = old.selected_source_id().unwrap().clone();
+        let mut h = Harness::new();
+        h.results.send(saved).unwrap();
+        for term in ["南桥书市", "蓝鲸贴纸"] {
+            let found = ok(engine.execute(search(&mut h, term)));
+            assert_eq!(found.view.as_ref().unwrap().search_results().len(), 2);
+            h.results.send(found).unwrap();
+        }
+        let both = ok(engine.execute(search(&mut h, "南桥书市 蓝鲸贴纸")));
+        let hits = both.view.as_ref().unwrap().search_results();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source_id(), &source);
+        assert_eq!(hits[0].match_kind(), SourceMatchKind::TitleAndBody);
+
+        // The clue moves in v2. Activating the old link must recompute both
+        // the excerpt and highlight offsets, even with the same title.
+        let mut writer = fixture.engine();
+        ok(writer.execute(open()));
+        let body = "贴着蓝鲸贴纸的箱子安排在周日 15:45 到柳荫廊西口交接。";
+        let revised = ok(writer.execute(Command::CorrectNote(lineage, source, body.into())));
+        let current = revised.view.as_ref().unwrap().selected_source_id().unwrap();
+        let refreshed = ok(engine.execute(click_citation(&mut h, both)));
+        let view = refreshed.view.as_ref().unwrap();
+        assert!(view.selected_excerpt().is_none());
+        let hits = view.search_results();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source_id(), current);
+        assert_eq!(hits[0].version().get(), 2);
+        assert_eq!(hits[0].match_kind(), SourceMatchKind::TitleAndBody);
+        let selected = ok(engine.execute(click_citation(&mut h, refreshed)));
+        let excerpt = selected.view.as_ref().unwrap().selected_excerpt().unwrap();
+        assert_eq!(excerpt.result.source_id(), current);
+        assert_eq!(excerpt.text, &body["贴着".len()..]);
+        h.results.send(selected).unwrap();
+        let frame = h.frame(false, vec![]);
+        assert_eq!(highlighted_parts(&frame, body), ["蓝鲸贴纸"]);
+        let visible = painted_text(&frame);
+        for other in ["拾光馆", "西苑书店", "栈桥书屋"] {
+            assert!(!visible.contains(other));
+        }
+        frame.drop_without_applying_deltas();
+    }
+}

@@ -709,17 +709,17 @@ impl RadishMemoryApp {
                     content_ui.label("No local search results to show.");
                 } else {
                     egui::ScrollArea::vertical().id_salt("search-results").show(content_ui, |ui| {
-                        for result in controller.search_results() {
+                        for (result, preview) in controller.search_previews() {
                             ui.group(|ui| {
-                                let title = result
-                                    .title()
-                                    .map_or("Untitled source", |title| title.as_str());
-                                let link = ui.link(format!(
-                                    "{title} · v{} · bytes {}..{}",
-                                    result.version().get(),
-                                    result.byte_start(),
-                                    result.byte_end()
-                                ));
+                                let title_matches = if self.state.recall_profile == Some(radishmemory_application::RecallProfile::HanPhraseV2) {
+                                    preview.title_matches.as_slice()
+                                } else {
+                                    &[]
+                                };
+                                let label = format!("{} · v{} · bytes {}..{}",
+                                    source_label(result.title()), result.version().get(),
+                                    result.byte_start(), result.byte_end());
+                                let link = ui.link(highlighted(ui, &label, title_matches, false, false));
                                 // egui 0.36 paints selectable links as AccessKit labels.
                                 // Keep text selection while restoring the existing link action.
                                 ui.ctx().accesskit_node_builder(link.id, |node| {
@@ -738,7 +738,9 @@ impl RadishMemoryApp {
                                     radishmemory_application::SourceMatchKind::Body => {}
                                 }
                                 comparison::add_button(ui, controller, result, self.state.holds_original, &mut action);
-                                ui.label(content_preview(result.content().as_str()));
+                                let body = result.content().as_str();
+                                ui.label(highlighted(ui, &body[preview.body.clone()], &preview.body_matches,
+                                    preview.body.start > 0, preview.body.end < body.len()));
                                 ui.small(format!(
                                     "source {} · fragment {}",
                                     result.source_id().as_str(),
@@ -1054,13 +1056,47 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-fn content_preview(content: &str) -> String {
-    const MAX_CHARACTERS: usize = 400;
-    let mut preview = content.chars().take(MAX_CHARACTERS).collect::<String>();
-    if content.chars().count() > MAX_CHARACTERS {
-        preview.push('…');
+// Keep each result as one selectable label or link. Ranges only address
+// verified source text, never the ellipses or version and byte annotations.
+fn highlighted(
+    ui: &egui::Ui,
+    text: &str,
+    ranges: &[std::ops::Range<usize>],
+    before: bool,
+    after: bool,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let mut append = |part: &str, matched: bool| {
+        if part.is_empty() {
+            return;
+        }
+        let mut run = egui::RichText::new(part);
+        if matched {
+            run = run
+                .color(egui::Color32::from_rgb(40, 30, 8))
+                .background_color(egui::Color32::from_rgb(255, 220, 105));
+        }
+        run.append_to(
+            &mut job,
+            ui.style(),
+            egui::FontSelection::Default,
+            egui::Align::Center,
+        );
+    };
+    if before {
+        append("…", false);
     }
-    preview
+    let mut cursor = 0;
+    for range in ranges {
+        append(&text[cursor..range.start], false);
+        append(&text[range.clone()], true);
+        cursor = range.end;
+    }
+    append(&text[cursor..], false);
+    if after {
+        append("…", false);
+    }
+    job
 }
 
 fn redacted_error(error: &DesktopError) -> String {
@@ -1171,14 +1207,6 @@ impl Notice {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn content_preview_respects_unicode_boundaries() {
-        let content = "萝".repeat(401);
-        let preview = content_preview(&content);
-        assert_eq!(preview.chars().count(), 401);
-        assert!(preview.ends_with('…'));
-    }
 
     #[test]
     fn redacted_error_contains_only_stable_failure_facts() {
