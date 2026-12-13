@@ -15,6 +15,7 @@ pub struct RadishMemoryApp {
     original_offset: usize,
     search_query: String,
     search_filters: SourceSearchFilters,
+    pending_result_focus: Option<Identifier>,
     pane: LibraryPane,
     question_input: QuestionInput,
     notice: Option<Notice>,
@@ -77,6 +78,7 @@ impl RadishMemoryApp {
             original_offset: 0,
             search_query: String::new(),
             search_filters: SourceSearchFilters::default(),
+            pending_result_focus: None,
             pane: LibraryPane::default(),
             question_input: QuestionInput::default(),
             notice: None,
@@ -162,6 +164,7 @@ impl RadishMemoryApp {
                 self.refresh_notice = None;
             }
             if let Err(error) = result {
+                self.pending_result_focus = None;
                 self.notice = Some(Notice::error(&error));
                 return;
             }
@@ -180,10 +183,8 @@ impl RadishMemoryApp {
             self.notice = Some(Notice::neutral("Working…"));
         }
     }
-    fn poll(&mut self) {
-        let Some(mut state) = self.worker.as_mut().and_then(Worker::poll) else {
-            return;
-        };
+    fn poll(&mut self) -> Option<Identifier> {
+        let mut state = self.worker.as_mut()?.poll()?;
         self.controller = state.view.take();
         self.original_offset = state.original_offset;
         if state.capture_completed {
@@ -212,6 +213,7 @@ impl RadishMemoryApp {
             self.last_deletion = Some(evidence);
         }
         self.state = state;
+        self.pending_result_focus.take()
     }
     fn execute(&mut self, action: UiAction) {
         match action {
@@ -319,7 +321,7 @@ impl RadishMemoryApp {
             return;
         }
         let was_busy = self.busy();
-        self.poll();
+        let focus_lineage = self.poll();
         let context = ui.ctx().clone();
         if self.note_draft.is_none() {
             context.data_mut(|data| {
@@ -501,6 +503,9 @@ impl RadishMemoryApp {
                 return;
             };
 
+            let focus = focus_lineage.as_ref().map(|lineage| {
+                result_focus(controller, lineage, self.state.original.is_some())
+            });
             ui.horizontal(|ui| {
                 let label = ui.strong("Search sources");
                 let hint = if self.state.recall_profile == Some(radishmemory_application::RecallProfile::HanPhraseV2) {
@@ -513,6 +518,9 @@ impl RadishMemoryApp {
                         .hint_text(hint)
                         .desired_width(340.0),
                 ).labelled_by(label.id);
+                if matches!(focus, Some(ResultFocus::Query)) && response.enabled() {
+                    response.request_focus();
+                }
                 if ui.button("Search").clicked()
                     || (response.lost_focus()
                         && ui.input(|input| input.key_pressed(egui::Key::Enter)))
@@ -609,7 +617,14 @@ impl RadishMemoryApp {
                         } else if ui.add_enabled(can_mutate, egui::Button::new("Update from file…")).clicked() {
                                 action = Some(UiAction::Update);
                         }
-                        if ui.add_enabled(!self.state.holds_original, egui::Button::new("View original")).clicked() {
+                        let original = ui.add_enabled(!self.state.holds_original, egui::Button::new("View original"));
+                        if matches!(focus, Some(ResultFocus::Original)) && original.enabled() {
+                            original.request_focus();
+                        }
+                        if original.clicked() {
+                            if keyboard_activation(&original) && controller.selected_excerpt().is_some() {
+                                self.pending_result_focus = controller.selected_lineage_id().cloned();
+                            }
                             action = Some(UiAction::Command(Command::ReadOriginal { edit: false }));
                         }
                         if ui.button("Export selected version…").clicked() {
@@ -725,7 +740,16 @@ impl RadishMemoryApp {
                                 ui.ctx().accesskit_node_builder(link.id, |node| {
                                     node.set_role(egui::accesskit::Role::Link);
                                 });
+                                if matches!(focus, Some(ResultFocus::Link(id)) if id == result.fragment_id()) && link.enabled() {
+                                    link.request_focus();
+                                }
+                                if link.gained_focus() {
+                                    link.scroll_to_me(None);
+                                }
                                 if link.clicked() {
+                                    if keyboard_activation(&link) {
+                                        self.pending_result_focus = Some(result.lineage_id().clone());
+                                    }
                                     action = Some(UiAction::SelectSearchResult {
                                         lineage_id: result.lineage_id().clone(),
                                         source_id: result.source_id().clone(),
@@ -874,6 +898,42 @@ impl eframe::App for RadishMemoryApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.render(ui);
     }
+}
+
+fn keyboard_activation(response: &egui::Response) -> bool {
+    response.has_focus() && !response.clicked_by(egui::PointerButton::Primary)
+}
+
+enum ResultFocus<'a> {
+    Query,
+    Original,
+    Link(&'a Identifier),
+}
+
+// The worker withdraws the old rows while resolving a citation. Only the returned
+// view can identify a safe focus target, since even identical titles can reorder.
+fn result_focus<'a>(
+    view: &'a LibraryView,
+    lineage: &Identifier,
+    original_open: bool,
+) -> ResultFocus<'a> {
+    if let Some(excerpt) = view.selected_excerpt()
+        && excerpt.result.lineage_id() == lineage
+    {
+        return if original_open {
+            ResultFocus::Link(excerpt.result.fragment_id())
+        } else {
+            ResultFocus::Original
+        };
+    }
+    view.search_results()
+        .iter()
+        .find(|hit| {
+            hit.lineage_id() == lineage && Some(hit.source_id()) == view.selected_source_id()
+        })
+        .map_or(ResultFocus::Query, |hit| {
+            ResultFocus::Link(hit.fragment_id())
+        })
 }
 
 const NOTE_TITLE_ID: &str = "application-note-title";

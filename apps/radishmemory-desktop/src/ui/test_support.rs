@@ -23,6 +23,7 @@ impl Harness {
                 original_offset: 0,
                 search_query: String::new(),
                 search_filters: SourceSearchFilters::default(),
+                pending_result_focus: None,
                 pane: LibraryPane::default(),
                 question_input: QuestionInput::default(),
                 notice: None,
