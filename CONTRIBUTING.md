@@ -1,6 +1,6 @@
 # 参与 RadishMemory
 
-感谢你关注 RadishMemory。项目当前处于 M0 实现入口阶段，贡献首先要保证用户数据主权、记忆语义、隐私声明和验证结论准确，并遵守已经冻结的实现栈与阶段顺位，而不是提前扩张功能。
+贡献请先核对[当前阶段与验证范围](docs/status/current.md)。优先保护用户数据主权、记忆语义和隐私，准确说明已验证边界。
 
 ## 开始之前
 
@@ -49,7 +49,9 @@
 
 ## 本地验证
 
-仓库级聚合入口会运行治理与 fixture 检查，以及 Rust workspace 的格式、Clippy 和 locked test：
+纯文案小修使用 `python3 -B scripts/check-repo.py --docs-only`。治理变更使用 `python3 -B scripts/check-repo.py` 并复核相关负例。[验证策略](docs/governance/agent-collaboration.md#验证策略)说明各层覆盖与限制。
+
+以下完整入口包含治理、fixture 以及 Rust workspace 的格式、Clippy 和 locked test。
 
 ```bash
 ./scripts/check-repo.sh
@@ -61,7 +63,7 @@ Windows PowerShell：
 pwsh ./scripts/check-repo.ps1
 ```
 
-Pull Request 的 `Candidate Quality` 还会在 Linux、macOS 和 Windows 运行 Rust 检查。后续实现必须继续追加与改动范围匹配的兼容性、隐私策略和删除验证。PR 只记录实际执行过的命令；未执行、失败、受环境阻塞或需要人工复核的内容必须明确列出。
+Pull Request 的 `Candidate Quality` 还会在 Linux 和 Windows 运行 Rust 检查。macOS 原生行为按[当前验证入口](docs/status/current.md#当前验证入口)另验。后续实现必须继续追加与改动范围匹配的兼容性、隐私策略和删除验证。PR 只记录实际执行过的命令；未执行、失败、受环境阻塞或需要人工复核的内容必须明确列出。
 
 ## Pull Request 说明
 

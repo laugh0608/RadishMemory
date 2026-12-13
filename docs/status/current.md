@@ -20,7 +20,7 @@
 
 已通过的 **macOS 文本资料库有限技术验收** 覆盖默认明文与显式加密对象两种入口的所选用户路径。技术批次、产品价值、完整 P1-S05、完整阶段 1 和发布分别判断。有限范围与退出条件统一见[质量验收](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)，原生执行结论按实际构建及场景记录。
 
-M0、文本 / Markdown 文件入口和本地桌面宿主已建立；原始对象加密已完成独立 portable crypto 与 filesystem adapter 实现，并具备 macOS 本机、Windows ARM64 / NTFS、Linux ARM64 / ext4 的合成运行证据，现已接入显式 application 加密用例与桌面 worker / 恢复界面。启动引导按格式和迁移状态分流。默认桌面产品入口仍是 SQLite v6 inline plaintext body，对应普通产品正文路径。P1-S04a 的 v7 仅用于显式维护入口的密钥准备 checkpoint；P1-S04b 的 v8 承载正文迁移状态与已迁移对象库，后续 v9 供显式加密 capture 协调，v10 增加显式放弃与终态记录，v11 增加既有 DeleteRequest 下的对象删除执行 checkpoint，v12 保存历史正文缺失的原执行凭据引用；默认 `LocalLibrary` 入口拒绝 v7 / v8 / v9 / v10 / v11 / v12，显式加密入口只接受迁移完成的 v8 至 v12。项目具备受约束的工程原型。固定中文语料已完成独立人工复核和双入口复验。明文和显式加密库的分页与正文后段回源已有 macOS 原生证据。默认 v6 派生修复的正常路径和读锁失败恢复已有 macOS 常规窗口证据，跨平台仍待验。
+M0、文本 / Markdown 文件入口和本地桌面宿主已建立；原始对象加密已完成独立 portable crypto 与 filesystem adapter 实现，并具备 macOS 本机、Windows ARM64 / NTFS、Linux ARM64 / ext4 的合成运行证据，现已接入显式 application 加密用例与桌面 worker / 恢复界面。启动引导按格式和迁移状态分流。默认入口的存储方式见[已接受的边界](#已接受的边界)。P1-S04a 的 v7 仅用于显式维护入口的密钥准备 checkpoint；P1-S04b 的 v8 承载正文迁移状态与已迁移对象库，后续 v9 供显式加密 capture 协调，v10 增加显式放弃与终态记录，v11 增加既有 DeleteRequest 下的对象删除执行 checkpoint，v12 保存历史正文缺失的原执行凭据引用；默认 `LocalLibrary` 入口拒绝 v7 / v8 / v9 / v10 / v11 / v12，显式加密入口只接受迁移完成的 v8 至 v12。项目具备受约束的工程原型。固定中文语料已完成独立人工复核和双入口复验。明文和显式加密库的分页与正文后段回源已有 macOS 原生证据。默认 v6 派生修复的正常路径和读锁失败恢复已有 macOS 常规窗口证据，跨平台仍待验。
 
 P1-S03c-2 的独立 provider、macOS 构建与合成验证见[落地记录](../implementation/phase1-source-vault-key-provider.md)，三平台 locked CI 由下述 PR #4 复验；macOS 最小真实密钥库 / GUI 正常链路、受损库边界、权限故障下的三条原请求恢复路径及外部 SQLite 持锁下 GUI 失败恢复已验收；双 GUI 交替与精确导出也已通过。新签名副本首次误加的 Prompt 常许许可已按追加授权精确撤销；重新交接拒绝后，真实 `KeyStoreCancelled` 显式打开失败关闭通过。其它系统错误 / 操作阶段、失败窗口与平台仍待验收。P1-S03b 实现与证据见[filesystem adapter 落地记录](../implementation/phase1-source-vault-filesystem.md)；实现范围为独立 Source Vault package 与 Windows 文件身份 adapter，没有修复既有文本产品质量缺口。已确认问题、静态发现和待测风险见[2026-09-05 项目审阅](../implementation/2026-09-05-project-review.md)；截至 2026-09-03 的详细提交、三平台 CI、依赖数量与 M0 完成流水见[阶段基线归档](2026-09-03-baseline.md)。
 
@@ -45,12 +45,23 @@ P1-S03c-2 的独立 provider、macOS 构建与合成验证见[落地记录](../i
 
 ## 已接受的边界
 
+| 数据与接入边界 | 当前保证与限制 |
+| --- | --- |
+| 默认桌面正文 | `SQLite v6 inline plaintext body` |
+| 显式对象加密范围 | 受管原始正文，不覆盖 SQLite metadata、FTS、派生数据 |
+| FTS | 保存完整可读正文 |
+| 跨 provenance 物理去重 | 禁止 |
+| 零知识同步 | 未实现 |
+| 可信计算节点 | 后置，显式可选 |
+| RadishMind 首次接入 | 仅可关闭的 Model Gateway |
+| 首次接入排除项 | Workflow、Tooling、RAG 数据 owner、Session owner、业务写回 |
+
 - [ADR 0005](../adr/0005-m0-implementation-stack.md)冻结 Rust 2024 模块化单体，首个工具链固定为 Rust `1.96.0`。当前依赖、manifest / lockfile 和 notices 以[Rust 依赖基线](../implementation/m0-rust-dependency-baseline.md)及[第三方 notices 记录](../implementation/phase1-third-party-notices.md)为准。
 - P1-S02 已选择 `radishmemory.xchacha20poly1305-stream-be32/1` 与 `radishmemory.xchacha20poly1305-dek-wrap/1`；P1-S03a 已使 portable manifest / `Cargo.lock` / notices 和 cipher 实现落地；P1-S03b 复用该依赖与 AAD，新增严格 envelope、不可覆盖发布及精确 attempt 检查；Windows 使用单独审阅的最小文件身份 adapter，P1-S03c-2 另落地独立 provider；后续已完成 macOS 最小真实系统 key store 正常链路验收。
-- 原始对象按 source version 独立认证加密，不跨 provenance 物理去重；publish → SQLite commit → read-back 必须完整成立。未知 profile、缺 key、认证失败或 ambiguous state 失败关闭，不回退旧 BLOB 或外部原件。
-- 首批对象加密不覆盖 SQLite metadata、FTS、派生数据；当前整文件片段使 FTS 保存完整可读正文，不能简化为“只有少量元数据未加密”。历史明文、进程内明文、交换区、快照、备份和用户导出仍在该保证之外。
-- [ADR 0003](../adr/0003-zero-knowledge-sync-first.md)选择零知识同步服务，可信计算节点后置为显式可选能力；不代表零知识同步已经实现。
-- [ADR 0004](../adr/0004-radishmind-optional-gateway-entry.md)将首次接入放在完整 MVP 阶段 3，以显式可关闭的 Model Gateway 接入；首次不接 Workflow、Tooling、RAG 数据 owner、Session owner 或业务写回。本地能力不依赖 RadishMind。
+- 原始对象按 source version 独立认证加密。publish → SQLite commit → read-back 必须完整成立。未知 profile、缺 key、认证失败或 ambiguous state 失败关闭，不回退旧 BLOB 或外部原件。
+- 当前整文件片段使全文索引保留可读正文，不能简化为“只有少量元数据未加密”。历史明文、进程内明文、交换区、快照、备份和用户导出仍在该保证之外。
+- [ADR 0003](../adr/0003-zero-knowledge-sync-first.md)选择零知识同步服务作为规划方向，客户端与服务端的支持范围按各自验收证据判断。
+- [ADR 0004](../adr/0004-radishmind-optional-gateway-entry.md)将上表的首次接入放在完整 MVP 阶段 3。本地能力不依赖 RadishMind。
 
 ## 当前停止线
 
@@ -61,6 +72,9 @@ P1-S03c-2 的独立 provider、macOS 构建与合成验证见[落地记录](../i
 - 不改变数据所有权、canonical schema、记忆确认、权限失败关闭、许可证或远程治理；待决策建议须先明确影响再取得范围确认。
 
 ## 当前验证入口
+
+- 仅小型文案改动使用 `python3 -B scripts/check-repo.py --docs-only`，人工复核术语。
+- 治理、工作流或检查器改动运行 `python3 -B scripts/check-repo.py` 并核对相关负例。Rust 和跨模块变更按下方完整入口及受影响路径验证。PR 检查范围不变。
 
 原逐批命令、数量、提交、平台准备与运行 / 清理事实完整保留于[整理前验证流水](planning-before-alignment-2026-11-01.md#当前验证入口)，按其链接进入原证据。旧批次“未执行”与后续新增结果按日期区分，不将历史记录当今天的运行状态；本批文档验证另见[整理记录](2026-11-01-planning-alignment.md)。
 
@@ -121,7 +135,7 @@ pwsh ./scripts/check-repo.ps1
 4. **用户复核已覆盖短间隔、一次隔夜场景、搜索入口、组合查询和自行更正。** 海棠观测验证提示后找回、更正与删除。榆岸步道在间隔 22 小时 59 分 22 秒后提示找回现行 v2，首次卡点为搜索入口。调整入口后，参与者在同平台的新合成任务中无提示发起查询。青屿灯展首次误选后加词找回。[南桥书市](../evaluation/phase1-long-project-value-review.md#2026-12-13-南桥书市)首次组合查询唯一命中。[松湖夏令营](../evaluation/phase1-long-project-value-review.md#2026-12-13-松湖夏令营)的三次查询复跑返回 4、2、1 条，参与者回报只剩一条时才打开，未直接在多条结果中点选。[云帆剧社](../evaluation/phase1-long-project-value-review.md#2026-12-13-云帆剧社)的两次操作均在同一笔记上完成，v2 是现行版本，v1 可从历史读取，用户隔日找回待验。macOS 明文与加密原生窗口均已验证标题匹配的启用、标记、原文回读和停用。完整 P1-S05 和平台扩展保留独立出口。[原使用观察](../evaluation/phase1-long-project-value-review.md) · [标题匹配原生加密结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生加密标题检索复验)
 功能开发在本机 Mac 上跟进资料库使用反馈，按受影响的明文或加密路径验收。待功能完善、准备正式发布并转入长期维护时，再集中验收 Linux / Windows 桌面兼容。
 
-开发只用本机 macOS，优先完成当前可做的功能。本机不再提供 Windows / Linux UTM 虚拟机，待相应机器到位后再做原生兼容验收。特殊验证可用 Docker，移动端可复用本机已有的 Android / iOS 模拟器。每轮先检查可用空间，结束或中止后清理本轮容器、测试卷、绑定挂载目录中的测试数据，以及模拟器里的测试应用、数据和临时文件。保留共享卷、宿主原文件和已有模拟器。
+macOS 优先，Windows / Linux 原生兼容验收等待目标设备。特殊验证按需使用 Docker 或已有移动模拟器。 使用容器或模拟器前核对可用空间，结束或中止仅清理本轮测试数据、临时卷和实例，保留共享资源与宿主原件。
 
 **发布准备期的中文显示复验。** `af90b16` 的桌面程序已离线构建，三项无窗口字体回归通过。12 月 5 日客体桌面另有会话在用，原生窗口待验。[构建、字体与产物摘要](../implementation/phase1-desktop-chinese-display.md#debian-arm64-font)
 - **何时开窗。** 发布准备期在新 Linux / Windows 机器核对候选版本、可执行文件摘要及测试账户，再用隔离明文库开窗。

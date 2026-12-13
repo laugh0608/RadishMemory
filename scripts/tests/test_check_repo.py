@@ -15,6 +15,33 @@ CHECK_REPO = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECK_REPO)
 
 
+class DocumentationModeTests(unittest.TestCase):
+    def test_docs_only_does_not_run_full_gate_or_accept_pr_range(self) -> None:
+        import contextlib
+        import io
+        from unittest.mock import patch
+
+        with patch("sys.argv", ["check-repo.py", "--docs-only", "--base-ref", "HEAD"]):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
+                CHECK_REPO.parse_args()
+            self.assertEqual(2, exc.exception.code)
+
+        with (
+            patch("sys.argv", ["check-repo.py", "--docs-only"]),
+            patch.object(CHECK_REPO, "run_checker_tests") as full,
+            patch.object(CHECK_REPO, "run_m0_fixture_check") as fixtures,
+            patch.object(CHECK_REPO, "check_diff") as diff,
+            patch.object(CHECK_REPO, "check_agent_contract") as guides,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(0, CHECK_REPO.main())
+            self.assertIn("documentation only", output.getvalue())
+            guides.assert_called_once()
+            diff.assert_called_once()
+            full.assert_not_called()
+            fixtures.assert_not_called()
+
+
 class ArchitectureMapChecks(unittest.TestCase):
     def test_rejects_broken_tree_dependency_and_evidence_links(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -506,32 +533,37 @@ class GovernanceContractChecks(unittest.TestCase):
                 errors,
             )
 
-    def test_archive_cannot_replace_current_storage_boundary(self) -> None:
+    def test_live_contract_accepts_rewording_but_requires_evidence_and_storage(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
-            for name in (
-                "docs/status/current.md",
-                "docs/status/2026-09-03-baseline.md",
-            ):
-                target = root / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes((CHECK_REPO.REPO_ROOT / name).read_bytes())
+            current = root / "docs/status/current.md"
+            current.parent.mkdir(parents=True)
+            baseline = "docs/status/2026-09-03-baseline.md"
+            (root / baseline).write_bytes((CHECK_REPO.REPO_ROOT / baseline).read_bytes())
+            original = (CHECK_REPO.REPO_ROOT / "docs/status/current.md").read_text(encoding="utf-8")
+            current.write_text(original.replace("M0 字段级 canonical schema", "字段结构"), encoding="utf-8")
             errors: list[str] = []
-            CHECK_REPO.check_phase1_encrypted_source_vault_contract(root, errors)
+            CHECK_REPO.check_current_status(root, errors)
+            CHECK_REPO.check_m0_contract(root, errors)
             self.assertEqual([], errors)
 
-            current = root / "docs/status/current.md"
-            fragment = "默认桌面产品入口仍是 SQLite v6 inline plaintext body"
-            current.write_text(
-                current.read_text(encoding="utf-8").replace(fragment, ""),
-                encoding="utf-8",
-            )
-            CHECK_REPO.check_phase1_encrypted_source_vault_contract(root, errors)
-            self.assertIn(
-                "docs/status/current.md is missing Phase 1 encrypted Source Vault "
-                f"contract fragment: {fragment}",
-                errors,
-            )
+            for old, new, expected in (
+                ("../adr/0008-phase1-encrypted-source-vault.md", "wrong.md", "evidence link"),
+                ("## 当前停止线", "## 其他", "populated section"),
+                ("`SQLite v6 inline plaintext body`", "已加密", "默认桌面正文"),
+                ("| FTS | 保存", "| FTS | 不保存", "FTS"),
+                ("| FTS | 保存", "| FTS | 保存完整可读正文 |\n| FTS | 保存", "FTS"),
+                ("| 跨 provenance 物理去重 | 禁止", "| 跨 provenance 物理去重 | 允许", "物理去重"),
+                ("| 零知识同步 | 未实现 |", "<!-- | 零知识同步 | 未实现 | -->", "零知识同步"),
+                ("仅可关闭的 Model Gateway", "默认接通", "RadishMind 首次接入"),
+                ("、业务写回 |", " |", "首次接入排除项"),
+                ("| 显式对象加密范围 |", "| 旧范围 |", "显式对象加密范围"),
+            ):
+                with self.subTest(old=old):
+                    current.write_text(original.replace(old, new), encoding="utf-8")
+                    errors = []
+                    CHECK_REPO.check_current_status(root, errors)
+                    self.assertTrue(any(expected in error for error in errors), errors)
 
     def test_phase1_file_entry_contract_reports_missing_fragment(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
