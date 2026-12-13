@@ -75,7 +75,7 @@
 
 `LibraryReader::search_source_hits` 将排序后的片段及其精确来源作为固定结果交付。应用层的两种正文模式共用请求构造，加密路径在原独占会话中调用此入口，复验通过后才构造对外的 `SourceSearchResult`。在 Source Vault 内部复用现有末次复验，回源缺失在通过该复验后映射为 `SourceNotFound`。请求、key 和借用视图均在当前调用内结束。现行资料检索通过 `ObjectReadView::search_source_matches` 取得命中类型。`b81783f` 以 `title_only` 区分正文和仅标题命中。
 
-12 月 13 日工作区的 `SourceSearchMatch` 和 `ResolvedSourceSearchHit` 将该布尔字段替换为 `match_kind`，以 `SourceMatchKind` 区分正文、仅标题、标题与正文组合。直接读取旧字段的 Rust 调用方需同步调整。应用层仍提供 `title_only()`，判断完整正文命中需使用 `match_kind()`。字段只随已认证的查询结果交付，未增加持久字段或跨操作密钥缓存。[组合检索与结果高亮](phase1-chinese-recall.md#2026-12-13-组合检索与结果高亮)
+`373a1c1` 将 `SourceSearchMatch` 和 `ResolvedSourceSearchHit` 的 `title_only` 字段替换为 `match_kind`，以 `SourceMatchKind` 区分正文、仅标题、标题与正文组合。直接读取旧字段的 Rust 调用方需同步调整。应用层仍提供 `title_only()`，判断完整正文命中需使用 `match_kind()`。字段只随已认证的查询结果交付，未增加持久字段或跨操作密钥缓存。[组合检索与结果高亮](phase1-chinese-recall.md#2026-12-13-组合检索与结果高亮)
 
 macOS ARM64 的定向回归通过 47 项。多命中的次序、原文和来源版本与既有查询一致，跨进程 writer 在交付前仍被锁阻止。已构造结果后的密文损坏或 Unix 数据库路径替换会拒绝整批内容。零命中也会拒绝迟到密文损坏。旧版本、过期、权限排除、pending 和已删除来源不进入结果，外来 namespace 和记忆检索范围被拒绝。应用入口的多命中、零命中和权限排除分别记录 3 轮全库对象认证和 1 次 provider load，动作完成后可从另一进程获取写锁。
 

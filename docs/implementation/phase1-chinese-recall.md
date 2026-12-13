@@ -6,9 +6,9 @@
 
 ## 范围与实现
 
-项目所有者在候选评审后确认[ADR 0009](../adr/0009-versioned-chinese-recall.md)的汉字连续短语、旧库显式升级、旧客户端拒绝及显式降级范围。首轮实验基于 `dev` / `f2f8e10`。下文按日期区分生产实现与工作区验证。没有新增依赖、改动 lockfile、调用模型或更改 canonical / 正文版本。
+项目所有者在候选评审后确认[ADR 0009](../adr/0009-versioned-chinese-recall.md)的汉字连续短语、旧库显式升级、旧客户端拒绝及显式降级范围。首轮实验基于 `dev` / `f2f8e10`。下文按日期记录实现及验证范围。没有新增依赖、改动 lockfile、调用模型或更改 canonical / 正文版本。
 
-SQLite 适配器用 `radishmemory.recall.han-basic-a/1` 和 `radishmemory.recall.han-basic-a/2` 标记两种中文检索格式。`b81783f` 默认建立第一版，[12 月 13 日工作区构建](#2026-12-13-组合检索与结果高亮)默认建立第二版。已有库保持原格式，正常打开不会升级。索引和查询共用冻结字符规则，基本汉字及扩展 A 按相邻有序短语检索，非汉字仍使用锁定 SQLite 的 unicode61。每次查询限制 4096 UTF-8 bytes / 128 个非空项，超限明确返回 `SearchQueryLimit`，没有截断或扩大权限 fallback。
+SQLite 适配器用 `radishmemory.recall.han-basic-a/1` 和 `radishmemory.recall.han-basic-a/2` 标记两种中文检索格式。自 [12 月 13 日的检索变更](#2026-12-13-组合检索与结果高亮)起，新库默认建立第二版。已有库保持原格式，正常打开不会升级。索引和查询共用冻结字符规则，基本汉字及扩展 A 按相邻有序短语检索，非汉字仍使用锁定 SQLite 的 unicode61。每次查询限制 4096 UTF-8 bytes / 128 个非空项，超限明确返回 `SearchQueryLimit`，没有截断或扩大权限 fallback。
 
 健康默认 v6 和正文迁移完成的显式加密入口均提供原子切换。切换前验真 canonical、全部历史正文、派生数据及未完成请求，事务内重建 FTS，commit 后回读真实格式。对象模式沿原独占会话认证密文，commit 前再次验证；不创建 key、不读取外部原件。未知 / 部分 profile、schema 漂移和 pending capture / 删除阻止切换。正文版本、原始 bytes、对象、记忆状态及删除证据保持。
 
@@ -250,7 +250,7 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 ## 2026-12-13 组合检索与结果高亮
 
-以下行为在 `b81783f` 之上的工作区验证。对应 Rust 变更未纳入[当日日终文档提交](../status/2026-12-13-desktop-search-closeout.md)。
+组合检索、结果高亮、键盘焦点和加密库切换分别提交为 `373a1c1`、`7e08211`、`df2ec9a` 和 `5aba021`。各次复验使用的程序及覆盖范围见[日终记录](../status/2026-12-13-desktop-search-closeout.md#验收范围)。
 
 按 [ADR 0009 修订](../adr/0009-versioned-chinese-recall.md#2026-12-13-新库默认与跨字段查询)，普通建库和空库密钥准备共用 `RecallProfile::NEW_LIBRARY`，值为 `HanPhraseV2`。只在新建时写入。已有库按原 profile 读取，已有 V2 复用原列。固定语料仍先验证 V1，再验证 V2。Q04 的 V1 档位显式固定格式。沿用百来源样本的[组合搜索离线复测](../evaluation/phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)记录三类查询的首次与重复延迟。
 
@@ -258,7 +258,7 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 [应用层](../../crates/radishmemory-application/src/lib.rs)的 `SourceSearchResult::title_only()` 只识别 `Title`。组合命中也会返回 `false`，所以[问答预览](../../apps/radishmemory-desktop/src/controller/question.rs)在解析引用前显式要求 `match_kind() == SourceMatchKind::Body`。单独解析引用只复验片段和版本，无法恢复原查询如何匹配。桌面点选结果会在复验现行引用与标题后保留原查询的标记。
 
-桌面控制器的 `search_preview.rs` 模块在后台按已提交查询和原文计算 UTF-8 范围。标题与正文各自标记字面命中，忽略 ASCII 大小写，合并重叠及相邻范围。正文开头 400 个字符内没有命中时，正文或组合结果可移到后段命中并保留前文。仅由 unicode61 规范化产生且原文找不到相应字面的命中不推算高亮位置。打开结果和加入对照共用定位规则。仅标题命中从片段开头起读，其余结果优先定位完整查询，再取正文预览中的第一个字面命中。均无法定位时从片段开头起读。片段引用和完整原文保留原始字节。[双入口回归与 macOS 明文原生结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮)
+桌面控制器的 [`search_preview.rs`](../../apps/radishmemory-desktop/src/controller/search_preview.rs) 模块在后台按已提交查询和原文计算 UTF-8 范围。标题与正文各自标记字面命中，忽略 ASCII 大小写，合并重叠及相邻范围。正文开头 400 个字符内没有命中时，正文或组合结果可移到后段命中并保留前文。仅由 unicode61 规范化产生且原文找不到相应字面的命中不推算高亮位置。打开结果和加入对照共用定位规则。仅标题命中从片段开头起读，其余结果优先定位完整查询，再取正文预览中的第一个字面命中。均无法定位时从片段开头起读。片段引用和完整原文保留原始字节。[双入口回归与 macOS 明文原生结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮)
 
 键盘激活结果后，桌面在后台复验期间只暂存用于恢复焦点的资料标识。交付新快照后，打开摘录时聚焦原文按钮，读完原文时回到该片段链接。更正触发重查后，只聚焦同一资料现行版本的结果，目标消失时回到查询框。[键盘回源复验](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-q06-原生键盘与刷新焦点)
 

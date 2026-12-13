@@ -1,6 +1,6 @@
 # RadishMemory 当前状态
 
-**12 月 13 日的开发进度按构建区分。** 已提交的代码基线 `b81783f` 以正文检索建库，可显式开启标题检索。下述新库默认 V2、组合命中、高亮、键盘焦点恢复和加密库切换等待界面的改进，均在本地工作区验证。日终只提交文档，详见[基线与工作区对照](2026-12-13-desktop-search-closeout.md#代码与文档对照)。
+**12 月 13 日，桌面检索改进已提交到本地 `dev`。** 四笔提交分别覆盖新库默认组合检索（`373a1c1`）、结果高亮（`7e08211`）、键盘焦点恢复（`df2ec9a`）和加密库切换时撤下旧资料（`5aba021`）。各次原生复验的范围见[代码提交与测试构建对照](2026-12-13-desktop-search-closeout.md#代码与文档对照)。
 
 **macOS 文本资料库有限技术验收已于 2026-12-05 通过。** 在已显示原文的加密库中，所有者拒绝一次工具栏刷新触发的钥匙串提示，窗口返回 `ListSources … KeyStoreCancelled`，旧正文、标题和来源列表持续撤下。关窗后库文件与封存件一致。海棠观测已完成一轮短间隔用户复核。参与者用同一查询读回更正后的安排，删除并重开后目标零命中，归档对照仍可回源。[用户复核记录](../evaluation/phase1-long-project-value-review.md) · [刷新拒绝记录](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)
 
@@ -10,7 +10,7 @@
 
 **Q06 标题命中的鼠标和键盘回源均已通过 macOS 明文原生复验。** 更正后激活旧结果会撤下旧原文并重算查询。键盘焦点直接到达同一资料的现行结果。两版原文保留 `Title match` 且字节与输入一致。明文与合成加密的离屏回归也已通过。按所有者决定，VoiceOver 兼容暂缓。[键盘与刷新焦点](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-q06-原生键盘与刷新焦点) · [鼠标回源与跨进程更正](../evaluation/phase1-chinese-retrieval-baseline.md#macos-明文原生回源与跨进程更正)
 
-**候选构建默认同时搜索新库的标题和正文，已有库保持原格式。** [青屿灯展复核](../evaluation/phase1-long-project-value-review.md#2026-12-13-青屿灯展)中，参与者首次误选，加词后找到现行通知。按所有者确认的 [ADR 0009 修订](../adr/0009-versioned-chinese-recall.md#2026-12-13-新库默认与跨字段查询)，`HanPhraseV2` 可将多个词分布在同一版本的标题和正文中。新版 macOS 明文窗口用「青屿灯展 松风廊」只找到现行通知，两处均高亮。既有加密库的独立副本用「信标 文件名」在启用前、启用后和切回后分别返回 0、1、0 条，21 个密文对象未变。组合命中不作为问答证据。标题词项保存在本地明文索引，旧客户端可能拒绝新库。[明文组合搜索与高亮](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮) · [加密库切换与回源](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-macos-加密库组合搜索与回源)
+**新库默认同时搜索标题和正文，已有库保持原格式。** [青屿灯展复核](../evaluation/phase1-long-project-value-review.md#2026-12-13-青屿灯展)中，参与者首次误选，加词后找到现行通知。按所有者确认的 [ADR 0009 修订](../adr/0009-versioned-chinese-recall.md#2026-12-13-新库默认与跨字段查询)，`HanPhraseV2` 可将多个词分布在同一版本的标题和正文中。新版 macOS 明文窗口用「青屿灯展 松风廊」只找到现行通知，两处均高亮。既有加密库的独立副本用「信标 文件名」在启用前、启用后和切回后分别返回 0、1、0 条，21 个密文对象未变。组合命中不作为问答证据。标题词项保存在本地明文索引，旧客户端可能拒绝新库。[明文组合搜索与高亮](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮) · [加密库切换与回源](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-macos-加密库组合搜索与回源)
 
 [专题地图](../topics.md#当前五项后续的任务与验收链)路由职责与证据，近期顺位见[后续事项](#后续事项)。12 月 13 日的[代码与验收核对](2026-12-13-desktop-search-closeout.md)承接[12 月 10 日桌面检索记录](2026-12-10-desktop-search-closeout.md)，此前的接续与验证流水见[11 月 10 日归档](2026-11-10-planning-history.md)。
 
@@ -117,7 +117,7 @@ pwsh ./scripts/check-repo.ps1
    - **发布失败后的待处理采集关闭与重开已通过 macOS 限定原生验收。** 取消关闭保留窗口和内存原请求。确认关闭后 SQLite v9 保留一个 `prepared` 采集及其暂存密文。独立重开可回读既有 v1，界面保留待办，内存重试入口消失。两窗均正常退出，恢复原目录权限，重开前后的库文件与暂存摘要一致。[逐窗原生结果](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)
    - **加密回执提交失败的 SQLite 回归已通过。** 回执 `COMMIT` 被延迟外键拒绝后，新回执不可读回，原请求与已退役状态保持。恢复后提交同一回执，只保留一次删除执行、十项组件结果和一条 v2 回执。[回执提交失败复核](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)
    - **有限技术出口已通过。** A 单 v11 副本已显示 60 字节原文，所有者确认准备提示清空后，唯一一次工具栏刷新遇拒。等待和返回后旧资料均已撤下，关窗后五项摘要匹配。此前只在打开阶段取消的窗口另有记录。点击当帧与交付前的精确时序沿用合成回归。[刷新拒绝](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-open-cancelled) · [此前的逐项复核](../evaluation/phase1-encrypted-refresh-native.md#macos-finite-exit-review)
-3. **标题检索和组合检索达到本批离线预算。** 在 [100 来源、160 版本](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)的应用层样本中，[两轮仅标题命中](../evaluation/phase1-local-library-scale.md#2026-12-10-标题检索离线性能复测)的 p95 为明文 12.86 / 16.50 ms、合成加密 341.72 / 307.45 ms。[候选构建一轮组合命中](../evaluation/phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)的 p95 为明文 11.56 ms、合成加密 314.00 ms。各次查询均返回五条结果。201 条目录另作功能证据。GUI、真实 Keychain、更大规模、物理冷缓存与全平台成本仍待验收。
+3. **标题检索和组合检索达到本批离线预算。** 在 [100 来源、160 版本](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)的应用层样本中，[两轮仅标题命中](../evaluation/phase1-local-library-scale.md#2026-12-10-标题检索离线性能复测)的 p95 为明文 12.86 / 16.50 ms、合成加密 341.72 / 307.45 ms。[12 月 13 日一轮组合命中](../evaluation/phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)的 p95 为明文 11.56 ms、合成加密 314.00 ms。各次查询均返回五条结果。201 条目录另作功能证据。GUI、真实 Keychain、更大规模、物理冷缓存与全平台成本仍待验收。
 4. **用户复核已覆盖短间隔、一次隔夜场景、搜索入口、组合查询和自行更正。** 海棠观测验证提示后找回、更正与删除。榆岸步道在间隔 22 小时 59 分 22 秒后提示找回现行 v2，首次卡点为搜索入口。调整入口后，参与者在同平台的新合成任务中无提示发起查询。青屿灯展首次误选后加词找回。[南桥书市](../evaluation/phase1-long-project-value-review.md#2026-12-13-南桥书市)首次组合查询唯一命中。[松湖夏令营](../evaluation/phase1-long-project-value-review.md#2026-12-13-松湖夏令营)的三次查询复跑返回 4、2、1 条，参与者回报只剩一条时才打开，未直接在多条结果中点选。[云帆剧社](../evaluation/phase1-long-project-value-review.md#2026-12-13-云帆剧社)的两次操作均在同一笔记上完成，v2 是现行版本，v1 可从历史读取，用户隔日找回待验。macOS 明文与加密原生窗口均已验证标题匹配的启用、标记、原文回读和停用。完整 P1-S05 和平台扩展保留独立出口。[原使用观察](../evaluation/phase1-long-project-value-review.md) · [标题匹配原生加密结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生加密标题检索复验)
 功能开发在本机 Mac 上跟进资料库使用反馈，按受影响的明文或加密路径验收。待功能完善、准备正式发布并转入长期维护时，再集中验收 Linux / Windows 桌面兼容。
 
