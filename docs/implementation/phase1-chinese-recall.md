@@ -263,3 +263,15 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 键盘激活结果后，桌面在后台复验期间只暂存用于恢复焦点的资料标识。交付新快照后，打开摘录时聚焦原文按钮，读完原文时回到该片段链接。更正触发重查后，只聚焦同一资料现行版本的结果，目标消失时回到查询框。[键盘回源复验](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-q06-原生键盘与刷新焦点)
 
 加密库切换检索格式时，先处理确认，再绘制资料区。确认当帧撤下旧资料。索引维护和提交后的视图刷新分别报告结果。若切换已提交但目录或版本读取失败，显式刷新以核对实际格式，避免重复写入。[合成凭据逐步复核](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)
+
+<a id="reading-position"></a>
+
+### 从搜索摘录继续阅读原文
+
+[桌面界面](../../apps/radishmemory-desktop/src/ui.rs)在预览末尾仍有正文时提示点击标题阅读。摘录和原文使用同一组翻段按钮。每段最多 400 个字符，起点可以是字面命中位置。百分比按当前段的结束字节相对片段或原文的总字节数计算，表示显示到哪里。全文一次可见时不显示翻段控件。
+
+[阅读区](../../apps/radishmemory-desktop/src/ui/reading.rs)标明已打开摘录或原文及版本号，当前选中的结果卡片有边框。摘录和从该摘录打开的原文按已提交查询标出本段字面匹配。每次只检查当前显示的文字，沿用预览的分词、ASCII 大小写折叠和范围合并规则。搜索框中的草稿不会改变高亮。没有相应字面位置时保留原文字节并说明本段状态。手动切换资料或历史版本后不套用旧搜索提示。[关窗后离屏复核](../evaluation/phase1-long-project-value-review.md#reading-feedback)
+
+翻段只改变当前视图。点击 `View original` 后，[后台](../../apps/radishmemory-desktop/src/worker.rs)接收片段标识和段首在片段内的 UTF-8 字节偏移。[控制器](../../apps/radishmemory-desktop/src/controller.rs)核对当前选择，沿用打开结果时的权限、引用、现行版本和标题复验。校验通过后，从同一次读取的原文中定位到片段起点加段首偏移。该位置只在这次打开时使用，不保存阅读历史，也不恢复段内滚动距离。
+
+引用失效时重新加载目录，沿用已提交的查询和筛选，不把旧位置带到新版本。读取被拒或位置无效时不显示旧内容。手动选择目录和历史版本、编辑笔记仍走原有入口。[明文与合成凭据加密回归](../evaluation/phase1-long-project-value-review.md#long-note-resume)
