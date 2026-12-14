@@ -258,7 +258,7 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 [应用层](../../crates/radishmemory-application/src/lib.rs)的 `SourceSearchResult::title_only()` 只识别 `Title`。组合命中也会返回 `false`，所以[问答预览](../../apps/radishmemory-desktop/src/controller/question.rs)在解析引用前显式要求 `match_kind() == SourceMatchKind::Body`。单独解析引用只复验片段和版本，无法恢复原查询如何匹配。桌面点选结果会在复验现行引用与标题后保留原查询的标记。
 
-桌面控制器的 [`search_preview.rs`](../../apps/radishmemory-desktop/src/controller/search_preview.rs) 模块在后台按已提交查询和原文计算 UTF-8 范围。标题与正文各自标记字面命中，忽略 ASCII 大小写，合并重叠及相邻范围。正文开头 400 个字符内没有命中时，正文或组合结果可移到后段命中并保留前文。仅由 unicode61 规范化产生且原文找不到相应字面的命中不推算高亮位置。打开结果和加入对照共用定位规则。仅标题命中从片段开头起读，其余结果优先定位完整查询，再取正文预览中的第一个字面命中。均无法定位时从片段开头起读。片段引用和完整原文保留原始字节。[双入口回归与 macOS 明文原生结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮)
+桌面控制器的 [`search_preview.rs`](../../apps/radishmemory-desktop/src/controller/search_preview.rs) 模块在后台按已提交查询和原文计算 UTF-8 范围。标题与正文各自标记字面命中，忽略 ASCII 大小写，合并重叠及相邻范围。长文按[命中分布选择预览范围](#separated-hit-preview)。仅由 unicode61 规范化产生且原文找不到相应字面的命中不推算高亮位置。打开结果和加入对照共用定位规则。仅标题命中从片段开头起读，其余结果优先定位完整查询，再取正文预览中的第一个字面命中。均无法定位时从片段开头起读。片段引用和完整原文保留原始字节。[双入口回归与 macOS 明文原生结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮)
 
 键盘激活结果后，桌面在后台复验期间只暂存用于恢复焦点的资料标识。交付新快照后，打开摘录时聚焦原文按钮，读完原文时回到该片段链接。更正触发重查后，只聚焦同一资料现行版本的结果，目标消失时回到查询框。[键盘回源复验](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-q06-原生键盘与刷新焦点)
 
@@ -270,8 +270,18 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 [桌面界面](../../apps/radishmemory-desktop/src/ui.rs)在预览末尾仍有正文时提示点击标题阅读。摘录和原文使用同一组翻段按钮。每段最多 400 个字符，起点可以是字面命中位置。百分比按当前段的结束字节相对片段或原文的总字节数计算，表示显示到哪里。全文一次可见时不显示翻段控件。
 
-[阅读区](../../apps/radishmemory-desktop/src/ui/reading.rs)标明已打开摘录或原文及版本号，当前选中的结果卡片有边框。摘录和从该摘录打开的原文按已提交查询标出本段字面匹配。每次只检查当前显示的文字，沿用预览的分词、ASCII 大小写折叠和范围合并规则。搜索框中的草稿不会改变高亮。没有相应字面位置时保留原文字节并说明本段状态。手动切换资料或历史版本后不套用旧搜索提示。[关窗后离屏复核](../evaluation/phase1-long-project-value-review.md#reading-feedback)
+[阅读区](../../apps/radishmemory-desktop/src/ui/reading.rs)标明已打开摘录或原文及版本号，当前选中的结果卡片有边框。摘录和从该摘录打开的原文按已提交查询标出本段字面匹配。每次只检查当前显示的文字，沿用预览的分词、ASCII 大小写折叠和范围合并规则。搜索框中的草稿不会改变高亮。没有相应字面位置时保留原文字节并说明本段状态。手动切换资料或历史版本后不套用旧搜索提示。[关窗后离屏复核](../evaluation/phase1-long-project-value-review.md#reading-feedback) · [澄江风筝节原生复验](../evaluation/phase1-long-project-value-review.md#2026-12-14-澄江风筝节来源辨认)
 
 翻段只改变当前视图。点击 `View original` 后，[后台](../../apps/radishmemory-desktop/src/worker.rs)接收片段标识和段首在片段内的 UTF-8 字节偏移。[控制器](../../apps/radishmemory-desktop/src/controller.rs)核对当前选择，沿用打开结果时的权限、引用、现行版本和标题复验。校验通过后，从同一次读取的原文中定位到片段起点加段首偏移。该位置只在这次打开时使用，不保存阅读历史，也不恢复段内滚动距离。
 
 引用失效时重新加载目录，沿用已提交的查询和筛选，不把旧位置带到新版本。读取被拒或位置无效时不显示旧内容。手动选择目录和历史版本、编辑笔记仍走原有入口。[明文与合成凭据加密回归](../evaluation/phase1-long-project-value-review.md#long-note-resume)
+
+<a id="separated-hit-preview"></a>
+
+### 搜索结果中的多处命中预览
+
+[后台取段](../../apps/radishmemory-desktop/src/controller/search_preview.rs)对每条结果最多选取 400 个原文字符。短正文完整显示。仅标题命中或无法按字面定位时保留开头。正文与组合命中如果能在开头或首个命中附近的一段中读全，保持连续预览。
+
+相隔较远时优先选取首尾命中所在行，余量允许时再选中间一处，按原文顺序最多显示三段。长行只取命中附近的上下文。两端的词合计超过预算时保留首处的连续窗口。相接范围合并，有缺口才在段间显示独立的省略号。每段按原文 UTF-8 范围分别标色，省略号不计入引用或回源偏移。预览不保证列全所有命中。
+
+[结果页](../../apps/radishmemory-desktop/src/ui.rs)在多段预览旁提示点击标题查看上下文。打开结果和加入对照仍按完整查询或首处字面位置定位。搜索排序、筛选、版本复验与问答资格保持不变。[澄江风筝节离线复跑](../evaluation/phase1-long-project-value-review.md#separated-hit-review)
