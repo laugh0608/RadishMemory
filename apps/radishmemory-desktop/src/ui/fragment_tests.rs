@@ -5,6 +5,14 @@ use super::{
 use crate::worker::tests::{Fixture, ok, ready};
 use radishmemory_application::DeletionOverallStatus;
 
+fn note(title: &str, body: &str) -> Command {
+    Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new(title).unwrap()),
+        body.into(),
+    )
+}
+
 fn search(harness: &mut Harness, query: &str) -> Command {
     harness.app.search_query = query.into();
     harness.click("Search").drop_without_applying_deltas();
@@ -366,13 +374,6 @@ fn mixed_clues_select_one_delivery_and_refresh_only_its_current_revision() {
         } else {
             ok(engine.execute(open()));
         }
-        let note = |title: &str, body: &str| {
-            Command::SaveNote(
-                NoteFormat::Text,
-                Some(NonEmptyText::new(title).unwrap()),
-                body.into(),
-            )
-        };
         ok(engine.execute(note(
             "南桥书市周日物料交接单（甲组）",
             "贴着帆船贴纸的箱子送到西苑书店。",
@@ -428,5 +429,78 @@ fn mixed_clues_select_one_delivery_and_refresh_only_its_current_revision() {
             assert!(!visible.contains(other));
         }
         frame.drop_without_applying_deltas();
+    }
+}
+
+#[test]
+fn reopened_search_keeps_the_corrected_notice_and_a_separate_current_checklist() {
+    use radishmemory_application::SourceMatchKind;
+
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let title = "云帆剧社秋季公演｜灯光清单";
+        let checklist = "灯光组需准备遮光板、色片和记号笔。散场后检查借用登记。\n";
+        let saved = ok(engine.execute(note(title, checklist))).view.unwrap();
+        let previous = "云帆剧社秋季公演，灯光组周五 17:20 到云杉厅北门集合，带蓝色工牌。";
+        let draft = ok(engine.execute(note("集合通知", previous))).view.unwrap();
+        let current = "云帆剧社秋季公演的灯光组改为周六 16:45 到沐光厅东门集合，仍带蓝色工牌";
+        let corrected = ok(engine.execute(Command::CorrectNote(
+            draft.selected_lineage_id().unwrap().clone(),
+            draft.selected_source_id().unwrap().clone(),
+            current.into(),
+        )))
+        .view
+        .unwrap();
+        drop(engine);
+
+        let mut engine = fixture.engine();
+        let opened = ok(engine.execute(if encrypted {
+            Command::OpenEncrypted
+        } else {
+            Command::OpenPlain
+        }));
+        let mut h = Harness::new();
+        h.results.send(opened).unwrap();
+        let found = ok(engine.execute(search(&mut h, "云帆 秋季 公演 灯光组")));
+        let [notice, list] = found.view.as_ref().unwrap().search_results() else {
+            panic!("expected the two current notes");
+        };
+        assert_eq!(notice.match_kind(), SourceMatchKind::Body);
+        assert_eq!(notice.source_id(), corrected.selected_source_id().unwrap());
+        assert_eq!(list.match_kind(), SourceMatchKind::TitleAndBody);
+        assert_eq!(list.source_id(), saved.selected_source_id().unwrap());
+        h.results.send(found).unwrap();
+        let preview = visible_text(&mut h);
+        assert!(preview.contains(current) && preview.contains(checklist));
+        assert!(!preview.contains("云杉厅北门"));
+
+        // The checklist's v1 is current. Only the notice's v1 was superseded.
+        for (label, version, source, body) in [
+            (title, 1, &saved, checklist),
+            ("集合通知", 2, &corrected, current),
+        ] {
+            let link = format!("{label} · v{version} · bytes 0..{}", body.len());
+            h.click(&link).drop_without_applying_deltas();
+            let selected = ok(engine.execute(h.commands.try_recv().unwrap()));
+            let excerpt = selected.view.as_ref().unwrap().selected_excerpt().unwrap();
+            assert_eq!(
+                excerpt.result.source_id(),
+                source.selected_source_id().unwrap()
+            );
+            assert_eq!(excerpt.text, body);
+            h.results.send(selected).unwrap();
+            h.click("View original").drop_without_applying_deltas();
+            let opened = ok(engine.execute(h.commands.try_recv().unwrap()));
+            let params = opened.original.as_ref().unwrap().params();
+            assert_eq!(&params.source_id, source.selected_source_id().unwrap());
+            assert_eq!(params.content.as_str(), body);
+            h.results.send(opened).unwrap();
+        }
     }
 }
