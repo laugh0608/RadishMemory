@@ -1,7 +1,7 @@
 mod question;
 mod search_preview;
 pub(crate) use question::{QUESTION_INPUT_LIMIT, QuestionInput, QuestionState, QuestionView};
-use search_preview::SearchPreview;
+pub(crate) use search_preview::SearchPreview;
 
 use radishmemory_application::{
     ApplicationRuntime, DeletionEvidence, FileCaptureReceipt, FileExportReceipt, FileExportRequest,
@@ -53,6 +53,7 @@ pub struct LibraryView {
 struct SelectedFragment {
     result_index: usize,
     start: usize,
+    preview_start: Option<usize>,
 }
 
 pub(crate) struct FragmentExcerpt<'a> {
@@ -60,6 +61,7 @@ pub(crate) struct FragmentExcerpt<'a> {
     pub(crate) result: &'a SourceSearchResult,
     pub(crate) text: &'a str,
     pub(crate) start: usize,
+    pub(crate) at_preview_line: bool,
     pub(crate) byte_start: u64,
     pub(crate) byte_end: u64,
     pub(crate) previous: Option<usize>,
@@ -217,6 +219,7 @@ where
         lineage_id: &Identifier,
         source_id: &Identifier,
         fragment_id: &Identifier,
+        preview_start: Option<usize>,
     ) -> Result<bool, DesktopError> {
         self.require_no_original()?;
         let result_index = self
@@ -228,14 +231,26 @@ where
                     && result.fragment_id() == fragment_id
             })
             .ok_or_else(selection_invalid)?;
+        // A preview link may only name a displayed hit from this submitted search.
+        // Never treat a UI offset as an arbitrary range in a newer source.
+        let start = match preview_start {
+            None => self.view.result_start(result_index),
+            Some(start)
+                if !self.search_results[result_index].title_only()
+                    && self.search_previews[result_index].has_hit_line(start) =>
+            {
+                start
+            }
+            Some(_) => return Err(selection_invalid()),
+        };
         let Some(evidence) = self.resolve_search_result(result_index)? else {
             return Ok(false);
         };
-        let start = self.view.result_start(result_index);
         self.apply_selection(lineage_id, Some(source_id), evidence.versions)?;
         self.view.selected_fragment = Some(SelectedFragment {
             result_index,
             start,
+            preview_start,
         });
         Ok(true)
     }
@@ -744,6 +759,7 @@ impl LibraryView {
         let SelectedFragment {
             result_index,
             start,
+            preview_start,
         } = self.selected_fragment?;
         let result = &self.search_results[result_index];
         let content = result.content().as_str();
@@ -753,6 +769,7 @@ impl LibraryView {
             result,
             text,
             start,
+            at_preview_line: preview_start == Some(start),
             byte_start: result.byte_start() + start as u64,
             byte_end: result.byte_start() + (start + text.len()) as u64,
             previous,

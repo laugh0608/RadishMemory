@@ -18,6 +18,7 @@ pub(super) fn show(
     view: &LibraryView,
     original: Option<&SourceArtifact>,
     original_offset: usize,
+    just_loaded: bool,
 ) -> Option<UiAction> {
     let excerpt = view.selected_excerpt();
     let page = if let Some(source) = original {
@@ -61,6 +62,9 @@ pub(super) fn show(
         .as_ref()
         .map(|hit| hit.matches(page.text))
         .unwrap_or_default();
+    let at_preview_line = excerpt.as_ref().is_some_and(|hit| {
+        hit.at_preview_line && (original.is_none() || hit.byte_start == original_offset as u64)
+    });
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         let (heading, opened) = if original.is_some() {
@@ -77,7 +81,9 @@ pub(super) fn show(
         );
         ui.strong(heading);
         if let Some(hit) = &excerpt {
-            ui.label(if !matches.is_empty() {
+            ui.label(if at_preview_line {
+                "已定位到命中行"
+            } else if !matches.is_empty() {
                 "本段搜索词已高亮"
             } else if hit.result.title_only() {
                 "仅标题匹配"
@@ -88,12 +94,24 @@ pub(super) fn show(
     });
     ui.small(format!("v{} · {}", page.version, page.range));
     let jump = reading_controls(ui, &page);
-    egui::ScrollArea::vertical()
+    let galley = egui::WidgetText::from(highlighted(ui, page.text, &matches, false, false))
+        .into_galley(ui, None, ui.available_width(), egui::TextStyle::Body);
+    let mut area = egui::ScrollArea::vertical()
         .id_salt(page.scroll_id)
-        .max_height(110.0)
-        .show(ui, |ui| {
-            ui.label(highlighted(ui, page.text, &matches, false, false));
-        });
+        .max_height(110.0);
+    // A single source line can wrap below the reader's viewport. Reveal the
+    // first highlight on delivery, without fighting subsequent manual scrolling.
+    if just_loaded
+        && at_preview_line
+        && let Some(first) = matches.first()
+    {
+        let index = page.text[..first.start].chars().count();
+        let row = galley.pos_from_cursor(egui::text::CCursor::new(index));
+        area = area.vertical_scroll_offset((row.top() - row.height()).max(0.0));
+    }
+    area.show(ui, |ui| {
+        ui.label(galley);
+    });
     jump.map(if original.is_some() {
         UiAction::ShowOriginalExcerpt
     } else {

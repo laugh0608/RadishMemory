@@ -13,6 +13,20 @@ fn note(title: &str, body: &str) -> Command {
     )
 }
 
+fn corrected_note(
+    mut run: impl FnMut(Command) -> Snapshot,
+    title: &str,
+    draft: &str,
+    body: &str,
+) -> Snapshot {
+    let draft = ok(run(note(title, draft))).view.unwrap();
+    ok(run(Command::CorrectNote(
+        draft.selected_lineage_id().unwrap().clone(),
+        draft.selected_source_id().unwrap().clone(),
+        body.into(),
+    )))
+}
+
 fn search(harness: &mut Harness, query: &str) -> Command {
     harness.app.search_query = query.into();
     harness.click("Search").drop_without_applying_deltas();
@@ -208,7 +222,7 @@ fn search_citation_opens_a_late_fragment_and_withdraws_stale_text_in_both_body_m
         harness.results.send(searched).unwrap();
         assert_search_cleared(&mut harness, "second-tail-context");
 
-        let stale = engine.execute(Command::SelectResult(lineage, source, fragment));
+        let stale = engine.execute(Command::SelectResult(lineage, source, fragment, None));
         assert_eq!(
             stale.error.as_ref().unwrap().reason(),
             crate::DesktopErrorReason::SelectionInvalid
@@ -289,6 +303,12 @@ fn new_libraries_highlight_submitted_terms_and_open_the_verified_late_hit() {
         let preview = format!("…{}请到松风廊北门报到。", "前文".repeat(15));
         assert_eq!(highlighted_parts(&frame, &preview), ["松风廊"]);
         frame.drop_without_applying_deltas();
+        h.click(&preview).drop_without_applying_deltas();
+        let opened = ok(engine.execute(h.commands.try_recv().unwrap()));
+        let excerpt = opened.view.as_ref().unwrap().selected_excerpt().unwrap();
+        assert_eq!(excerpt.text, &preview["…".len()..]);
+        assert_eq!(excerpt.start, prefix.len() - "前文".len() * 15);
+        h.results.send(opened).unwrap();
         h.click("Add to comparison").drop_without_applying_deltas();
         let compared = ok(engine.execute(h.commands.try_recv().unwrap()));
         let card = compared.view.as_ref().unwrap().comparison()[0]
@@ -764,6 +784,192 @@ fn equally_long_previews_show_whose_instructions_precede_a_late_station_hit() {
 }
 
 #[test]
+fn second_result_keeps_the_unmatched_line_when_paging_then_opening_the_original() {
+    let title = "清漪版画节｜芦湾站器材交接记录";
+    let other = "清漪版画节｜浮桥站器材交接记录";
+    let line = "芦湾站的海棠印章盒交到玉兰廊。请勿交给浮桥站。";
+    let condition = "若现场无人，存入 37 号柜，钥匙投入白鹭信箱。";
+    let end = format!("{line}\n{condition}\n");
+    let header = "芦湾站和浮桥站各领一套海棠印章盒。";
+    let body = |lead: &str, tail: &str| {
+        let first = format!("{header}{lead}\n");
+        format!(
+            "{first}{}\n{tail}",
+            "纸".repeat(399 - first.chars().count())
+        )
+    };
+    let target = body("本站物品按小组编号分别保管。", &end);
+    let distractor = body(
+        "与芦湾站的海棠印章盒分开保管。",
+        "浮桥站的海棠印章盒交到紫藤架。请勿交给芦湾站。\n若现场无人，存入 62 号柜，钥匙投入翠鸟信箱。\n",
+    );
+    assert_eq!(target.len(), distractor.len());
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let mut h = Harness::new();
+        for (name, content) in [(title, &target), (other, &distractor)] {
+            let saved = corrected_note(
+                |c| engine.execute(c),
+                name,
+                "按旧安排使用 16 号柜。",
+                content,
+            );
+            h.results.send(saved).unwrap();
+            h.frame(false, vec![]).drop_without_applying_deltas();
+        }
+        let found = ok(engine.execute(search(&mut h, "芦湾站 海棠印章盒")));
+        let hits = found.view.as_ref().unwrap().search_results();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[1].title().unwrap().as_str(), title);
+        let id = hits[1].source_id().clone();
+        h.results.send(found).unwrap();
+        let preview = visible_text(&mut h);
+        assert!(preview.contains(line) && !preview.contains("若现场无人"));
+        let label = format!("{title} · v2 · bytes 0..{}", target.len());
+        h.click(&label).drop_without_applying_deltas();
+        let selected = ok(engine.execute(h.commands.try_recv().unwrap()));
+        let first = selected.view.as_ref().unwrap().selected_excerpt().unwrap();
+        assert_eq!(first.result.source_id(), &id);
+        assert!(!first.text.contains(condition));
+        h.results.send(selected).unwrap();
+        h.click("继续阅读 · Next").drop_without_applying_deltas();
+        let frame = h.frame(false, vec![]);
+        assert_eq!(highlighted_parts(&frame, &end), ["芦湾站", "海棠印章盒"]);
+        let text = painted_text(&frame);
+        assert!(text.contains("已打开摘录 · v2"));
+        assert!(!text.contains("翠鸟信箱") && !text.contains("16 号柜"));
+        frame.drop_without_applying_deltas();
+        h.click("View original").drop_without_applying_deltas();
+        let original = ok(engine.execute(h.commands.try_recv().unwrap()));
+        let source = original.original.as_ref().unwrap().params();
+        assert_eq!(source.source_id, id);
+        assert_eq!(&source.content.as_str()[original.original_offset..], end);
+    }
+}
+
+#[test]
+fn long_wrapped_preview_reveals_the_highlight_without_moving_the_line_start() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    let mut h = Harness::new();
+    h.viewport_size = egui::vec2(980.0, 940.0);
+    ok(engine.execute(Command::OpenPlain));
+    let lead = "前文".repeat(165);
+    let line = format!("{lead}集合地点在东门。");
+    let body = format!("{line}\n带上工牌。");
+    h.results
+        .send(ok(engine.execute(note("值班", &body))))
+        .unwrap();
+    let found = ok(engine.execute(search(&mut h, "集合")));
+    h.results.send(found).unwrap();
+    h.click(&line).drop_without_applying_deltas();
+    for label in ["已打开摘录", "已打开原文"] {
+        let opened = ok(engine.execute(h.commands.try_recv().unwrap()));
+        assert_eq!(
+            opened
+                .view
+                .as_ref()
+                .unwrap()
+                .selected_excerpt()
+                .unwrap()
+                .start,
+            0
+        );
+        h.results.send(opened).unwrap();
+        for _ in 0..2 {
+            let frame = h.frame(false, vec![]);
+            let text = painted_text(&frame);
+            assert!(text.contains(label) && text.contains("已定位到命中行"));
+            let (clip, pos) = frame
+                .shapes
+                .iter()
+                .find_map(|shape| {
+                    let egui::epaint::Shape::Text(t) = &shape.shape else {
+                        return None;
+                    };
+                    if t.galley.text() != body {
+                        return None;
+                    }
+                    let cursor = egui::text::CCursor::new(lead.chars().count());
+                    Some((
+                        shape.clip_rect,
+                        t.pos + t.galley.pos_from_cursor(cursor).center().to_vec2(),
+                    ))
+                })
+                .unwrap();
+            assert!(clip.contains(pos), "highlight {pos:?} outside {clip:?}");
+            frame.drop_without_applying_deltas();
+        }
+        if label == "已打开摘录" {
+            h.click("View original").drop_without_applying_deltas();
+        }
+    }
+    h.no_command();
+}
+
+#[test]
+fn clicking_the_second_results_late_line_skips_intervening_pages_in_both_body_modes() {
+    let first = "芦湾站与浮桥站各领一套海棠印章盒。";
+    let line = "清漪版画节，芦湾站的海棠印章盒交到玉兰廊。";
+    let end = format!("{line}\r\n如无人值守，请用 37 号柜。");
+    let prefix = format!("{first}\r\n{}\r\n", "纸🌉".repeat(700));
+    let target = format!("{prefix}{end}");
+    let other = format!(
+        "{prefix}浮桥站的海棠印章盒交到紫藤架，请与芦湾站的海棠印章盒分开。\r\n如无人值守，请用 62 号柜。"
+    );
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let saved = corrected_note(|c| engine.execute(c), "芦湾站", "旧安排", &target);
+        let id = saved.view.unwrap().selected_source_id().unwrap().clone();
+        let mut h = Harness::new();
+        h.results
+            .send(ok(engine.execute(note("浮桥站", &other))))
+            .unwrap();
+        let found = ok(engine.execute(search(&mut h, "芦湾站 海棠印章盒")));
+        let hits = found.view.as_ref().unwrap().search_results();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[1].source_id(), &id);
+        h.results.send(found).unwrap();
+        let text = visible_text(&mut h);
+        assert!(text.contains("点击高亮行定位正文") && !text.contains("37 号柜"));
+        h.app.search_query = "未提交的草稿".into();
+        h.click(&format!("{line}…")).drop_without_applying_deltas();
+        assert_search_cleared(&mut h, line);
+        let selected = ok(engine.execute(h.commands.try_recv().unwrap()));
+        let hit = selected.view.as_ref().unwrap().selected_excerpt().unwrap();
+        assert_eq!(hit.result.source_id(), &id);
+        assert_eq!(hit.start, prefix.len());
+        assert_eq!(hit.text, end);
+        assert!(hit.previous.is_some() && hit.next.is_none());
+        h.results.send(selected).unwrap();
+        let frame = h.frame(false, vec![]);
+        assert_eq!(highlighted_parts(&frame, &end), ["芦湾站", "海棠印章盒"]);
+        assert!(!painted_text(&frame).contains("62 号柜"));
+        frame.drop_without_applying_deltas();
+        h.click("View original").drop_without_applying_deltas();
+        let original = ok(engine.execute(h.commands.try_recv().unwrap()));
+        assert_eq!(original.original_offset, prefix.len());
+        assert_eq!(original.original.as_ref().unwrap().params().source_id, id);
+        h.results.send(original).unwrap();
+        let text = visible_text(&mut h);
+        assert!(text.contains("已打开原文 · v2") && text.contains("37 号柜"));
+        h.no_command();
+    }
+}
+
+#[test]
 fn similar_current_notes_keep_their_own_highlights_and_originals_when_switching() {
     let event = "澄江风筝节周日试飞";
     let common = format!("{event}，青石营地和柳岸营地都使用云纹线盘。");
@@ -785,14 +991,12 @@ fn similar_current_notes_keep_their_own_highlights_and_originals_when_switching(
         }
         let mut h = Harness::new();
         for (name, body) in [(title, &target), (other_title, &other)] {
-            let draft = ok(engine.execute(note(name, &format!("{common}旧交接处。"))))
-                .view
-                .unwrap();
-            let current = ok(engine.execute(Command::CorrectNote(
-                draft.selected_lineage_id().unwrap().clone(),
-                draft.selected_source_id().unwrap().clone(),
-                body.clone(),
-            )));
+            let current = corrected_note(
+                |c| engine.execute(c),
+                name,
+                &format!("{common}旧交接处。"),
+                body,
+            );
             h.results.send(current).unwrap();
             h.frame(false, vec![]).drop_without_applying_deltas();
         }

@@ -13,16 +13,58 @@ pub(crate) struct SearchPreview {
 #[derive(Clone)]
 pub(crate) struct PreviewPart {
     pub bytes: Range<usize>,
-    // Relative to this slice, never to a concatenation containing ellipses.
+    pub lines: Vec<PreviewLine>,
+}
+
+#[derive(Clone)]
+pub(crate) struct PreviewLine {
+    // The line is relative to the fragment. Highlights are relative to this line.
+    pub bytes: Range<usize>,
     pub matches: Vec<Range<usize>>,
 }
 
 impl SearchPreview {
-    pub(super) fn first_body_match(&self) -> Option<usize> {
-        self.body
-            .iter()
-            .find_map(|part| part.matches.first().map(|hit| part.bytes.start + hit.start))
+    fn lines(&self) -> impl Iterator<Item = &PreviewLine> {
+        self.body.iter().flat_map(|part| &part.lines)
     }
+
+    pub(crate) fn first_body_match(&self) -> Option<usize> {
+        self.lines()
+            .find_map(|line| line.matches.first().map(|hit| line.bytes.start + hit.start))
+    }
+
+    pub(super) fn has_hit_line(&self, start: usize) -> bool {
+        self.lines()
+            .any(|line| line.bytes.start == start && !line.matches.is_empty())
+    }
+}
+
+// Split only at source line endings. Wrapping and the UI's ellipses must never
+// change which bytes a click will open. A clipped line starts at its visible edge.
+fn preview_part(text: &str, bytes: Range<usize>, terms: &[&str]) -> PreviewPart {
+    let slice = &text[bytes.clone()];
+    let mut hits = matches(slice, terms).into_iter().peekable();
+    let mut lines = Vec::new();
+    let mut start = 0;
+    while start < slice.len() {
+        let end = slice[start..]
+            .find(['\r', '\n'])
+            .map_or(slice.len(), |i| start + i);
+        let matches = std::iter::from_fn(|| hits.next_if(|hit| hit.start < end))
+            .map(|hit| hit.start - start..hit.end - start)
+            .collect();
+        lines.push(PreviewLine {
+            bytes: bytes.start + start..bytes.start + end,
+            matches,
+        });
+        start = end
+            + if slice[end..].starts_with("\r\n") {
+                2
+            } else {
+                1
+            };
+    }
+    PreviewPart { bytes, lines }
 }
 
 fn terms(query: &str) -> Vec<&str> {
@@ -48,10 +90,7 @@ pub(super) fn previews(query: &str, results: &[SourceSearchResult]) -> Vec<Searc
             let content = hit.content().as_str();
             let body = preview_ranges(content, &terms, hit.match_kind())
                 .into_iter()
-                .map(|bytes| PreviewPart {
-                    matches: matches(&content[bytes.clone()], &terms),
-                    bytes,
-                })
+                .map(|bytes| preview_part(content, bytes, &terms))
                 .collect();
             SearchPreview {
                 title_matches: matches(title, &terms),
@@ -209,6 +248,27 @@ mod tests {
             ["灯灯灯", "API"]
         );
         assert!(matches("café", &["cafe"]).is_empty());
+    }
+
+    #[test]
+    fn repeated_lines_keep_distinct_utf8_positions_across_mixed_line_endings() {
+        let line = "🌉集合";
+        let text = format!("前缀{line}\r\n\n空白\r{line}\n{line}");
+        let preview = SearchPreview {
+            title_matches: vec![],
+            body: vec![preview_part(&text, "前缀".len()..text.len(), &["集合"])],
+        };
+        let starts: Vec<_> = text.match_indices(line).map(|(i, _)| i).collect();
+        assert_eq!(preview.first_body_match(), text.find("集合"));
+        assert_eq!(preview.lines().count(), 5);
+        for offset in 0..=text.len() {
+            assert_eq!(preview.has_hit_line(offset), starts.contains(&offset));
+        }
+        for row in preview.lines().filter(|r| !r.matches.is_empty()) {
+            let content = &text[row.bytes.clone()];
+            assert_eq!(content, line);
+            assert_eq!(&content[row.matches[0].clone()], "集合");
+        }
     }
 
     #[test]

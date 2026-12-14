@@ -35,7 +35,7 @@ pub(crate) enum Command {
     CatalogPage(u64),
     SelectLineage(Identifier),
     SelectVersion(Identifier),
-    SelectResult(Identifier, Identifier, Identifier),
+    SelectResult(Identifier, Identifier, Identifier, Option<usize>),
     OpenSearchSource(Identifier, usize),
     AddComparison(Identifier),
     RemoveComparison(Identifier),
@@ -403,7 +403,8 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
         }
         if matches!(
             command,
-            Command::OpenSearchSource(..)
+            Command::SelectResult(..)
+                | Command::OpenSearchSource(..)
                 | Command::AddComparison(_)
                 | Command::RemoveComparison(_)
                 | Command::RefreshComparison
@@ -645,11 +646,13 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
             Command::CatalogPage(offset) => self.controller()?.show_catalog_page(offset)?,
             Command::SelectLineage(id) => self.controller()?.select_lineage(&id)?,
             Command::SelectVersion(id) => self.controller()?.select_source_version(&id)?,
-            Command::SelectResult(lineage, source, fragment) => {
-                if !self
-                    .controller()?
-                    .select_search_result(&lineage, &source, &fragment)?
-                {
+            Command::SelectResult(lineage, source, fragment, preview_start) => {
+                if !self.controller()?.select_search_result(
+                    &lineage,
+                    &source,
+                    &fragment,
+                    preview_start,
+                )? {
                     snapshot.message = Some(SOURCE_CHANGED.into());
                 }
             }

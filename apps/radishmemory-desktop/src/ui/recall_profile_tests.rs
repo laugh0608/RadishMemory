@@ -582,6 +582,60 @@ fn activate_result_from_keyboard(harness: &mut Harness, label: &str) -> Command 
 }
 
 #[test]
+fn keyboard_opens_a_specific_hit_line_and_refreshes_a_stale_line_without_jumping() {
+    use egui::accesskit::Role;
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    let prefix = "集合通知\r\n🌉沿河步行。\r\n";
+    let last = "晚班集合在东门。";
+    let saved = ok(engine.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("值班笔记").unwrap()),
+        format!("{prefix}{last}\n带工牌。"),
+    )));
+    let view = saved.view.unwrap();
+    let lineage = view.selected_lineage_id().unwrap().clone();
+    let source = view.selected_source_id().unwrap().clone();
+    let mut h = Harness::new();
+    h.context.enable_accesskit();
+    h.results
+        .send(ok(engine.execute(Command::Search("集合".into()))))
+        .unwrap();
+    h.click("🌉沿河步行。").drop_without_applying_deltas();
+    h.no_command();
+    let selected = ok(engine.execute(activate_result_from_keyboard(&mut h, last)));
+    let hit = selected.view.as_ref().unwrap().selected_excerpt().unwrap();
+    assert_eq!(hit.start, prefix.len());
+    assert_eq!(hit.text, "晚班集合在东门。\n带工牌。");
+    h.results.send(selected).unwrap();
+    assert_focus(&mut h, Role::Button, "View original");
+    let original = ok(engine.execute(enter(&mut h)));
+    assert_eq!(original.original_offset, prefix.len());
+    h.results.send(original).unwrap();
+
+    let mut writer = fixture.engine();
+    ok(writer.execute(Command::OpenPlain));
+    let updated = "新集合点在西门。";
+    ok(writer.execute(Command::CorrectNote(lineage, source, updated.into())));
+    let refreshed = ok(engine.execute(activate_result_from_keyboard(&mut h, last)));
+    assert!(refreshed.original.is_none());
+    assert!(
+        refreshed
+            .view
+            .as_ref()
+            .unwrap()
+            .selected_excerpt()
+            .is_none()
+    );
+    h.results.send(refreshed).unwrap();
+    let title = format!("值班笔记 · v2 · bytes 0..{}", updated.len());
+    assert_focus(&mut h, Role::Link, &title);
+    let text = test_support::painted_text(&h.frame(false, vec![]));
+    assert!(text.contains(updated) && !text.contains(last));
+}
+
+#[test]
 fn keyboard_opens_only_current_title_hits_before_and_after_external_correction() {
     for encrypted in [false, true] {
         check_keyboard_correction(encrypted);

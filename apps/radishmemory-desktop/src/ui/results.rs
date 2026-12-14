@@ -1,0 +1,145 @@
+use super::{
+    LibraryView, ResultFocus, Snapshot, UiAction, comparison, highlighted, keyboard_activation,
+};
+use crate::controller::SearchPreview;
+use eframe::egui;
+use radishmemory_application::{RecallProfile, SourceMatchKind, SourceSearchResult};
+
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    view: &LibraryView,
+    state: &Snapshot,
+    focus: Option<ResultFocus<'_>>,
+    action: &mut Option<UiAction>,
+) {
+    ui.horizontal_wrapped(|ui| {
+        ui.heading("Search results");
+        if view
+            .search_previews()
+            .any(|(hit, preview)| !hit.title_only() && preview.first_body_match().is_some())
+        {
+            ui.small("点击高亮行定位正文");
+        }
+    });
+    if view.search_results().is_empty() {
+        ui.label("No local search results to show.");
+        return;
+    }
+
+    egui::ScrollArea::vertical()
+        .id_salt("search-results")
+        .show(ui, |ui| {
+            let active = view
+                .selected_excerpt()
+                .map(|excerpt| excerpt.result.fragment_id());
+            for (result, preview) in view.search_previews() {
+                let mut frame = egui::Frame::group(ui.style());
+                if active == Some(result.fragment_id()) {
+                    frame = frame.stroke(ui.visuals().selection.stroke);
+                }
+                frame.show(ui, |ui| {
+                    let title_matches = if state.recall_profile == Some(RecallProfile::HanPhraseV2)
+                    {
+                        preview.title_matches.as_slice()
+                    } else {
+                        &[]
+                    };
+                    let label = format!(
+                        "{} · v{} · bytes {}..{}",
+                        super::source_label(result.title()),
+                        result.version().get(),
+                        result.byte_start(),
+                        result.byte_end()
+                    );
+                    let title = highlighted(ui, &label, title_matches, false, false);
+                    let restore =
+                        matches!(focus, Some(ResultFocus::Link(id)) if id == result.fragment_id());
+                    if let Some(open) = result_link(ui, title, result, None, restore) {
+                        *action = Some(open);
+                    }
+                    match result.match_kind() {
+                        SourceMatchKind::Title => {
+                            ui.small("Title match");
+                        }
+                        SourceMatchKind::TitleAndBody => {
+                            ui.small("Title + text match");
+                        }
+                        SourceMatchKind::Body => {}
+                    }
+                    if preview.body.len() > 1 {
+                        ui.strong("仅显示命中片段");
+                    } else if preview
+                        .body
+                        .last()
+                        .is_some_and(|part| part.bytes.end < result.content().as_str().len())
+                    {
+                        ui.strong("预览还有下文，点击标题阅读");
+                    }
+                    comparison::add_button(ui, view, result, state.holds_original, action);
+                    ui.scope(|ui| show_preview(ui, result, preview, action));
+                    ui.small(format!(
+                        "source {} · fragment {}",
+                        result.source_id().as_str(),
+                        result.fragment_id().as_str()
+                    ));
+                });
+                ui.add_space(6.0);
+            }
+        });
+}
+
+fn show_preview(
+    ui: &mut egui::Ui,
+    result: &SourceSearchResult,
+    preview: &SearchPreview,
+    action: &mut Option<UiAction>,
+) {
+    let body = result.content().as_str();
+    ui.visuals_mut().hyperlink_color = ui.visuals().text_color();
+    ui.spacing_mut().item_spacing.y = 0.0;
+    for (index, part) in preview.body.iter().enumerate() {
+        if index > 0 {
+            ui.weak("…");
+        }
+        for (i, line) in part.lines.iter().enumerate() {
+            let before = index == 0 && i == 0 && part.bytes.start > 0;
+            let after = index + 1 == preview.body.len()
+                && i + 1 == part.lines.len()
+                && part.bytes.end < body.len();
+            let job = highlighted(ui, &body[line.bytes.clone()], &line.matches, before, after);
+            if result.title_only() || line.matches.is_empty() {
+                ui.label(job);
+            } else if let Some(open) = result_link(ui, job, result, Some(line.bytes.start), false) {
+                *action = Some(open);
+            }
+        }
+    }
+}
+
+fn result_link(
+    ui: &mut egui::Ui,
+    text: egui::text::LayoutJob,
+    result: &SourceSearchResult,
+    preview_start: Option<usize>,
+    restore_focus: bool,
+) -> Option<UiAction> {
+    let link = ui.link(text);
+    // egui 0.36 paints selectable links as AccessKit labels. Keep text selection
+    // while exposing the same link action for titles and individual hit lines.
+    ui.ctx().accesskit_node_builder(link.id, |node| {
+        node.set_role(egui::accesskit::Role::Link);
+    });
+    if restore_focus && link.enabled() {
+        link.request_focus();
+    }
+    if link.gained_focus() {
+        link.scroll_to_me(None);
+    }
+    link.clicked().then(|| UiAction::SelectSearchResult {
+        lineage_id: result.lineage_id().clone(),
+        source_id: result.source_id().clone(),
+        fragment_id: result.fragment_id().clone(),
+        preview_start,
+        keyboard: keyboard_activation(&link),
+    })
+}

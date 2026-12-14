@@ -308,7 +308,19 @@ impl RadishMemoryApp {
                 lineage_id,
                 source_id,
                 fragment_id,
-            } => self.send(Command::SelectResult(lineage_id, source_id, fragment_id)),
+                preview_start,
+                keyboard,
+            } => {
+                if keyboard {
+                    self.pending_result_focus = Some(lineage_id.clone());
+                }
+                self.send(Command::SelectResult(
+                    lineage_id,
+                    source_id,
+                    fragment_id,
+                    preview_start,
+                ));
+            }
             UiAction::ShowFragmentExcerpt(offset) => {
                 if let Some(view) = &mut self.controller {
                     view.show_fragment_excerpt(offset);
@@ -687,7 +699,7 @@ impl RadishMemoryApp {
                         ));
                     }
                     if let Some(jump) = reading::show(content_ui, controller,
-                        self.state.original.as_ref(), self.original_offset) {
+                        self.state.original.as_ref(), self.original_offset, was_busy && !busy) {
                         action = Some(jump);
                     }
                 } else {
@@ -698,78 +710,7 @@ impl RadishMemoryApp {
 
                 content_ui.add_space(16.0);
                 content_ui.separator();
-                content_ui.heading("Search results");
-                if controller.search_results().is_empty() {
-                    content_ui.label("No local search results to show.");
-                } else {
-                    egui::ScrollArea::vertical().id_salt("search-results").show(content_ui, |ui| {
-                        let active = controller.selected_excerpt().map(|excerpt| excerpt.result.fragment_id());
-                        for (result, preview) in controller.search_previews() {
-                            let mut frame = egui::Frame::group(ui.style());
-                            if active == Some(result.fragment_id()) {
-                                frame = frame.stroke(ui.visuals().selection.stroke);
-                            }
-                            frame.show(ui, |ui| {
-                                let title_matches = if self.state.recall_profile == Some(radishmemory_application::RecallProfile::HanPhraseV2) {
-                                    preview.title_matches.as_slice()
-                                } else {
-                                    &[]
-                                };
-                                let label = format!("{} · v{} · bytes {}..{}",
-                                    source_label(result.title()), result.version().get(),
-                                    result.byte_start(), result.byte_end());
-                                let link = ui.link(highlighted(ui, &label, title_matches, false, false));
-                                // egui 0.36 paints selectable links as AccessKit labels.
-                                // Keep text selection while restoring the existing link action.
-                                ui.ctx().accesskit_node_builder(link.id, |node| {
-                                    node.set_role(egui::accesskit::Role::Link);
-                                });
-                                if matches!(focus, Some(ResultFocus::Link(id)) if id == result.fragment_id()) && link.enabled() {
-                                    link.request_focus();
-                                }
-                                if link.gained_focus() {
-                                    link.scroll_to_me(None);
-                                }
-                                if link.clicked() {
-                                    if keyboard_activation(&link) {
-                                        self.pending_result_focus = Some(result.lineage_id().clone());
-                                    }
-                                    action = Some(UiAction::SelectSearchResult {
-                                        lineage_id: result.lineage_id().clone(),
-                                        source_id: result.source_id().clone(),
-                                        fragment_id: result.fragment_id().clone(),
-                                    });
-                                }
-                                match result.match_kind() {
-                                    radishmemory_application::SourceMatchKind::Title => {ui.small("Title match");}
-                                    radishmemory_application::SourceMatchKind::TitleAndBody => {ui.small("Title + text match");}
-                                    radishmemory_application::SourceMatchKind::Body => {}
-                                }
-                                let body = result.content().as_str();
-                                if preview.body.len() > 1 {
-                                    ui.strong("仅显示命中片段，点击标题查看上下文");
-                                } else if preview.body.last().is_some_and(|part| part.bytes.end < body.len()) {
-                                    ui.strong("预览还有下文，点击标题阅读");
-                                }
-                                comparison::add_button(ui, controller, result, self.state.holds_original, &mut action);
-                                for (index, part) in preview.body.iter().enumerate() {
-                                    if index > 0 {
-                                        ui.weak("…");
-                                    }
-                                    ui.label(highlighted(ui, &body[part.bytes.clone()], &part.matches,
-                                        index == 0 && part.bytes.start > 0,
-                                        index + 1 == preview.body.len() && part.bytes.end < body.len()));
-                                }
-                                ui.small(format!(
-                                    "source {} · fragment {}",
-                                    result.source_id().as_str(),
-                                    result.fragment_id().as_str()
-                                ));
-                            });
-                            ui.add_space(6.0);
-                        }
-                    });
-                }
+                results::show(content_ui, controller, &self.state, focus, &mut action);
 
                 if let Some(evidence) = &self.last_deletion {
                     content_ui.add_space(16.0);
@@ -1040,6 +981,7 @@ fn render_note_editor(
 mod comparison;
 mod question;
 mod reading;
+mod results;
 
 #[cfg(test)]
 mod catalog_tests;
@@ -1211,6 +1153,8 @@ enum UiAction {
         lineage_id: Identifier,
         source_id: Identifier,
         fragment_id: Identifier,
+        preview_start: Option<usize>,
+        keyboard: bool,
     },
     ShowFragmentExcerpt(usize),
     ShowOriginalExcerpt(usize),

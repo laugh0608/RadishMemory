@@ -81,6 +81,7 @@ fn encrypted_title_search_round_trip_counts_each_authenticated_action() {
             hit.lineage_id().clone(),
             source.clone(),
             hit.fragment_id().clone(),
+            None,
         ),
         1,
     )
@@ -106,6 +107,77 @@ fn encrypted_title_search_round_trip_counts_each_authenticated_action() {
 }
 
 #[test]
+fn preview_line_requires_a_visible_hit_and_revalidates_it_before_delivery() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ready(&mut engine);
+    let prefix = "普通行\r\n";
+    let text = format!("{prefix}🌉东门集合");
+    ok(engine.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("值班表").unwrap()),
+        text.clone(),
+    )));
+    for (query, start) in [
+        ("集合", 0),                          // visible, but not a hit
+        ("集合", prefix.len() + 1),           // inside a UTF-8 character
+        ("集合", text.find("集合").unwrap()), // inside the line
+        ("集合", usize::MAX),
+        ("值班表", 0), // title only
+    ] {
+        ok(engine.execute(Command::Refresh));
+        let view = ok(engine.execute(Command::Search(query.into())))
+            .view
+            .unwrap();
+        let hit = &view.search_results()[0];
+        let loads = fixture.provider.key_loads();
+        let failed = engine.execute(Command::SelectResult(
+            hit.lineage_id().clone(),
+            hit.source_id().clone(),
+            hit.fragment_id().clone(),
+            Some(start),
+        ));
+        assert_eq!(
+            failed.error.unwrap().reason(),
+            DesktopErrorReason::SelectionInvalid
+        );
+        assert!(failed.view.is_none() && failed.original.is_none());
+        assert_eq!(fixture.provider.key_loads(), loads);
+    }
+    ok(engine.execute(Command::Refresh));
+    let view = ok(engine.execute(Command::Search("集合".into())))
+        .view
+        .unwrap();
+    let hit = &view.search_results()[0];
+    let loads = fixture.provider.key_loads();
+    fixture
+        .provider
+        .fail_on_key_load_with(loads + 1, SourceVaultErrorCode::KeyStoreDenied);
+    let select = || {
+        Command::SelectResult(
+            hit.lineage_id().clone(),
+            hit.source_id().clone(),
+            hit.fragment_id().clone(),
+            Some(prefix.len()),
+        )
+    };
+    let denied = engine.execute(select());
+    assert_eq!(
+        denied
+            .error
+            .unwrap()
+            .application_failure()
+            .unwrap()
+            .vault_code(),
+        Some(SourceVaultErrorCode::KeyStoreDenied)
+    );
+    assert!(denied.original.is_none() && denied.view.is_none() && denied.recall_profile.is_none());
+    let stale = engine.execute(select());
+    assert!(stale.error.is_some() && stale.view.is_none());
+    assert_eq!(fixture.provider.key_loads(), loads + 1);
+}
+
+#[test]
 fn search_source_rejects_another_fragment_and_invalid_utf8_positions() {
     let fixture = Fixture::new();
     let mut engine = fixture.engine();
@@ -125,6 +197,7 @@ fn search_source_rejects_another_fragment_and_invalid_utf8_positions() {
             first.lineage_id().clone(),
             first.source_id().clone(),
             first.fragment_id().clone(),
+            None,
         )));
         let hit = if start == 0 { other } else { first };
         let result = engine.execute(Command::OpenSearchSource(hit.fragment_id().clone(), start));
