@@ -90,9 +90,12 @@ fn encrypted_title_search_round_trip_counts_each_authenticated_action() {
     assert_eq!(excerpt.result.source_id(), &source);
     assert_eq!(excerpt.byte_start as usize, BODY.find("文件名").unwrap());
     assert_eq!(excerpt.text, &BODY[excerpt.byte_start as usize..]);
-    let original = run(Command::ReadOriginal { edit: false }, 1)
-        .original
-        .unwrap();
+    let opened = run(
+        Command::OpenSearchSource(hit.fragment_id().clone(), excerpt.start),
+        1,
+    );
+    assert_eq!(opened.original_offset, BODY.find("文件名").unwrap());
+    let original = opened.original.unwrap();
     assert_eq!(original.params().source_id, source);
     assert_eq!(original.params().content.as_str(), BODY);
     let restored = run(Command::ChangeRecallProfile(HanPhraseV1), 3);
@@ -100,6 +103,38 @@ fn encrypted_title_search_round_trip_counts_each_authenticated_action() {
     assert!(restored.view.unwrap().search_results().is_empty());
     assert!(run(search(), 1).view.unwrap().search_results().is_empty());
     assert_eq!(fixture.provider.key_creations(), 1);
+}
+
+#[test]
+fn search_source_rejects_another_fragment_and_invalid_utf8_positions() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    for text in ["东门集合", "西门集合"] {
+        ok(engine.execute(Command::SaveNote(NoteFormat::Text, None, text.into())));
+    }
+    for start in [0, 1, "东门集合".len(), usize::MAX] {
+        ok(engine.execute(Command::Refresh));
+        let results = ok(engine.execute(Command::Search("集合".into())))
+            .view
+            .unwrap();
+        let [first, other] = results.search_results() else {
+            panic!("expected two distinct sources");
+        };
+        ok(engine.execute(Command::SelectResult(
+            first.lineage_id().clone(),
+            first.source_id().clone(),
+            first.fragment_id().clone(),
+        )));
+        let hit = if start == 0 { other } else { first };
+        let result = engine.execute(Command::OpenSearchSource(hit.fragment_id().clone(), start));
+        assert_eq!(
+            result.error.unwrap().reason(),
+            DesktopErrorReason::SelectionInvalid
+        );
+        assert!(result.view.is_none() && result.original.is_none());
+        assert_eq!(result.original_offset, 0);
+    }
 }
 
 fn assert_rejected(snapshot: Snapshot, code: SourceVaultErrorCode) {

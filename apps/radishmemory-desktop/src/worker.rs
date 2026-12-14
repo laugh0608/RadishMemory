@@ -36,6 +36,7 @@ pub(crate) enum Command {
     SelectLineage(Identifier),
     SelectVersion(Identifier),
     SelectResult(Identifier, Identifier, Identifier),
+    OpenSearchSource(Identifier, usize),
     AddComparison(Identifier),
     RemoveComparison(Identifier),
     RefreshComparison,
@@ -402,7 +403,8 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
         }
         if matches!(
             command,
-            Command::AddComparison(_)
+            Command::OpenSearchSource(..)
+                | Command::AddComparison(_)
                 | Command::RemoveComparison(_)
                 | Command::RefreshComparison
                 | Command::OpenComparisonSource(_)
@@ -648,6 +650,16 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                     .controller()?
                     .select_search_result(&lineage, &source, &fragment)?
                 {
+                    snapshot.message = Some(SOURCE_CHANGED.into());
+                }
+            }
+            Command::OpenSearchSource(id, start) => {
+                if let Some((original, offset)) =
+                    self.controller()?.open_search_source(&id, start)?
+                {
+                    snapshot.original = Some(original);
+                    snapshot.original_offset = offset;
+                } else {
                     snapshot.message = Some(SOURCE_CHANGED.into());
                 }
             }

@@ -1,5 +1,5 @@
-//! Byte ranges in the verified, original strings. Compute on the worker so the
-//! renderer never rescans an entire long note while scrolling the results.
+//! Byte ranges in the verified, original strings. The worker builds result
+//! previews. The reader only needs to scan the currently displayed excerpt.
 use super::{EXCERPT_CHARACTERS, SourceSearchResult};
 use radishmemory_application::{SourceMatchKind, literal_query_terms};
 use std::ops::Range;
@@ -11,13 +11,22 @@ pub(crate) struct SearchPreview {
     pub body_matches: Vec<Range<usize>>,
 }
 
-pub(super) fn previews(query: &str, results: &[SourceSearchResult]) -> Vec<SearchPreview> {
-    let query = query.to_ascii_lowercase();
-    let mut terms: Vec<_> = literal_query_terms(&query)
+fn terms(query: &str) -> Vec<&str> {
+    let mut terms: Vec<_> = literal_query_terms(query)
         .filter(|part| part.chars().any(char::is_alphanumeric))
         .collect();
     terms.sort_unstable();
     terms.dedup();
+    terms
+}
+
+pub(super) fn excerpt_matches(query: &str, text: &str) -> Vec<Range<usize>> {
+    matches(text, &terms(&query.to_ascii_lowercase()))
+}
+
+pub(super) fn previews(query: &str, results: &[SourceSearchResult]) -> Vec<SearchPreview> {
+    let query = query.to_ascii_lowercase();
+    let terms = terms(&query);
     results
         .iter()
         .map(|hit| {

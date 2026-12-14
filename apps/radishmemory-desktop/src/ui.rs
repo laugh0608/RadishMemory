@@ -1,4 +1,4 @@
-use crate::controller::{CATALOG_PAGE_SIZE, LibraryView, QuestionInput, text_excerpt};
+use crate::controller::{CATALOG_PAGE_SIZE, LibraryView, QuestionInput};
 use crate::worker::{Command, SearchQuery, Snapshot, StartupState, Worker};
 use crate::{DesktopError, NativeFilePicker, PickerOutcome};
 use eframe::egui;
@@ -113,26 +113,30 @@ impl RadishMemoryApp {
         self.worker.as_ref().is_some_and(|w| w.busy)
     }
     fn send(&mut self, command: Command) {
+        let reading_original = matches!(
+            &command,
+            Command::OpenSearchSource(..) | Command::ReadOriginal { .. }
+        );
         let changing_encrypted_search =
             self.state.encrypted && matches!(&command, Command::ChangeRecallProfile(_));
         let reauthenticates_view = changing_encrypted_search
             || matches!(&command, Command::OpenEncrypted)
             || (self.state.encrypted && matches!(&command, Command::Refresh));
-        let invalidates_results = matches!(
-            &command,
-            Command::Import(_)
-                | Command::Update(_)
-                | Command::SaveNote(..)
-                | Command::CorrectNote(..)
-                | Command::Delete
-                | Command::RetryOriginal
-                | Command::ResumeDelete(_)
-                | Command::Search(_)
-                | Command::SelectResult(..)
-                | Command::RunLocalAnswer
-                | Command::OpenQuestionSource(_)
-                | Command::ReadOriginal { .. }
-        );
+        let invalidates_results = reading_original
+            || matches!(
+                &command,
+                Command::Import(_)
+                    | Command::Update(_)
+                    | Command::SaveNote(..)
+                    | Command::CorrectNote(..)
+                    | Command::Delete
+                    | Command::RetryOriginal
+                    | Command::ResumeDelete(_)
+                    | Command::Search(_)
+                    | Command::SelectResult(..)
+                    | Command::RunLocalAnswer
+                    | Command::OpenQuestionSource(_)
+            );
         let invalidates_comparison = invalidates_results
             || matches!(
                 &command,
@@ -155,13 +159,13 @@ impl RadishMemoryApp {
             );
         if let Some(worker) = &mut self.worker {
             let result = worker.send(command);
-            if reauthenticates_view {
+            if reauthenticates_view || (reading_original && result.is_err()) {
                 self.controller = None;
                 self.state.recovery_known = false;
                 self.state.abandonment_available = false;
                 self.state.deletion_requests.clear();
             }
-            if result.is_ok() || reauthenticates_view {
+            if result.is_ok() || reauthenticates_view || reading_original {
                 self.state.original = None;
                 self.original_offset = 0;
                 self.refresh_notice = None;
@@ -639,10 +643,15 @@ impl RadishMemoryApp {
                             original.request_focus();
                         }
                         if original.clicked() {
-                            if keyboard_activation(&original) && controller.selected_excerpt().is_some() {
-                                self.pending_result_focus = controller.selected_lineage_id().cloned();
-                            }
-                            action = Some(UiAction::Command(Command::ReadOriginal { edit: false }));
+                            let command = if let Some(excerpt) = controller.selected_excerpt() {
+                                if keyboard_activation(&original) {
+                                    self.pending_result_focus = controller.selected_lineage_id().cloned();
+                                }
+                                Command::OpenSearchSource(excerpt.result.fragment_id().clone(), excerpt.start)
+                            } else {
+                                Command::ReadOriginal { edit: false }
+                            };
+                            action = Some(UiAction::Command(command));
                         }
                         if ui.button("Export selected version…").clicked() {
                             action = Some(UiAction::Export);
@@ -677,56 +686,9 @@ impl RadishMemoryApp {
                             version.media_type()
                         ));
                     }
-                    if let Some(original) = &self.state.original {
-                        let original = original.params();
-                        let start = self.original_offset;
-                        let (text, previous, next) = text_excerpt(original.content.as_str(), start);
-                        content_ui.add_space(8.0);
-                        content_ui.strong("Original text");
-                        content_ui.small(format!("v{} · bytes {}..{} of {}", original.version.get(),
-                            start, start + text.len(), original.content_length));
-                        content_ui.horizontal_wrapped(|ui| {
-                            for (label, offset) in [("Previous page of text", previous), ("Next page of text", next)] {
-                                if ui.add_enabled(offset.is_some(), egui::Button::new(label)).clicked()
-                                    && let Some(offset) = offset
-                                {
-                                    action = Some(UiAction::ShowOriginalExcerpt(offset));
-                                }
-                            }
-                        });
-                        egui::ScrollArea::vertical()
-                            .id_salt(("source-original", original.source_id.as_str(), start))
-                            .max_height(110.0)
-                            .show(content_ui, |ui| { ui.label(text); });
-                    } else if let Some(excerpt) = controller.selected_excerpt() {
-                        content_ui.add_space(8.0);
-                        content_ui.strong("Source fragment").on_hover_text(
-                            "Opens at the literal query text when present. Use the buttons to browse the original fragment.",
-                        );
-                        content_ui.small(format!(
-                            "v{} · excerpt bytes {}..{}",
-                            excerpt.result.version().get(),
-                            excerpt.byte_start,
-                            excerpt.byte_end
-                        ));
-                        content_ui.horizontal_wrapped(|ui| {
-                            for (label, offset) in [
-                                ("Previous excerpt", excerpt.previous),
-                                ("Next excerpt", excerpt.next),
-                            ] {
-                                if ui.add_enabled(offset.is_some(), egui::Button::new(label)).clicked()
-                                    && let Some(offset) = offset
-                                {
-                                    action = Some(UiAction::ShowFragmentExcerpt(offset));
-                                }
-                            }
-                        });
-                        egui::ScrollArea::vertical()
-                            .id_salt(("source-fragment", excerpt.result.fragment_id().as_str(), excerpt.byte_start))
-                            .max_height(110.0)
-                            .show(content_ui, |ui| {
-                                ui.label(excerpt.text);
-                            });
+                    if let Some(jump) = reading::show(content_ui, controller,
+                        self.state.original.as_ref(), self.original_offset) {
+                        action = Some(jump);
                     }
                 } else {
                     content_ui.heading("No managed sources");
@@ -741,8 +703,13 @@ impl RadishMemoryApp {
                     content_ui.label("No local search results to show.");
                 } else {
                     egui::ScrollArea::vertical().id_salt("search-results").show(content_ui, |ui| {
+                        let active = controller.selected_excerpt().map(|excerpt| excerpt.result.fragment_id());
                         for (result, preview) in controller.search_previews() {
-                            ui.group(|ui| {
+                            let mut frame = egui::Frame::group(ui.style());
+                            if active == Some(result.fragment_id()) {
+                                frame = frame.stroke(ui.visuals().selection.stroke);
+                            }
+                            frame.show(ui, |ui| {
                                 let title_matches = if self.state.recall_profile == Some(radishmemory_application::RecallProfile::HanPhraseV2) {
                                     preview.title_matches.as_slice()
                                 } else {
@@ -778,8 +745,11 @@ impl RadishMemoryApp {
                                     radishmemory_application::SourceMatchKind::TitleAndBody => {ui.small("Title + text match");}
                                     radishmemory_application::SourceMatchKind::Body => {}
                                 }
-                                comparison::add_button(ui, controller, result, self.state.holds_original, &mut action);
                                 let body = result.content().as_str();
+                                if preview.body.end < body.len() {
+                                    ui.strong("预览还有下文，点击标题阅读");
+                                }
+                                comparison::add_button(ui, controller, result, self.state.holds_original, &mut action);
                                 ui.label(highlighted(ui, &body[preview.body.clone()], &preview.body_matches,
                                     preview.body.start > 0, preview.body.end < body.len()));
                                 ui.small(format!(
@@ -1061,6 +1031,7 @@ fn render_note_editor(
 
 mod comparison;
 mod question;
+mod reading;
 
 #[cfg(test)]
 mod catalog_tests;

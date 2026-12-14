@@ -56,12 +56,20 @@ struct SelectedFragment {
 }
 
 pub(crate) struct FragmentExcerpt<'a> {
+    query: &'a str,
     pub(crate) result: &'a SourceSearchResult,
     pub(crate) text: &'a str,
+    pub(crate) start: usize,
     pub(crate) byte_start: u64,
     pub(crate) byte_end: u64,
     pub(crate) previous: Option<usize>,
     pub(crate) next: Option<usize>,
+}
+
+impl FragmentExcerpt<'_> {
+    pub(crate) fn matches(&self, text: &str) -> Vec<std::ops::Range<usize>> {
+        search_preview::excerpt_matches(self.query, text)
+    }
 }
 
 impl<R, P: radishmemory_source_vault::LibraryProvider> LibraryController<R, P>
@@ -220,19 +228,7 @@ where
                     && result.fragment_id() == fragment_id
             })
             .ok_or_else(selection_invalid)?;
-        let result = &self.view.search_results[result_index];
-        let evidence = self
-            .library
-            .resolve_source_citations(std::slice::from_ref(result.citation()))
-            .map_err(crate::backend::app_error)?
-            .into_iter()
-            .next()
-            .flatten();
-        // Preserve the query's match kind once the citation and its title are revalidated.
-        let Some(evidence) = evidence
-            .filter(|entry| citation_is_current(entry) && entry.result.title() == result.title())
-        else {
-            self.refresh_changed_sources(Some(lineage_id))?;
+        let Some(evidence) = self.resolve_search_result(result_index)? else {
             return Ok(false);
         };
         let start = self.view.result_start(result_index);
@@ -242,6 +238,51 @@ where
             start,
         });
         Ok(true)
+    }
+
+    pub(crate) fn open_search_source(
+        &mut self,
+        fragment_id: &Identifier,
+        start: usize,
+    ) -> Result<Option<(SourceArtifact, usize)>, DesktopError> {
+        self.require_no_original()?;
+        // Paging only changes the UI's snapshot. Bind its offset to the worker's selection.
+        let selected = self.view.selected_fragment.ok_or_else(selection_invalid)?;
+        let result = &self.view.search_results[selected.result_index];
+        if result.fragment_id() != fragment_id
+            || Some(result.source_id()) != self.view.selected_source_id()
+        {
+            return Err(selection_invalid());
+        }
+        let Some(evidence) = self.resolve_search_result(selected.result_index)? else {
+            return Ok(None);
+        };
+        let opened = self.select_citation_evidence(evidence, start)?;
+        // Only this entry point carries the verified search context into the reader.
+        self.view.selected_fragment = Some(SelectedFragment { start, ..selected });
+        Ok(Some(opened))
+    }
+
+    fn resolve_search_result(
+        &mut self,
+        result_index: usize,
+    ) -> Result<Option<SourceCitationEvidence>, DesktopError> {
+        let result = &self.view.search_results[result_index];
+        let evidence = self
+            .library
+            .resolve_source_citations(std::slice::from_ref(result.citation()))
+            .map_err(crate::backend::app_error)?
+            .into_iter()
+            .next()
+            .flatten();
+        // Preserve the query's match kind once the citation and its title are revalidated.
+        let evidence = evidence
+            .filter(|entry| citation_is_current(entry) && entry.result.title() == result.title());
+        if evidence.is_none() {
+            let lineage = result.lineage_id().clone();
+            self.refresh_changed_sources(Some(&lineage))?;
+        }
+        Ok(evidence)
     }
 
     pub(crate) fn add_to_comparison(
@@ -344,8 +385,14 @@ where
         evidence: SourceCitationEvidence,
         start: usize,
     ) -> Result<(SourceArtifact, usize), DesktopError> {
-        let offset =
-            usize::try_from(evidence.result.byte_start()).map_err(|_| selection_invalid())? + start;
+        let fragment = evidence.result.content().as_str();
+        if start >= fragment.len() || !fragment.is_char_boundary(start) {
+            return Err(selection_invalid());
+        }
+        let offset = usize::try_from(evidence.result.byte_start())
+            .ok()
+            .and_then(|base| base.checked_add(start))
+            .ok_or_else(selection_invalid)?;
         self.view.selected_lineage_id = Some(evidence.result.lineage_id().clone());
         self.view.selected_source_id = Some(evidence.result.source_id().clone());
         self.view.versions = evidence.versions;
@@ -707,8 +754,10 @@ impl LibraryView {
         let content = result.content().as_str();
         let (text, previous, next) = text_excerpt(content, start);
         Some(FragmentExcerpt {
+            query: &self.submitted_query,
             result,
             text,
+            start,
             byte_start: result.byte_start() + start as u64,
             byte_end: result.byte_start() + (start + text.len()) as u64,
             previous,

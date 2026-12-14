@@ -110,7 +110,7 @@ fn search_citation_opens_a_late_fragment_and_withdraws_stale_text_in_both_body_m
             body.len()
         )));
         harness
-            .click("Previous excerpt")
+            .click("上一段 · Back")
             .drop_without_applying_deltas();
         harness.no_command();
         let previous_end = harness
@@ -122,7 +122,9 @@ fn search_citation_opens_a_late_fragment_and_withdraws_stale_text_in_both_body_m
             .unwrap()
             .byte_end;
         assert_eq!(previous_end, prefix.len() as u64);
-        harness.click("Next excerpt").drop_without_applying_deltas();
+        harness
+            .click("继续阅读 · Next")
+            .drop_without_applying_deltas();
         harness.no_command();
         assert!(visible_text(&mut harness).contains("蓝色主题 first-tail-context"));
 
@@ -163,7 +165,9 @@ fn search_citation_opens_a_late_fragment_and_withdraws_stale_text_in_both_body_m
         assert_eq!(excerpt.result.source_id(), &current);
         let first_end = excerpt.byte_end;
         harness.results.send(selected).unwrap();
-        harness.click("Next excerpt").drop_without_applying_deltas();
+        harness
+            .click("继续阅读 · Next")
+            .drop_without_applying_deltas();
         harness.no_command();
         let excerpt = harness
             .app
@@ -174,7 +178,9 @@ fn search_citation_opens_a_late_fragment_and_withdraws_stale_text_in_both_body_m
             .unwrap();
         assert_eq!(excerpt.byte_start, first_end);
         assert!(excerpt.text.ends_with(revised_tail));
-        assert!(visible_text(&mut harness).contains("café second-tail-context"));
+        let text = visible_text(&mut harness);
+        assert!(text.contains("café second-tail-context"));
+        assert!(text.contains("本段无可高亮的搜索词"));
 
         harness
             .click("Delete managed lineage…")
@@ -503,4 +509,211 @@ fn reopened_search_keeps_the_corrected_notice_and_a_separate_current_checklist()
             h.results.send(opened).unwrap();
         }
     }
+}
+
+const LONG_TITLE: &str = "风车工坊值班表";
+const LATE_TEXT: &str = "西门交接";
+
+fn read_second_excerpt(mut run: impl FnMut(Command) -> Snapshot) -> Harness {
+    let mut h = Harness::new();
+    let body = format!("{}{}", "前文".repeat(200), LATE_TEXT.repeat(25));
+    h.results.send(ok(run(note(LONG_TITLE, &body)))).unwrap();
+    let found = ok(run(search(&mut h, "风车工坊")));
+    let selected = ok(run(click_citation(&mut h, found)));
+    h.results.send(selected).unwrap();
+    let text = visible_text(&mut h);
+    assert!(text.contains("预览还有下文，点击标题阅读"));
+    assert!(text.contains("已打开摘录 · v1"));
+    assert!(text.contains("仅标题匹配"));
+    assert!(text.contains("还有下文 · 显示至 80%"));
+    assert!(!text.contains(LATE_TEXT));
+    h.viewport_size = egui::vec2(760.0, 520.0);
+    h.click("继续阅读 · Next").drop_without_applying_deltas();
+    h.no_command();
+    let text = visible_text(&mut h);
+    assert!(text.contains("已到末尾 · 100%"));
+    assert!(text.contains(LATE_TEXT));
+    assert!(!text.contains("继续阅读 · Next"));
+    h
+}
+
+#[test]
+fn original_keeps_the_visible_excerpt_until_a_different_source_is_selected() {
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        ok(engine.execute(note("另一份短记录", "周一休息")));
+        let mut h = read_second_excerpt(|c| engine.execute(c));
+        let loads = fixture.provider.key_loads();
+        h.click("View original").drop_without_applying_deltas();
+        assert_search_cleared(&mut h, LATE_TEXT);
+        let opened = ok(engine.execute(h.commands.try_recv().unwrap()));
+        assert_eq!(fixture.provider.key_loads() - loads, usize::from(encrypted));
+        assert_eq!(opened.original_offset, 1200);
+        let params = opened.original.as_ref().unwrap().params();
+        assert_eq!(
+            &params.content.as_str()[opened.original_offset..],
+            LATE_TEXT.repeat(25)
+        );
+        h.results.send(opened).unwrap();
+        let text = visible_text(&mut h);
+        assert!(text.contains("v1 · bytes 1200..1500 of 1500"));
+        assert!(text.contains(LATE_TEXT));
+        h.click("上一段 · Back").drop_without_applying_deltas();
+        assert!(visible_text(&mut h).contains("v1 · bytes 0..1200 of 1500"));
+        h.click("继续阅读 · Next").drop_without_applying_deltas();
+        assert!(visible_text(&mut h).contains(LATE_TEXT));
+        h.no_command();
+
+        h.click("另一份短记录").drop_without_applying_deltas();
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        h.click("View original").drop_without_applying_deltas();
+        let opened = ok(engine.execute(h.commands.try_recv().unwrap()));
+        assert_eq!(opened.original_offset, 0);
+        h.results.send(opened).unwrap();
+        let text = visible_text(&mut h);
+        assert!(text.contains("周一休息"));
+        assert!(!text.contains(LATE_TEXT));
+        assert!(!text.contains("上一段 · Back"));
+        assert!(!text.contains("仅标题匹配"));
+    }
+}
+
+#[test]
+fn corrected_source_withdraws_the_late_excerpt_before_opening_the_original() {
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let mut h = read_second_excerpt(|c| engine.execute(c));
+        let view = h.app.controller.as_ref().unwrap();
+        let mut writer = fixture.engine();
+        ok(writer.execute(if encrypted {
+            Command::OpenEncrypted
+        } else {
+            Command::OpenPlain
+        }));
+        ok(writer.execute(Command::CorrectNote(
+            view.selected_lineage_id().unwrap().clone(),
+            view.selected_source_id().unwrap().clone(),
+            "改到南门".into(),
+        )));
+        h.click("View original").drop_without_applying_deltas();
+        let refreshed = ok(engine.execute(h.commands.try_recv().unwrap()));
+        assert!(refreshed.original.is_none());
+        assert_eq!(refreshed.original_offset, 0);
+        let view = refreshed.view.as_ref().unwrap();
+        assert!(view.selected_excerpt().is_none());
+        assert_eq!(view.search_results()[0].version().get(), 2);
+        h.results.send(refreshed).unwrap();
+        h.viewport_size = egui::vec2(1080.0, 720.0);
+        let text = visible_text(&mut h);
+        assert!(text.contains("Source changed"));
+        assert!(text.contains("改到南门"));
+        assert!(!text.contains(LATE_TEXT));
+    }
+}
+
+#[test]
+fn denied_original_read_does_not_reuse_the_excerpt_or_retry() {
+    use radishmemory_source_vault::SourceVaultErrorCode;
+
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ready(&mut engine);
+    let mut h = read_second_excerpt(|c| engine.execute(c));
+    let loads = fixture.provider.key_loads();
+    fixture
+        .provider
+        .fail_on_key_load_with(loads + 1, SourceVaultErrorCode::KeyStoreDenied);
+    h.click("View original").drop_without_applying_deltas();
+    let failed = engine.execute(h.commands.try_recv().unwrap());
+    assert!(failed.view.is_none() && failed.original.is_none());
+    assert_eq!(failed.original_offset, 0);
+    h.results.send(failed).unwrap();
+    let text = visible_text(&mut h);
+    assert!(text.contains("KeyStoreDenied"));
+    assert!(!text.contains(LONG_TITLE) && !text.contains(LATE_TEXT));
+    assert_eq!(fixture.provider.key_loads(), loads + 1);
+    h.no_command();
+}
+
+#[test]
+fn opened_excerpt_and_original_highlight_only_the_submitted_terms_on_each_page() {
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let mut h = Harness::new();
+        let course = "棠溪手作节周日拓印课";
+        let opening = format!("{course}使用纹样滚筒。");
+        let first = format!("{opening}{}", "布".repeat(400 - opening.chars().count()));
+        let last = "纹样滚筒交至青瓦院。";
+        let saved = ok(engine.execute(note(course, &format!("{first}{last}"))));
+        h.results.send(saved).unwrap();
+        let found = ok(engine.execute(search(&mut h, "棠溪手作节周日拓印课 纹样滚筒")));
+        let selected = ok(engine.execute(click_citation(&mut h, found)));
+        h.results.send(selected).unwrap();
+        h.app.search_query = "青瓦院".into();
+        h.viewport_size = egui::vec2(760.0, 520.0);
+
+        // The result preview ends in an ellipsis. Match the unmodified reader text.
+        let frame = h.frame(false, vec![]);
+        assert!(painted_text(&frame).contains("已打开摘录 · v1"));
+        assert!(painted_text(&frame).contains("本段搜索词已高亮"));
+        assert_eq!(highlighted_parts(&frame, &first), [course, "纹样滚筒"]);
+        frame.drop_without_applying_deltas();
+        h.click("继续阅读 · Next").drop_without_applying_deltas();
+        let frame = h.frame(false, vec![]);
+        assert_eq!(highlighted_parts(&frame, last), ["纹样滚筒"]);
+        frame.drop_without_applying_deltas();
+        h.no_command();
+
+        h.click("View original").drop_without_applying_deltas();
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        let frame = h.frame(false, vec![]);
+        assert!(painted_text(&frame).contains("已打开原文 · v1"));
+        assert_eq!(highlighted_parts(&frame, last), ["纹样滚筒"]);
+        frame.drop_without_applying_deltas();
+        h.click("上一段 · Back").drop_without_applying_deltas();
+        let frame = h.frame(false, vec![]);
+        assert_eq!(highlighted_parts(&frame, &first), [course, "纹样滚筒"]);
+        frame.drop_without_applying_deltas();
+        h.no_command();
+    }
+}
+
+#[test]
+fn disconnected_worker_cannot_leave_a_highlighted_excerpt_on_screen() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ready(&mut engine);
+    let mut h = read_second_excerpt(|c| engine.execute(c));
+    let loads = fixture.provider.key_loads();
+    drop(std::mem::replace(
+        &mut h.commands,
+        std::sync::mpsc::channel().1,
+    ));
+    h.click("View original").drop_without_applying_deltas();
+    let text = visible_text(&mut h);
+    assert!(!text.contains("已打开摘录") && !text.contains(LATE_TEXT));
+    assert!(h.app.controller.is_none() && h.app.state.original.is_none());
+    assert_eq!(fixture.provider.key_loads(), loads);
 }

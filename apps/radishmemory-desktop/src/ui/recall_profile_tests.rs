@@ -633,7 +633,7 @@ fn check_keyboard_correction(encrypted: bool) {
     harness.results.send(opened).unwrap();
     assert_focus(&mut harness, Role::Button, "View original");
     let read = enter(&mut harness);
-    assert!(matches!(read, Command::ReadOriginal { edit: false }));
+    assert!(matches!(read, Command::OpenSearchSource(_, 0)));
     let original = ok(engine.execute(read));
     assert_eq!(
         original
