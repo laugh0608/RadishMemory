@@ -137,14 +137,13 @@ fn preview_ranges(text: &str, terms: &[&str], kind: SourceMatchKind) -> Vec<Rang
 
 fn matching_line(text: &str, hit: &Range<usize>, limit: usize) -> Range<usize> {
     let spare = limit.saturating_sub(text[hit.clone()].chars().count());
-    let before = text[..hit.start]
+    let mut before = text[..hit.start]
         .chars()
         .rev()
-        .take(spare.min(40))
         .take_while(|c| !matches!(c, '\r' | '\n'));
     let mut start = hit.start;
     let mut remaining = spare;
-    for c in before {
+    for c in before.by_ref().take(spare.min(40)) {
         start -= c.len_utf8();
         remaining -= 1;
     }
@@ -152,7 +151,14 @@ fn matching_line(text: &str, hit: &Range<usize>, limit: usize) -> Range<usize> {
         .chars()
         .take(remaining)
         .take_while(|c| !matches!(c, '\r' | '\n'));
-    start..hit.end + after.map(char::len_utf8).sum::<usize>()
+    let mut end = hit.end;
+    for c in after {
+        end += c.len_utf8();
+        remaining -= 1;
+    }
+    // Near the line end, spend unused space on the lead-in identifying the source.
+    start -= before.take(remaining).map(char::len_utf8).sum::<usize>();
+    start..end
 }
 
 pub(super) fn window(text: &str, start: usize) -> Range<usize> {
@@ -232,6 +238,23 @@ mod tests {
             preview_ranges(&text, &["cafe"], SourceMatchKind::Body),
             [head]
         );
+    }
+
+    #[test]
+    fn near_end_hits_keep_the_line_prefix_when_it_fits() {
+        let prefix = "🌉桥".repeat(30);
+        let suffix = "只交甲组。";
+        let line = format!("{prefix}{suffix}");
+        let text = format!("首行甲组\r\n{}\r\n{line}\r\n无关末行", "前文".repeat(250));
+        let parts = preview_ranges(&text, &["甲组"], SourceMatchKind::Body);
+        assert_eq!(parts.len(), 2);
+        assert_eq!(&text[parts[1].clone()], line);
+
+        let hit = line.find("甲组").unwrap();
+        let bounded = matching_line(&line, &(hit..hit + "甲组".len()), 50);
+        let snippet = &line[bounded];
+        assert_eq!(snippet.chars().count(), 50);
+        assert!(snippet.ends_with(suffix));
     }
 
     #[test]

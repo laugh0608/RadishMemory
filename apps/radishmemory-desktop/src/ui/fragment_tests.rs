@@ -719,6 +719,51 @@ fn disconnected_worker_cannot_leave_a_highlighted_excerpt_on_screen() {
 }
 
 #[test]
+fn equally_long_previews_show_whose_instructions_precede_a_late_station_hit() {
+    let first = "望川观星夜的南岭站和北岭站都配发银月星图夹。";
+    let south = "望川观星夜，南岭站的银月星图夹最晚 21:35 送到听松廊东侧的回收台，随件附盖有蓝色弯月章的交接联。请勿交给北岭站。";
+    let north = "望川观星夜，北岭站的银月星图夹最晚 21:05 送到落霞厅西侧的服务台，随件附盖有金色星辰章的领取联。请勿交给南岭站。";
+    assert_eq!(south.len(), north.len());
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let mut h = Harness::new();
+        for (station, last) in [("南岭站", south), ("北岭站", north)] {
+            let title = format!("望川观星夜｜{station}器材交接记录");
+            let body = format!("{first}\n{}\n{last}\n", "观察".repeat(220));
+            h.results
+                .send(ok(engine.execute(note(&title, &body))))
+                .unwrap();
+            h.frame(false, vec![]).drop_without_applying_deltas();
+        }
+        for (query, a, b) in [
+            ("南岭站", vec!["南岭站"], vec!["南岭站"]),
+            (
+                "南岭站 银月星图夹",
+                vec!["南岭站", "银月星图夹"],
+                vec!["银月星图夹", "南岭站"],
+            ),
+        ] {
+            let found = ok(engine.execute(search(&mut h, query)));
+            assert_eq!(found.view.as_ref().unwrap().search_results().len(), 2);
+            h.results.send(found).unwrap();
+            let frame = h.frame(false, vec![]);
+            assert_eq!(highlighted_parts(&frame, &format!("{south}…")), a);
+            assert_eq!(highlighted_parts(&frame, &format!("{north}…")), b);
+            let text = painted_text(&frame);
+            assert_eq!(text.matches("仅显示命中片段").count(), 2);
+            assert!(!text.contains("观察观察"));
+            frame.drop_without_applying_deltas();
+        }
+    }
+}
+
+#[test]
 fn similar_current_notes_keep_their_own_highlights_and_originals_when_switching() {
     let event = "澄江风筝节周日试飞";
     let common = format!("{event}，青石营地和柳岸营地都使用云纹线盘。");
