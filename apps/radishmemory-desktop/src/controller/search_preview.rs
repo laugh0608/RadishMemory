@@ -7,8 +7,22 @@ use std::ops::Range;
 #[derive(Clone)]
 pub(crate) struct SearchPreview {
     pub title_matches: Vec<Range<usize>>,
-    pub body: Range<usize>,
-    pub body_matches: Vec<Range<usize>>,
+    pub body: Vec<PreviewPart>,
+}
+
+#[derive(Clone)]
+pub(crate) struct PreviewPart {
+    pub bytes: Range<usize>,
+    // Relative to this slice, never to a concatenation containing ellipses.
+    pub matches: Vec<Range<usize>>,
+}
+
+impl SearchPreview {
+    pub(super) fn first_body_match(&self) -> Option<usize> {
+        self.body
+            .iter()
+            .find_map(|part| part.matches.first().map(|hit| part.bytes.start + hit.start))
+    }
 }
 
 fn terms(query: &str) -> Vec<&str> {
@@ -32,30 +46,113 @@ pub(super) fn previews(query: &str, results: &[SourceSearchResult]) -> Vec<Searc
         .map(|hit| {
             let title = hit.title().map_or("", |title| title.as_str());
             let content = hit.content().as_str();
-            let mut body = window(content, 0);
-            let mut body_matches = matches(&content[body.clone()], &terms);
-            if body_matches.is_empty()
-                && body.end < content.len()
-                && hit.match_kind() != SourceMatchKind::Title
-            {
-                let lower = content.to_ascii_lowercase();
-                if let Some(start) = terms.iter().filter_map(|term| lower.find(term)).min() {
-                    let context = content[..start]
-                        .char_indices()
-                        .rev()
-                        .nth(31)
-                        .map_or(0, |(index, _)| index);
-                    body = window(content, context);
-                    body_matches = matches(&content[body.clone()], &terms);
-                }
-            }
+            let body = preview_ranges(content, &terms, hit.match_kind())
+                .into_iter()
+                .map(|bytes| PreviewPart {
+                    matches: matches(&content[bytes.clone()], &terms),
+                    bytes,
+                })
+                .collect();
             SearchPreview {
                 title_matches: matches(title, &terms),
                 body,
-                body_matches,
             }
         })
         .collect()
+}
+
+fn preview_ranges(text: &str, terms: &[&str], kind: SourceMatchKind) -> Vec<Range<usize>> {
+    let head = window(text, 0);
+    if head.end == text.len() || kind == SourceMatchKind::Title {
+        return vec![head];
+    }
+    // Find the outer hits without allocating a range for every occurrence.
+    // ASCII folding preserves all original byte positions.
+    let lower = text.to_ascii_lowercase();
+    let first_in = |slice: &str| {
+        terms
+            .iter()
+            .filter_map(|term| {
+                let start = slice.find(term)?;
+                Some(start..start + term.len())
+            })
+            .min_by_key(|r| r.start)
+    };
+    let last = terms
+        .iter()
+        .filter_map(|term| {
+            let start = lower.rfind(term)?;
+            Some(start..start + term.len())
+        })
+        .max_by_key(|r| r.end);
+    let Some(last) = last.filter(|hit| hit.end > head.end) else {
+        return vec![head];
+    };
+    let Some(first) = first_in(&lower) else {
+        return vec![head];
+    };
+    let first_len = text[first.clone()].chars().count();
+    let before = text[..first.start]
+        .char_indices()
+        .rev()
+        .take(32.min(EXCERPT_CHARACTERS.saturating_sub(first_len)))
+        .last()
+        .map_or(first.start, |(i, _)| i);
+    let contiguous = window(text, before);
+    if last.end <= contiguous.end {
+        return vec![contiguous];
+    }
+
+    // Keep the first and final clues, plus one intervening hit if space permits.
+    // Never split a long literal just to make room for more snippets.
+    let last_len = text[last.clone()].chars().count();
+    if first_len + last_len > EXCERPT_CHARACTERS {
+        return vec![contiguous];
+    }
+    let limit = EXCERPT_CHARACTERS / 3;
+    let left = matching_line(text, &first, limit.min(EXCERPT_CHARACTERS - last_len));
+    let remaining = EXCERPT_CHARACTERS - text[left.clone()].chars().count();
+    let right = matching_line(text, &last, limit.min(remaining));
+    let middle = lower.get(left.end..right.start).and_then(|gap| {
+        let hit = first_in(gap)?;
+        let budget = remaining - text[right.clone()].chars().count();
+        if gap[hit.clone()].chars().count() > budget {
+            return None;
+        }
+        let line = matching_line(gap, &hit, budget);
+        Some(left.end + line.start..left.end + line.end)
+    });
+    let mut parts = vec![left];
+    for part in middle.into_iter().chain([right]) {
+        if let Some(prev) = parts.last_mut()
+            && prev.end >= part.start
+        {
+            prev.end = prev.end.max(part.end);
+        } else {
+            parts.push(part);
+        }
+    }
+    parts
+}
+
+fn matching_line(text: &str, hit: &Range<usize>, limit: usize) -> Range<usize> {
+    let spare = limit.saturating_sub(text[hit.clone()].chars().count());
+    let before = text[..hit.start]
+        .chars()
+        .rev()
+        .take(spare.min(40))
+        .take_while(|c| !matches!(c, '\r' | '\n'));
+    let mut start = hit.start;
+    let mut remaining = spare;
+    for c in before {
+        start -= c.len_utf8();
+        remaining -= 1;
+    }
+    let after = text[hit.end..]
+        .chars()
+        .take(remaining)
+        .take_while(|c| !matches!(c, '\r' | '\n'));
+    start..hit.end + after.map(char::len_utf8).sum::<usize>()
 }
 
 pub(super) fn window(text: &str, start: usize) -> Range<usize> {
@@ -114,5 +211,51 @@ mod tests {
         let preview = &content[window(&content, 0)];
         assert_eq!(preview.chars().count(), 400);
         assert_eq!(&content[preview.len()..], "萝");
+    }
+
+    #[test]
+    fn separated_lines_keep_original_offsets_and_drop_unmatched_context() {
+        let gap = "无关".repeat(250);
+        let text = format!("首行API\r\n{gap}\n中间🌉线盘和Api\n{gap}\n末行线盘。");
+        let parts = preview_ranges(&text, &["api", "线盘"], SourceMatchKind::TitleAndBody);
+        assert_eq!(
+            parts.iter().map(|r| &text[r.clone()]).collect::<Vec<_>>(),
+            ["首行API", "中间🌉线盘和Api", "末行线盘。"]
+        );
+        assert!(parts.windows(2).all(|pair| pair[0].end < pair[1].start));
+        let head = window(&text, 0);
+        assert_eq!(
+            preview_ranges(&text, &["线盘"], SourceMatchKind::Title),
+            std::slice::from_ref(&head)
+        );
+        assert_eq!(
+            preview_ranges(&text, &["cafe"], SourceMatchKind::Body),
+            [head]
+        );
+    }
+
+    #[test]
+    fn dense_and_long_matches_stay_bounded_without_duplicate_or_split_characters() {
+        let text = "桥".repeat(1200);
+        for len in [1, 2, 130, 170, 200, 201, 400, 401] {
+            let term = "桥".repeat(len);
+            let parts = preview_ranges(&text, &[&term], SourceMatchKind::Body);
+            assert!((1..=3).contains(&parts.len()));
+            assert!(parts.windows(2).all(|pair| pair[0].end < pair[1].start));
+            assert!(
+                parts
+                    .iter()
+                    .map(|r| text[r.clone()].chars().count())
+                    .sum::<usize>()
+                    <= EXCERPT_CHARACTERS
+            );
+            if len <= EXCERPT_CHARACTERS {
+                assert!(parts.iter().all(|r| text[r.clone()].contains(&term)));
+            }
+        }
+        let clipped = format!("{}线盘交接", "前".repeat(399));
+        let parts = preview_ranges(&clipped, &["线盘"], SourceMatchKind::Body);
+        assert_eq!(parts.len(), 1);
+        assert!(clipped[parts[0].clone()].contains("线盘"));
     }
 }

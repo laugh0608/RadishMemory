@@ -697,12 +697,7 @@ impl LibraryView {
             .content()
             .as_str()
             .find(self.submitted_query.trim())
-            .or_else(|| {
-                preview
-                    .body_matches
-                    .first()
-                    .map(|hit| preview.body.start + hit.start)
-            })
+            .or_else(|| preview.first_body_match())
             .unwrap_or(0)
     }
 

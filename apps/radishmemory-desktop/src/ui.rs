@@ -746,12 +746,20 @@ impl RadishMemoryApp {
                                     radishmemory_application::SourceMatchKind::Body => {}
                                 }
                                 let body = result.content().as_str();
-                                if preview.body.end < body.len() {
+                                if preview.body.len() > 1 {
+                                    ui.strong("仅显示命中片段，点击标题查看上下文");
+                                } else if preview.body.last().is_some_and(|part| part.bytes.end < body.len()) {
                                     ui.strong("预览还有下文，点击标题阅读");
                                 }
                                 comparison::add_button(ui, controller, result, self.state.holds_original, &mut action);
-                                ui.label(highlighted(ui, &body[preview.body.clone()], &preview.body_matches,
-                                    preview.body.start > 0, preview.body.end < body.len()));
+                                for (index, part) in preview.body.iter().enumerate() {
+                                    if index > 0 {
+                                        ui.weak("…");
+                                    }
+                                    ui.label(highlighted(ui, &body[part.bytes.clone()], &part.matches,
+                                        index == 0 && part.bytes.start > 0,
+                                        index + 1 == preview.body.len() && part.bytes.end < body.len()));
+                                }
                                 ui.small(format!(
                                     "source {} · fragment {}",
                                     result.source_id().as_str(),

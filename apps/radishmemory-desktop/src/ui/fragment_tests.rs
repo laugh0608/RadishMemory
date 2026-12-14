@@ -717,3 +717,99 @@ fn disconnected_worker_cannot_leave_a_highlighted_excerpt_on_screen() {
     assert!(h.app.controller.is_none() && h.app.state.original.is_none());
     assert_eq!(fixture.provider.key_loads(), loads);
 }
+
+#[test]
+fn similar_current_notes_keep_their_own_highlights_and_originals_when_switching() {
+    let event = "澄江风筝节周日试飞";
+    let common = format!("{event}，青石营地和柳岸营地都使用云纹线盘。");
+    let other_title = "澄江风筝节｜周日试飞 · 柳岸营地交接记录";
+    let title = "澄江风筝节｜周日试飞 · 青石营地交接记录";
+    let other_text = format!("{common}柳岸营地的云纹线盘交到望江廊。");
+    let other = format!("通知：{other_text}");
+    let first = format!("{common}\n{}\n", "风".repeat(398 - common.chars().count()));
+    let last = "青石营地的云纹线盘送到芦苇亭。";
+    let target = format!("{first}{last}");
+
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let mut h = Harness::new();
+        for (name, body) in [(title, &target), (other_title, &other)] {
+            let draft = ok(engine.execute(note(name, &format!("{common}旧交接处。"))))
+                .view
+                .unwrap();
+            let current = ok(engine.execute(Command::CorrectNote(
+                draft.selected_lineage_id().unwrap().clone(),
+                draft.selected_source_id().unwrap().clone(),
+                body.clone(),
+            )));
+            h.results.send(current).unwrap();
+            h.frame(false, vec![]).drop_without_applying_deltas();
+        }
+        let found = ok(engine.execute(search(&mut h, "澄江风筝节周日试飞 青石营地 云纹线盘")));
+        let view = found.view.as_ref().unwrap();
+        let [a, b] = view.search_results() else {
+            panic!("expected both current notes")
+        };
+        assert_ne!(a.source_id(), b.source_id());
+        assert!(
+            view.search_results()
+                .iter()
+                .all(|hit| hit.version().get() == 2)
+        );
+        h.results.send(found).unwrap();
+
+        let preview = h.frame(false, vec![]);
+        assert_eq!(
+            highlighted_parts(&preview, &common),
+            [event, "青石营地", "云纹线盘"]
+        );
+        assert_eq!(highlighted_parts(&preview, last), ["青石营地", "云纹线盘"]);
+        let text = painted_text(&preview);
+        assert!(text.contains("…") && !text.contains("风风风"));
+        preview.drop_without_applying_deltas();
+
+        for (name, body, tail, marks) in [
+            (title, &target, last, vec!["青石营地", "云纹线盘"]),
+            (
+                other_title,
+                &other,
+                other_text.as_str(),
+                vec![event, "青石营地", "云纹线盘", "云纹线盘"],
+            ),
+        ] {
+            let label = format!("{name} · v2 · bytes 0..{}", body.len());
+            h.click(&label).drop_without_applying_deltas();
+            let selected = ok(engine.execute(h.commands.try_recv().unwrap()));
+            let hit = selected.view.as_ref().unwrap().selected_excerpt().unwrap();
+            assert_eq!(hit.result.title().unwrap().as_str(), name);
+            let id = hit.result.source_id().clone();
+            h.results.send(selected).unwrap();
+            if name == title {
+                h.click("继续阅读 · Next").drop_without_applying_deltas();
+            }
+            let frame = h.frame(false, vec![]);
+            assert!(painted_text(&frame).contains("已打开摘录 · v2"));
+            assert!(painted_text(&frame).contains("本段搜索词已高亮"));
+            assert_eq!(highlighted_parts(&frame, tail), marks);
+            frame.drop_without_applying_deltas();
+            h.click("View original").drop_without_applying_deltas();
+            let opened = ok(engine.execute(h.commands.try_recv().unwrap()));
+            let original = opened.original.as_ref().unwrap().params();
+            assert_eq!(original.source_id, id);
+            assert_eq!(&original.content.as_str()[opened.original_offset..], tail);
+            h.results.send(opened).unwrap();
+            let frame = h.frame(false, vec![]);
+            let text = painted_text(&frame);
+            assert!(text.contains("已打开原文 · v2"));
+            assert!(!text.contains("旧交接处"));
+            assert_eq!(highlighted_parts(&frame, tail), marks);
+            frame.drop_without_applying_deltas();
+        }
+    }
+}
