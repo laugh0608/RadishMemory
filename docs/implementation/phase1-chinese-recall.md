@@ -260,7 +260,7 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 桌面控制器的 [`search_preview.rs`](../../apps/radishmemory-desktop/src/controller/search_preview.rs) 模块在后台按已提交查询和原文计算 UTF-8 范围。标题与正文各自标记字面命中，忽略 ASCII 大小写，合并重叠及相邻范围。长文按[命中分布选择预览范围](#separated-hit-preview)。仅由 unicode61 规范化产生且原文找不到相应字面的命中不推算高亮位置。点击结果标题和加入对照共用定位规则。仅标题命中从片段开头起读，其余结果优先定位完整查询，再取正文预览中的第一个字面命中。均无法定位时从片段开头起读。片段引用和完整原文保留原始字节。[双入口回归与 macOS 明文原生结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮)
 
-键盘激活结果后，桌面在后台复验期间只暂存用于恢复焦点的资料标识。交付新快照后，打开摘录时聚焦原文按钮，读完原文时回到该结果的标题链接。更正触发重查后，只聚焦同一资料现行版本的结果，目标消失时回到查询框。[键盘回源复验](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-q06-原生键盘与刷新焦点)
+键盘激活标题或高亮行后，桌面在后台复验期间只暂存用于恢复焦点的资料标识。交付新快照后，打开摘录时聚焦原文按钮，读完原文时回到该结果的标题链接。更正触发重查后，只聚焦同一资料现行版本的结果，目标消失时回到查询框。标题入口已有原生键盘证据，高亮行入口见[离屏回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)。[标题键盘回源复验](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-q06-原生键盘与刷新焦点)
 
 加密库切换检索格式时，先处理确认，再绘制资料区。确认当帧撤下旧资料。索引维护和提交后的视图刷新分别报告结果。若切换已提交但目录或版本读取失败，显式刷新以核对实际格式，避免重复写入。[合成凭据逐步复核](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)
 
@@ -268,7 +268,7 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 ### 从搜索摘录继续阅读原文
 
-[搜索结果](../../apps/radishmemory-desktop/src/ui/results.rs)支持从标题打开，也支持[点击高亮行定位正文](#preview-line-jump)。摘录和原文使用同一组翻段按钮。每段最多 400 个字符，起点可以是字面命中位置。百分比按当前段的结束字节相对片段或原文的总字节数计算，表示显示到哪里。全文一次可见时不显示翻段控件。
+[搜索结果](../../apps/radishmemory-desktop/src/ui/results.rs)支持从标题打开，也支持[点击高亮行定位正文](#preview-line-jump)。摘录和原文使用同一组翻段按钮。每段最多 400 个字符，起点可以是字面命中位置。进度按当前段的结束字节占片段或原文总字节数的比例向下取整。直接打开最后一段时也会显示「已到末尾 · 100%」，不代表此前的段落都读过。没有前段和后段时隐藏翻段控件。
 
 [阅读区](../../apps/radishmemory-desktop/src/ui/reading.rs)标明已打开摘录或原文及版本号，当前选中的结果卡片有边框。摘录和从该摘录打开的原文按已提交查询标出本段字面匹配。每次只检查当前显示的文字，沿用预览的分词、ASCII 大小写折叠和范围合并规则。搜索框中的草稿不会改变高亮。没有相应字面位置时保留原文字节并说明本段状态。手动切换资料或历史版本后不套用旧搜索提示。[关窗后离屏复核](../evaluation/phase1-long-project-value-review.md#reading-feedback) · [澄江风筝节原生复验](../evaluation/phase1-long-project-value-review.md#2026-12-14-澄江风筝节来源辨认)
 
@@ -292,10 +292,10 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 ### 点击高亮行定位正文
 
-在搜索结果中点击有高亮的正文行，或用 Tab 选中该行再按 Enter，阅读区会从该行打开摘录，显示「已定位到命中行」。点击 `View original` 保留这一位置。若一行在界面中折成多行，打开时会将第一个高亮词滚入视野。之后可自由滚动、向前或向后翻段。仅标题命中、没有字面高亮的上下文和段间省略号没有行链接。
+[结果页](../../apps/radishmemory-desktop/src/ui/results.rs)有可定位的正文行时显示「点击高亮行定位正文」。点击有高亮的正文行，或用 Tab 选中该行再按 Enter，阅读区会从该行打开摘录，显示「已定位到命中行」。点击 `View original` 保留这一位置。若一行在界面中折成多行，打开时会将第一个高亮词滚入视野。之后可自由滚动、向前或向后翻段。仅标题命中、没有字面高亮的上下文和段间省略号没有行链接。
 
-[预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)按原文 LF、CRLF 或 CR 分行。可点击位置是该行在片段内的 UTF-8 起点。长行开头被截去时，从预览实际展示的首个原文字符开始。重复行分别保留自己的位置，自动折行和省略号不参与偏移计算。
+[预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)按原文 LF、CRLF 或 CR 分行。可点击位置是该行在片段内的 UTF-8 起点。长行开头被截去时，从预览实际展示的首个原文字符开始。重复行分别保留自己的位置，自动折行和省略号不参与偏移计算。翻离该行时，阅读区改为提示当前段的高亮情况。`Add to comparison` 仍按结果标题的定位规则取摘录，不继承刚点击的行。
 
-[后台](../../apps/radishmemory-desktop/src/controller.rs)按资料、版本来源和片段标识确认结果，行起点必须属于已提交查询的可见命中行。随后沿用原有的权限和现行引用复验。更正或删除触发重新检索，旧位置不带到新版本。无效位置或读取被拒时撤下旧视图。[离屏验证及三组长度对照](../evaluation/phase1-long-project-value-review.md#preview-line-jump-review) · [桐湖陶艺节原生复验](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)
+[后台](../../apps/radishmemory-desktop/src/controller.rs)按资料、版本来源和片段标识确认结果，行起点必须属于已提交查询的可见命中行。随后沿用原有的权限和现行引用复验。更正或删除触发重新检索，旧位置不带到新版本。无效位置或读取被拒时撤下旧视图。视图仍无效时，[worker](../../apps/radishmemory-desktop/src/worker.rs)会拒绝再次用旧结果选段或打开原文。[离屏验证及三组长度对照](../evaluation/phase1-long-project-value-review.md#preview-line-jump-review) · [桐湖陶艺节原生复验](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)
 
 当前定位适用于阅读。点击 `Edit note…` 会取回完整的现行正文，草稿只携带资料、基准版本和正文。[离屏检查](../evaluation/phase1-long-project-value-review.md#从命中行进入编辑的离屏检查)中，编辑区从开头显示，原来定位的交接行在可见范围下方。

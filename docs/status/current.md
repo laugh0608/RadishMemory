@@ -1,20 +1,8 @@
 # RadishMemory 当前状态
 
-**12 月 14 日，[桐湖陶艺节](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)在 macOS 合成明文库中完成命中行定位复验。** 参与者一次查询选中第二条结果，点击第二个高亮行，直接读到交接安排和下一行的封条规定。两次回答都正确，观察者打开原文后仍为 `3895..4134`。参与者此前已知这一功能。另见[操作说明](../implementation/phase1-chinese-recall.md#preview-line-jump)与[三组长度离屏对照](../evaluation/phase1-long-project-value-review.md#preview-line-jump-review)。
+**12 月 14 日，桌面搜索结果已支持[点击高亮行定位正文](../implementation/phase1-chinese-recall.md#preview-line-jump)。** [桐湖陶艺节复验](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)中，参与者只搜一次，从两份等长笔记中选对第二份。点交接行后直接读到预览未显示的封条规定。观察者打开原文后仍为现行 v2 的 `3895..4134`。同一查询在离屏界面通过标题打开需要翻三段。参与者事先知道此功能。
 
-**同日，[清漪版画节](../evaluation/phase1-long-project-value-review.md#2026-12-14-清漪版画节正文补充条件复验)复验中，参与者根据高亮词前面的文字选中第二条记录，打开笔记后翻页找到了预览未显示的补充条件。** 参与者回忆没有换词，翻页也不费劲。本次只需翻一页。观察者首次触发 `View original` 后仍见摘录，重新激活窗口再试，原文保留了 `1210..1689`。本次原生验证限于 macOS 合成明文库。
-
-**同日，[望川观星夜](../evaluation/phase1-long-project-value-review.md#2026-12-14-望川观星夜等长结果复验)的两份等长记录同时命中，参与者直接从结果页读全交接安排，随后打开正确记录并报出 v2。** 参与者只搜一次，靠高亮词前后的文字区分来源。打开后依据顶部标题和版本页签确认来源，没有在正文重读交接行。另修复了只搜站名时[交接行开头被截断](../evaluation/phase1-long-project-value-review.md#preview-line-prefix)的问题。单独站名场景仅经离线复验。
-
-**同日，[澄江风筝节复验](../evaluation/phase1-long-project-value-review.md#2026-12-14-澄江风筝节来源辨认)中，参与者一次查询得到两个营地的现行 v2，排除柳岸营地，从青石营地的长文读出正确安排。** 参与者看到了正文词语高亮，未留意已显示的打开提示。观察者从摘录打开原文，位置保持在 `1222..1651`。关窗后增加[多处命中预览](../evaluation/phase1-long-project-value-review.md#separated-hit-review)，同一查询离线复跑可以同时读到首行与交接行。
-
-**同日，[棠溪手作节长文复验](../evaluation/phase1-long-project-value-review.md#2026-12-14-棠溪手作节长文复验)中，参与者自行找到现行 v2 后段，首次回答三项全对。** 参与者回忆只搜了一次，看到进度后决定翻段。观察者从摘录打开原文，两处均为 `1192..1742`。原生验证限于 macOS 明文合成库。[明文与合成凭据加密库的离屏回归](../evaluation/phase1-long-project-value-review.md#long-note-resume)另验了切换资料、更正与拒绝读取。
-
-**同日较早的[栖湾自然馆长文复核](../evaluation/phase1-long-project-value-review.md#2026-12-14-栖湾自然馆长文找回)需要提示才能完成。** 参与者先采用另一场馆的安排。改词后只剩正确的现行记录，但预览和首段都没有交接决定。提示翻到下一段后，三项要求均回答正确。观察者另行确认，旧版从后段摘录[打开原文会回到开头](../evaluation/phase1-long-project-value-review.md#long-note-position)。
-
-**云帆剧社的短笔记隔日找回复核通过。** [12 月 14 日复核](../evaluation/phase1-long-project-value-review.md#2026-12-14-云帆剧社隔日找回)中，参与者在约 24 小时后自行查询，首次就从两条结果中读出最新集合安排和物品要求。两份短正文都能在结果中读全，回答没有沿用旧安排。
-
-**12 月 13 日，桌面检索改进已提交到本地 `dev`。** 四笔提交分别覆盖新库默认组合检索（`373a1c1`）、结果高亮（`7e08211`）、键盘焦点恢复（`df2ec9a`）和加密库切换时撤下旧资料（`5aba021`）。各次原生复验的范围见[代码提交与测试构建对照](2026-12-13-desktop-search-closeout.md#代码与文档对照)。
+**阅读定位已在 macOS 合成明文库复验。** 键盘操作和加密库中的命中行定位仅有离屏证据。另一次离屏检查发现，进入编辑后仍会回到开头，处理计划见[下次建议](#下次建议)。[12 月 14 日提交与七轮复验](2026-12-14-desktop-search-closeout.md)列出各轮所用程序、用户反馈及未验证项。
 
 **macOS 文本资料库有限技术验收已于 2026-12-05 通过。** 在已显示原文的加密库中，所有者拒绝一次工具栏刷新触发的钥匙串提示，窗口返回 `ListSources … KeyStoreCancelled`，旧正文、标题和来源列表持续撤下。关窗后库文件与封存件一致。海棠观测已完成一轮短间隔用户复核。参与者用同一查询读回更正后的安排，删除并重开后目标零命中，归档对照仍可回源。[用户复核记录](../evaluation/phase1-long-project-value-review.md) · [刷新拒绝记录](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)
 
@@ -26,7 +14,7 @@
 
 **新库默认同时搜索标题和正文，已有库保持原格式。** [青屿灯展复核](../evaluation/phase1-long-project-value-review.md#2026-12-13-青屿灯展)中，参与者首次误选，加词后找到现行通知。按所有者确认的 [ADR 0009 修订](../adr/0009-versioned-chinese-recall.md#2026-12-13-新库默认与跨字段查询)，`HanPhraseV2` 可将多个词分布在同一版本的标题和正文中。新版 macOS 明文窗口用「青屿灯展 松风廊」只找到现行通知，两处均高亮。既有加密库的独立副本用「信标 文件名」在启用前、启用后和切回后分别返回 0、1、0 条，21 个密文对象未变。组合命中不作为问答证据。标题词项保存在本地明文索引，旧客户端可能拒绝新库。[明文组合搜索与高亮](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮) · [加密库切换与回源](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-macos-加密库组合搜索与回源)
 
-[专题地图](../topics.md#当前五项后续的任务与验收链)路由职责与证据，近期顺位见[后续事项](#后续事项)。12 月 13 日的[代码与验收核对](2026-12-13-desktop-search-closeout.md)承接[12 月 10 日桌面检索记录](2026-12-10-desktop-search-closeout.md)，此前的接续与验证流水见[11 月 10 日归档](2026-11-10-planning-history.md)。
+[专题地图](../topics.md#当前五项后续的任务与验收链)路由职责与证据，近期顺位见[后续事项](#后续事项)。检索基线与之前的验证见[12 月 13 日代码与构建对照](2026-12-13-desktop-search-closeout.md#代码与文档对照)、[12 月 10 日桌面检索记录](2026-12-10-desktop-search-closeout.md)和[11 月 10 日归档](2026-11-10-planning-history.md)。
 
 ## 当前阶段
 
@@ -47,7 +35,7 @@ P1-S03c-2 的独立 provider、macOS 构建与合成验证见[落地记录](../i
 | 文件入口 | `radishmemory-file-entry` 的 P1-I01 file snapshot contract、P1-I02 atomic source capture、P1-I03 exact export、P1-I04 lineage deletion 已落地 | [ADR 0006](../adr/0006-phase1-text-markdown-file-entry.md)；`SourceCaptureStore` 原子提交，`P1-F01` 至 `P1-F18` 已有三平台证据，故障 seam 仅 opt-in `acceptance-test-support`；不代表完整 importer / exporter 已实现 |
 | 本地宿主 | P1-H02 application service、P1-H03 source catalog、P1-H04 desktop UI、P1-H05 host acceptance 已有实现及合成宿主证据 | [ADR 0007](../adr/0007-phase1-local-library-host.md)的 `P1-HF01` 至 `P1-HF12` 保留历史记录；[Q02 第 201 条](../evaluation/phase1-local-library-quality.md#2026-11-08-q02-桌面目录分页与页外选择)双入口合成回归已通过，macOS 明文库原生窗口已验证第二页与页外回源，并通过[系统文件选择器验收](../evaluation/phase1-local-library-quality.md#macos-原生页外文件更新与精确导出)和[页外文件删除重开](../evaluation/phase1-local-library-quality.md#macos-原生页外文件删除与重开)；[Q03 默认 v6 派生修复](../evaluation/phase1-local-library-quality.md#2026-11-08-q03-默认-v6-启动失败后的派生修复)与显式加密入口的正常修复均有 macOS 真实 GUI 证据。默认 v6 已补[读锁失败与恢复](../evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)，其它原生故障及跨平台仍待验 |
 | 加密 Source Vault | P1-S01 storage contract、P1-S02 dependency and cipher review、P1-S03a portable crypto dependency landing 已完成对应范围；P1-S03b immutable object filesystem adapter 已通过 macOS 合成验证、Windows ARM64 / NTFS 提升权限与普通用户验收、Linux ARM64 / ext4 普通用户验收 | [ADR 0008](../adr/0008-phase1-encrypted-source-vault.md)的 `P1-SF01` 至 `P1-SF18` 尚未全部实现；object adapter 的 Windows 文件身份替换缺陷已修复并通过普通用户 / ACL 回归；P1-S03c-2 独立 key provider 已实现并有 macOS 构建与合成测试证据；P1-S04a 已建立密钥初始化 checkpoint；正文迁移 / 恢复、加密 capture、inventory reconciliation 及显式放弃 / 精确 orphan retirement 合成切片已落地；独立 object-backed verify / rebuild、删除执行及历史请求接管已实现；认证读取、目录 / 检索及精确导出组合验收已通过；显式 application 打开 / 恢复、读取、原请求 capture / 删除及派生维护已接入；桌面后台接线与原请求恢复已实现并通过合成测试；macOS 最小正常链路、受损库边界及权限故障下的原请求重试 / 精确放弃 / 原删除授权恢复已完成真实 Keychain / GUI 验收；外部 SQLite 持锁下 GUI 失败恢复、双 GUI 交替及精确导出已通过；误加的 Prompt 常许许可已精确撤销，真实系统交互返回 `KeyStoreCancelled` 的空库及有资料库显式打开均已观察到失败关闭；当前 Linux / Windows ARM64 的默认构建与常规合成测试已通过，Windows 另通过显式 reparse 与普通用户 ACL 验收；Windows / Linux ARM64 两轮真实 provider / GUI 正常链路、重登后五份精确导出与应用层删除均已通过；Linux 新账号失效 default 已按追加授权修复，重登后本批 collection 由用户解锁；其它系统错误 / 操作阶段继续待验 |
-| 用户价值 | 桌面可直接保存纯文本和 Markdown，也可导入文件。已保存资料可搜索、查看原文、更正、查阅历史、精确导出及删除 | [手输资料规则](../adr/0010-phase1-desktop-text-entry.md)已有实现。明文手输有 macOS 常规窗口证据，[加密手输与双入口筛选 / 对照](../evaluation/phase1-local-library-quality.md#macos-text-workflows-760)有 macOS 760×520 原生证据。跨平台手输及明文 760×520 原生手输待验。尚无完整记忆控制台、模型问答、PDF / 图片解析、向量、同步、恢复或签名发行包 |
+| 用户价值 | 桌面可直接保存纯文本和 Markdown，也可导入文件。可搜索、从高亮行定位到正文、在相同位置打开原文、更正、查阅历史、精确导出及删除 | [手输资料规则](../adr/0010-phase1-desktop-text-entry.md)已有实现。明文手输有 macOS 常规窗口证据，[加密手输与双入口筛选 / 对照](../evaluation/phase1-local-library-quality.md#macos-text-workflows-760)有 macOS 760×520 原生证据。跨平台手输及明文 760×520 原生手输待验。尚无完整记忆控制台、模型问答、PDF / 图片解析、向量、同步、恢复或签名发行包 |
 
 ## 已确认待实施的客户端方向
 
@@ -129,7 +117,11 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-下一步建议处理[从命中行进入编辑时回到开头](../evaluation/phase1-long-project-value-review.md#从命中行进入编辑的离屏检查)。在同一现行笔记的更正草稿中保留完整正文，首次显示时让刚才定位的行可见。用明文和合成凭据加密库离屏核对切换资料、版本变化、取消和保存。用独立合成副本只改交接行，核对其余正文、旧版、新版和重查结果。真人更正体验仍待验证，原生开窗按当次授权。
+**优先让长笔记从命中行进入编辑时保留位置。** [离屏复现](../evaluation/phase1-long-project-value-review.md#从命中行进入编辑的离屏检查)中，从第二条结果点交接行，阅读区已显示目标。再点 `Edit note…`，草稿正文完整，但要从开头重新找这一行。此项待实现。
+
+1. 在[更正现行手输笔记](../adr/0010-phase1-desktop-text-entry.md#更正与查看)时核对来源和基准版本。首次显示完整草稿时让目标行进入可见区域，随后允许自由滚动。位置只在本次打开时使用，保留普通编辑入口的行为。
+2. 先用明文和合成凭据加密库做离屏回归。覆盖中文、混合换行、长行折行、切换资料、并发更正、拒绝读取和取消。旧位置不得带到另一份资料或新版本，读取失败时不展示旧正文。
+3. 在独立合成副本中只改目标行，核对新版本、其余正文逐字节不变、历史版可读和旧词退出当前搜索。再按当次授权复验 macOS 窗口，记录是否还需手动寻找目标行。
 
 加密库切换检索格式的等待与失败恢复已完成[合成凭据回归](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)。后续原生复验需能区分维护、提交后目录与版本读取，再针对指定位置观察系统授权和资料撤回。跨平台与完整 P1-S05 各按原判据处理。
 
@@ -146,7 +138,8 @@ pwsh ./scripts/check-repo.ps1
    - **加密回执提交失败的 SQLite 回归已通过。** 回执 `COMMIT` 被延迟外键拒绝后，新回执不可读回，原请求与已退役状态保持。恢复后提交同一回执，只保留一次删除执行、十项组件结果和一条 v2 回执。[回执提交失败复核](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)
    - **有限技术出口已通过。** A 单 v11 副本已显示 60 字节原文，所有者确认准备提示清空后，唯一一次工具栏刷新遇拒。等待和返回后旧资料均已撤下，关窗后五项摘要匹配。此前只在打开阶段取消的窗口另有记录。点击当帧与交付前的精确时序沿用合成回归。[刷新拒绝](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-open-cancelled) · [此前的逐项复核](../evaluation/phase1-encrypted-refresh-native.md#macos-finite-exit-review)
 3. **标题检索和组合检索达到本批离线预算。** 在 [100 来源、160 版本](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)的应用层样本中，[两轮仅标题命中](../evaluation/phase1-local-library-scale.md#2026-12-10-标题检索离线性能复测)的 p95 为明文 12.86 / 16.50 ms、合成加密 341.72 / 307.45 ms。[12 月 13 日一轮组合命中](../evaluation/phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)的 p95 为明文 11.56 ms、合成加密 314.00 ms。各次查询均返回五条结果。201 条目录另作功能证据。GUI、真实 Keychain、更大规模、物理冷缓存与全平台成本仍待验收。
-4. **用户复核已覆盖短间隔、两次隔夜场景、搜索入口、组合查询和自行更正。** 海棠观测验证提示后找回、更正与删除。榆岸步道在间隔 22 小时 59 分 22 秒后提示找回现行 v2，首次卡点为搜索入口。调整入口后，参与者在同平台的新合成任务中无提示发起查询。青屿灯展首次误选后加词找回。[南桥书市](../evaluation/phase1-long-project-value-review.md#2026-12-13-南桥书市)首次组合查询唯一命中。[松湖夏令营](../evaluation/phase1-long-project-value-review.md#2026-12-13-松湖夏令营)的三次查询复跑返回 4、2、1 条，参与者回报只剩一条时才打开。[云帆剧社](../evaluation/phase1-long-project-value-review.md#2026-12-13-云帆剧社)由参与者自行保存和更正。[隔日首次查询](../evaluation/phase1-long-project-value-review.md#2026-12-14-云帆剧社隔日找回)同时命中决定 v2 和独立清单 v1，两份都有效。[栖湾自然馆](../evaluation/phase1-long-project-value-review.md#2026-12-14-栖湾自然馆长文找回)经提示后从第二段读出决定。[棠溪手作节](../evaluation/phase1-long-project-value-review.md#2026-12-14-棠溪手作节长文复验)中，同一参与者自行读到后段。[澄江风筝节](../evaluation/phase1-long-project-value-review.md#2026-12-14-澄江风筝节来源辨认)验证了一长一短两条相似结果的来源辨认。[望川观星夜](../evaluation/phase1-long-project-value-review.md#2026-12-14-望川观星夜等长结果复验)复验了两份等长记录的多处命中预览和标题、版本辨认。[清漪版画节](../evaluation/phase1-long-project-value-review.md#2026-12-14-清漪版画节正文补充条件复验)中，参与者在第二份等长记录的正文中找到补充条件。[桐湖陶艺节](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)中，参与者从高亮行直接定位到长文后段。macOS 明文与加密原生窗口均已验证标题匹配的启用、标记、原文回读和停用。完整 P1-S05 和平台扩展保留独立出口。[原使用观察](../evaluation/phase1-long-project-value-review.md) · [标题匹配原生加密结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生加密标题检索复验)
+4. **找回、引用和更正已取得选定场景的用户证据。** 榆岸步道隔夜找回需要提示，改进搜索入口后，参与者能在新任务中自行查询。[云帆剧社隔日复核](../evaluation/phase1-long-project-value-review.md#2026-12-14-云帆剧社隔日找回)同时找回自己更正的决定和独立清单。长文从提示翻段到直接定位的变化见[七轮原生复验](2026-12-14-desktop-search-closeout.md#七轮原生复验)。单独站名的行首截断修复只做了[离线复跑](../evaluation/phase1-long-project-value-review.md#preview-line-prefix)。早期[标题检索原生加密结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生加密标题检索复验)仅覆盖当时的入口。完整 P1-S05 与跨平台仍独立验收。
+
 功能开发在本机 Mac 上跟进资料库使用反馈，按受影响的明文或加密路径验收。待功能完善、准备正式发布并转入长期维护时，再集中验收 Linux / Windows 桌面兼容。
 
 macOS 优先，Windows / Linux 原生兼容验收等待目标设备。特殊验证按需使用 Docker 或已有移动模拟器。 使用容器或模拟器前核对可用空间，结束或中止仅清理本轮测试数据、临时卷和实例，保留共享资源与宿主原件。

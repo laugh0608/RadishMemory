@@ -22,6 +22,6 @@
 - [组合搜索](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮)和[加密库切换回源](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-macos-加密库组合搜索与回源)使用构建 `2c34efa0dd38ce34`。后续等待界面修复只在无窗口合成回归中验证。
 - 同一组合搜索构建中，[南桥书市](../evaluation/phase1-long-project-value-review.md#2026-12-13-南桥书市)首次查询唯一命中。[松湖夏令营](../evaluation/phase1-long-project-value-review.md#2026-12-13-松湖夏令营)两次加词后才首次打开。保留排序与预览，尚无误选率变化的结论。
 - [Q04 百来源复测](../evaluation/phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)中，五条组合命中的重复查询 p95 为明文 11.56 ms、合成加密 314.00 ms。范围限于应用服务，未计入界面绘制或真实系统授权。
-- [云帆剧社](../evaluation/phase1-long-project-value-review.md#2026-12-13-云帆剧社)使用构建 `b5ae4682a4829aa7`。参与者自行保存、更正，通过 v2 判断更正生效。独立副本复验现行原文与历史版本。原生窗口已关闭，合成资料与证据留在本机。用户隔日找回待验。
+- [云帆剧社](../evaluation/phase1-long-project-value-review.md#2026-12-13-云帆剧社)使用构建 `b5ae4682a4829aa7`。参与者自行保存、更正，通过 v2 判断更正生效。独立副本复验现行原文与历史版本。原生窗口已关闭，合成资料与证据留在本机。当日尚未验证隔日找回。[12 月 14 日复核](../evaluation/phase1-long-project-value-review.md#2026-12-14-云帆剧社隔日找回)中，参与者从两条结果读对集合决定与物品清单。
 
 离线运行 `./scripts/check-repo.sh`，格式、严格 Clippy 与全特性测试通过，489 项通过、15 项按配置忽略。已核对文件摘要。截至 `5aba021`，四笔提交涉及的 28 个 Rust 文件均与受测版本一致。完整 Q01、Q04、P1-S05 与跨平台验收继续开放。后续顺位见[当前状态](current.md#下次建议)，模块和证据见[架构与进度图](../architecture/architecture-map.html)。
