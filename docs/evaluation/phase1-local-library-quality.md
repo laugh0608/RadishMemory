@@ -30,7 +30,7 @@
 
 **2026-12-05 macOS 文本资料库有限技术验收通过。** 12 月 3 日逐项复核所余的刷新拒绝场景已取得原生证据。完整 Q 跨平台范围、P1-S05 和阶段 1 扩展验收仍开放。[逐项复核](phase1-encrypted-refresh-native.md#macos-finite-exit-review) · [最后一项原生结果](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)
 
-[海棠观测用户复核](phase1-long-project-value-review.md)已完成一次短间隔的实际找回与更正。删除前后的旧词查询、历史 v1 和独立重开后的归档对照已核实。参与者暂未提出下一项使用缺口，暂缓选择新能力。使用合成或有明确授权的材料，不自动开放真实资料、外部试用或模型。摘录式 mock 的成功只支撑证据链，不证明自然语言回答或完整长期记忆。
+[海棠观测用户复核](phase1-long-project-value-review.md#2026-12-05-隔时找回更正与删除结果)已完成一次短间隔的实际找回与更正。删除前后的旧词查询、历史 v1 和独立重开后的归档对照已核实。[云帆剧社隔日复核](phase1-long-project-value-review.md#2026-12-14-云帆剧社隔日找回)中，参与者从两条短结果读出更正后的决定和独立清单，未误用历史安排。[栖湾自然馆长文复核](phase1-long-project-value-review.md#2026-12-14-栖湾自然馆长文找回)中，参与者经提示翻到下一段后读出正确安排。[从后段摘录打开原文](phase1-long-project-value-review.md#long-note-position)会回到开头。使用合成或有明确授权的材料，不自动开放真实资料、外部试用或模型。摘录式 mock 的成功只支撑证据链，不证明自然语言回答或完整长期记忆。
 
 <a id="desktop-startup-guide"></a>
 
