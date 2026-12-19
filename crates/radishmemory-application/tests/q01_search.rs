@@ -322,6 +322,77 @@ fn q01_new_profile_matches_fixed_labels_across_both_production_entries() {
 }
 
 #[test]
+fn separated_weekdays_filter_partial_sources_before_top_k() {
+    use radishmemory_application::{NoteFormat, SourceMatchKind};
+    let root = Directory::new();
+    let mut library =
+        LocalLibrary::open(root.0.join("library.sqlite3"), Runtime::default(), config()).unwrap();
+    let assignments = [
+        ("紫藤组", "蓝染围裙"),
+        ("百合组", "工作证"),
+        ("山茶组", "蓝染围裙"),
+        ("水杉组", "蓝染围裙"),
+        ("松针组", "蓝染围裙"),
+        ("月季组", "工具箱"),
+        ("茉莉组", "蓝染围裙"),
+    ];
+    for (group, item) in assignments {
+        library
+            .save_note(
+                NoteFormat::Text,
+                None,
+                format!("周日，{group}的{item}领取地点为东门。"),
+            )
+            .unwrap();
+    }
+    // The conflicting title would outscore the valid body in V2.
+    let title = library
+        .save_note(
+            NoteFormat::Text,
+            Some(NonEmptyText::new("周日，玻璃工坊入场证发放处").unwrap()),
+            "另见附件。".into(),
+        )
+        .unwrap();
+    let body = library
+        .save_note(NoteFormat::Text, None, "周六，玻璃工坊入场证。".into())
+        .unwrap();
+    for profile in [RecallProfile::HanPhraseV2, RecallProfile::HanPhraseV1] {
+        library.change_recall_profile(profile).unwrap();
+        let mut search = |query: &str| {
+            library
+                .search_sources_with_mode(
+                    NonEmptyText::new(query).unwrap(),
+                    1,
+                    [Sensitivity::Personal],
+                    Default::default(),
+                    SourceSearchMode::PartialIfEmpty,
+                )
+                .unwrap()
+        };
+        for (group, item) in assignments {
+            let hits = search(&format!("周日 {group} {item}"));
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].match_kind(), SourceMatchKind::Body);
+            assert!(hits[0].content().as_str().contains(group));
+            assert!(search(&format!("周六 {group} {item}")).is_empty());
+        }
+        let hits = search("周六 玻璃工坊 入场证 发放处");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source_id(), body.source_id());
+        assert!(matches!(
+            hits[0].match_kind(),
+            SourceMatchKind::PartialBody { .. }
+        ));
+        if profile == RecallProfile::HanPhraseV2 {
+            let hits = search("周日 玻璃工坊 入场证 发放位置");
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].source_id(), title.source_id());
+            assert_eq!(hits[0].match_kind(), SourceMatchKind::PartialTitle);
+        }
+    }
+}
+
+#[test]
 fn q01_fixture_labels_are_unique_resolvable_and_fit_fixed_top_k() {
     let labels = DOCUMENTS
         .iter()
