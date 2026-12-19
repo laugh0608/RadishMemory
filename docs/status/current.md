@@ -1,6 +1,6 @@
 # RadishMemory 当前状态
 
-**12 月 19 日，从搜索结果的命中行进入编辑时，草稿已能[保留该行的关键词高亮](../implementation/phase1-chinese-recall.md#edit-highlights)。** 明文和合成凭据加密库的[离屏对照](../evaluation/phase1-long-project-value-review.md#edit-highlights-check)已覆盖重复词、输入、粘贴、翻段和更正后重开。能否帮助使用者一眼找到要改的句子，待 [macOS 真人复验](#下次建议)。
+**12 月 19 日，[临溪木作展复验](../evaluation/phase1-long-project-value-review.md#edit-highlights-native)中，参与者确认[编辑框高亮](../implementation/phase1-chinese-recall.md#edit-highlights)帮助其一眼认出目标句。** 在 macOS 合成明文库中，参与者从搜索结果目标行进入编辑，保存后南园 v2 只改了领取地点，历史 v1 和北园 v1 未变。明文与合成凭据加密库另有[离屏对照](../evaluation/phase1-long-project-value-review.md#edit-highlights-check)。参与者已熟悉入口，首次发现性未验。
 
 **[云杉合唱周复验](../evaluation/phase1-long-project-value-review.md#edit-hint-native)中，参与者自行点了关键词行，打开编辑框后无需滚动就能看到领取地点，仍需目视找词。** 当时的编辑框没有高亮。小剧场更正为 v2，历史 v1 和音乐厅笔记未变。参与者此前用过该入口，未说明是否受[编辑位置提示](../implementation/phase1-chinese-recall.md#edit-hint)影响。原生复验限 macOS 合成明文库，另有[提示离屏对照](../evaluation/phase1-long-project-value-review.md#edit-hint-check)。
 
@@ -121,11 +121,11 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**在 macOS 复验编辑框里的关键词高亮。** 观察使用者能否在打开草稿时立即辨认目标句，编辑地点时是否仍能看清所属对象。
+**补验普通键盘从搜索结果命中行进入编辑的路径。** 现有[离屏键盘回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)覆盖打开命中行、查看原文与撤下过期结果。接下来核对用户从该行进入编辑时能否保留位置和高亮。
 
-1. 按当次授权用一个原生窗口和全新的合成明文副本。核对候选程序、封存库和配置文件摘要，保留上一轮原件。
-2. 只给更正任务，要求保存后重新查找，另一份记录保持不变。完成后询问入口、首次看到的内容、是否仍需滚动或逐字找词。若从标题进入，单独记录提示点击命中行后的对照。
-3. 正常关窗后，在独立副本上重查新旧地点，核对版本关系、历史原文、另一份记录和更正的字节范围。原生键盘和加密库仍需各自取证。
+1. 先用重复词长笔记做离屏对照。通过 Tab、Shift+Tab 和 Enter 选择后段命中行，记录焦点去向和到达编辑框的按键数。核对首次显示的高亮、光标位置和键入结果。
+2. 验证取消后焦点可继续操作、另一实例更正后旧结果不能打开过期草稿。若发现焦点丢失或误改，先修复并回归。
+3. 原生复验按当次授权用独立合成明文副本，单独记录键盘操作和关窗后重开结果。VoiceOver 仍暂缓。
 
 加密库切换检索格式的等待与失败恢复已完成[合成凭据回归](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)。后续原生复验需能区分维护、提交后目录与版本读取，再针对指定位置观察系统授权和资料撤回。跨平台与完整 P1-S05 各按原判据处理。
 
