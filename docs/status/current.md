@@ -1,5 +1,7 @@
 # RadishMemory 当前状态
 
+**12 月 19 日，桌面资料部分匹配可[同时指出两个查询词的差异](../implementation/phase1-chinese-recall.md#multi-term-hint)。** [同日相似资料离屏对照](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)中，120 条条件不符的候选里，至少指出一个组名、物品或地点差异的从 24 条增至 120 条。21 条无答案查询仍返回候选。检索、排序、高亮与回源不变，提示能否减少真人误选尚未知。
+
 **12 月 19 日，中文资料部分匹配已[排除明确的星期冲突](../implementation/phase1-chinese-recall.md#weekday-conflict)。** [四库离屏重放](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)中，7 个只返回其他星期资料的查询均变为零条。94 条查询共排除 11 条星期不符的结果，保留全部 64 条精确结果和银杏组长句。仅处理查询和候选句中独立写出的单一星期，不推断日历日期。同日异组仍会误匹配。
 
 **12 月 19 日，[榕溪自然课自主搜索](../evaluation/phase1-chinese-retrieval-baseline.md#banyan-native)中，参与者改写后找对藤萝组周六领取地点。** 未确认首次查询是否为空或是否受提示影响。星期冲突修复在关窗后完成，仅有离屏证据。
@@ -137,9 +139,9 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**下一步优先处理同日异组时有多处文字不匹配的情况。** [组名对照](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)中，42 条有答案查询均把目标排在首位，24 条无答案查询中仍有 14 条返回候选。强制命中范围含组名会漏搜，改查整篇又会把无关段落当作依据。已修正[标题含缺词](../implementation/phase1-chinese-recall.md#partial-title-hint)和[独立词仅差一字](../implementation/phase1-chinese-recall.md#partial-term-hint)时的提示。前文可用「上一段」核对，保留命中行的原文定位。
+**下一步优先处理加入对照后名称首字被省略的问题。** [对照与回源复核](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-prefix)中，28 条正文部分匹配的结果卡都能看全名称，加入对照后有 16 条从第二个字起读。打开引用再点「上一段」能看全。按[现有引用契约](../adr/0007-phase1-local-library-host.md#多份资料对照与引用)，先离屏比较如何标出前文省略、如何在不改引用起点的情况下看全命中行。覆盖长行、两种窗口尺寸、明文和合成加密库，以及再次更正后历史引用与现行搜索结果的区分。
 
-[近似名称对照](../evaluation/phase1-chinese-retrieval-candidates.md#near-name-check)中，「请问 黄枫组 风筝材料包 领取地点」匹配到青枫组时只提示缺少「请问」。直接多列一个词又会在其他 21 个样本中追加「请问」。下一步用独立合成样本比较先提示不同名称、不同物品或不同地点的效果，观察词序变化及标题、邻行中的线索是否会造成误导。保留[星期与长句回归](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)，不按特定组名或礼貌用语增删查询词。不再安排单独的相似资料窗口或逐条提示的真人复验，提示效果留待日常使用反馈。
+[更正对照](../evaluation/phase1-chinese-retrieval-candidates.md#revision-variants)中，相同的现行安排可能来自改地点或改组名，固定优先某个字段会选错其中一份。保留[星期与长句](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)、[标题与邻行](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)及[多处差异](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)回归。暂不扩展提示数量，不自动改写查询或扩大历史检索范围。不再安排单独的相似资料窗口或逐条提示的真人复验，提示效果留待日常使用反馈。
 
 [键盘编辑](../implementation/phase1-chinese-recall.md#keyboard-edit)保留离屏回归，不再单独安排标题入口和正文行定位的真人复验。提示是否容易发现留待日常使用反馈。VoiceOver 仍暂缓。
 

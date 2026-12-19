@@ -88,7 +88,7 @@
 - [Keychain 重复提示有限诊断与原生关闭方案](evaluation/phase1-keychain-prompt-diagnostic-plan.md)：2026-10-18 受限观测实现、D01 / D02 实测、M01 身份前置失败与副本范围 v2 冻结；M01 因源码摘要漂移暂缓，当前构建的空库自然 busy 关闭结果见宿主记录。
 - [阶段 1 本地资料库质量验收](evaluation/phase1-local-library-quality.md)：production 入口、中文检索、目录、派生修复、性能与回源的关闭条件和实际证据，含明文与加密正文的 macOS 原生问答。
     - [Phase 1 中文找回基线](evaluation/phase1-chinese-retrieval-baseline.md)：固定合成语料、候选相关来源、两种 production 入口与重开 / 重建对照；记录真实漏召回，不替代 Q01 质量门禁。
-    - [Phase 1 中文检索候选与兼容方案](evaluation/phase1-chinese-retrieval-candidates.md)包含固定语料比较、相邻短语反例及[部分匹配的星期与组名对照](evaluation/phase1-chinese-retrieval-candidates.md#weekday-variants)。接受范围见 ADR 0009。
+    - [Phase 1 中文检索候选与兼容方案](evaluation/phase1-chinese-retrieval-candidates.md)包含固定语料比较、相邻短语反例、[部分匹配的星期与组名对照](evaluation/phase1-chinese-retrieval-candidates.md#weekday-variants)和[多处差异的提示评测](evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)。接受范围见 ADR 0009。
     - [Phase 1 版本化中文检索落地](implementation/phase1-chinese-recall.md)：双入口质量、显式升级 / 降级、旧代码兼容与长文成本。
 - [2026-10-28 中文显示与检索日终记录](status/2026-10-28-chinese-recall.md)：当天全部提交、代码与文档核对、性能限制和下次建议。
 - [2026-11-02 中文找回、成本与原生验收日终记录](status/2026-11-02-chinese-recall.md)：当天四个代码 / 验收提交及最后文档收口、按代码核对的证据更新、保留范围与下次建议。
