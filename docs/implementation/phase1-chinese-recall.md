@@ -350,4 +350,4 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 4. [结果卡](../../apps/radishmemory-desktop/src/ui/results.rs)区分标题和正文部分匹配。正文只展示最相关行，仍有 400 字符上限。按已提交查询在可见原文中标出真实字对，重叠和相接的底色合并。标题部分匹配不提供正文行链接。点击、查看原文及编辑仍复验现行引用。阅读和编辑不写入匹配信息。
 5. [预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)按实际出现的字对反查已提交的查询，指出最长一段未覆盖的连续汉字。至少两字，超过 12 字以省略号截短。没有合适的片段时提示核对原文。提示仅描述当前预览，不能据此判断整份资料缺少某词。
 
-这些阈值来自本批合成样本，短词、跨句分散的线索或改述较多时可能没有结果。相似名称、重复模板仍可能误召回。未加入纠错、同义词表或语义模型。[长句离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search)覆盖明文和合成加密库。[macOS 明文真人复验](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)确认给定原句找回南园 v2，参与者只试了这一句。
+这些阈值来自本批合成样本，短词、跨句分散的线索或改述较多时可能没有结果。相似名称、重复模板仍可能误召回。未加入纠错、同义词表或语义模型。[长句离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search)覆盖明文和合成加密库。macOS 明文真人复验中，[银杏组指定原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)找回南园 v2，[蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)找回北园 v1。后一次参与者依靠组名高亮确认地点，未注意通用核对提示。[相似资料离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)仍有漏召回和无答案误召回，本轮保留原阈值。

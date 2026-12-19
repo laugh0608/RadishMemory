@@ -1,6 +1,8 @@
 # RadishMemory 当前状态
 
-**12 月 19 日，[中文长句部分匹配](../implementation/phase1-chinese-recall.md#partial-search)通过[临溪木作展原句真人复验](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)。** 在 macOS 合成明文库中，带「临时调整安排」的原句只返回南园 v2，预览可读到银杏组的领取地点「月桂厅北门」。参与者只试了这一句。蓝桉组和其他说法仅有[离屏证据](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search)。普通检索和问答保持精确模式。
+**12 月 19 日，[临溪木作展蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)找回了正确地点。** 在 macOS 合成明文库中，参与者自行搜索「蓝桉组的领取地点」，只看到一个结果，根据高亮组名确认「石榴厅西门」，点开了资料，未注意其他提示。[离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)中，部分说法没有结果，库中不存在的组也可能匹配相似资料。多条结果下的真人辨认仍待验，暂不调整算法。
+
+此前的[银杏组指定原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)只返回南园 v2，预览可读到「月桂厅北门」。[中文长句部分匹配](../implementation/phase1-chinese-recall.md#partial-search)仅在桌面资料搜索精确结果为空时尝试，普通检索和问答保持精确模式。
 
 **12 月 19 日，[临溪木作展复验](../evaluation/phase1-long-project-value-review.md#edit-highlights-native)中，参与者确认[编辑框高亮](../implementation/phase1-chinese-recall.md#edit-highlights)帮助其一眼认出目标句。** 在 macOS 合成明文库中，参与者从搜索结果目标行进入编辑，保存后南园 v2 只改了领取地点，历史 v1 和北园 v1 未变。明文与合成凭据加密库另有[离屏对照](../evaluation/phase1-long-project-value-review.md#edit-highlights-check)。参与者已熟悉入口，首次发现性未验。
 
@@ -123,7 +125,7 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**下一次真人复验观察自由表达与相似资料辨认。** [银杏组原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)无需重做。按当次授权使用独立合成明文副本，只给查找蓝桉组领取地点的任务，不指定搜索词。记录实际输入、零命中和误选，再询问如何判断结果是否对应目标组。提示是否有帮助单独记录。
+**下一次真人复验重点看相似资料并列和没有对应记录时的判断。** [蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)只有一个结果，无需重做。用新的独立合成明文库，先离屏核对两类任务的原文和候选。按当次授权开窗，只给查找任务，不给搜索词、答案或哪些任务缺记录。关窗后先收集实际输入、结果数、选择或放弃的理由及误选，再单问是否注意提示、是否有帮助。若实际只见单条结果，多条辨认仍留待验证。结合[离屏反例](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)决定是否调整检索或展示。
 
 随后补验普通键盘从搜索结果命中行进入编辑的路径。现有[离屏键盘回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)覆盖打开命中行、查看原文与撤下过期结果。接下来核对用户从该行进入编辑时能否保留位置和高亮。
 
