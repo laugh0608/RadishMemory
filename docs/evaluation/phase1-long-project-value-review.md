@@ -1,6 +1,6 @@
 # 长期项目用户复核
 
-12 月 19 日，[青岚灯会复验](#edit-hit-native)中，参与者从标题进入编辑，手动滚到末尾。经提示改点具体命中行后，第一屏就能看到目标句。增加[编辑位置提示](#edit-hint-check)后，同一参与者在[云杉合唱周复验](#edit-hint-native)中自行点了关键词行，打开编辑框时无需滚动就能看到地点，仍需目视寻找关键词。增加[草稿高亮](#edit-highlights-check)后，参与者在[临溪木作展复验](#edit-highlights-native)中反馈能一眼认出目标句。
+12 月 19 日，[青岚灯会复验](#edit-hit-native)中，参与者从标题进入编辑，手动滚到末尾。经提示改点具体命中行后，第一屏就能看到目标句。增加[编辑位置提示](#edit-hint-check)后，同一参与者在[云杉合唱周复验](#edit-hint-native)中自行点了关键词行，打开编辑框时无需滚动就能看到地点，仍需目视寻找关键词。增加[草稿高亮](#edit-highlights-check)后，参与者在[临溪木作展复验](#edit-highlights-native)中反馈能一眼认出目标句。 [当日八轮复验](../status/2026-12-19-desktop-search-closeout.md#八轮-macos-合成明文库观察)另列更正后用独立副本进行的[指定原句](phase1-chinese-retrieval-baseline.md#partial-search-native)与[自主查询](phase1-chinese-retrieval-baseline.md#free-search-native)，区分鼠标更正与[键盘未进入编辑](phase1-chinese-retrieval-baseline.md#keyboard-edit-native)。
 
 [12 月 14 日提交与复验对照](../status/2026-12-14-desktop-search-closeout.md)汇总七轮所用程序和验证边界。[桐湖陶艺节原生复验](#preview-line-jump-native)中，参与者一次查询就选中第二份长笔记，点击交接行直接看到了预览未显示的封条规定。摘录与原文位置一致。此前[清漪版画节复验](#2026-12-14-清漪版画节正文补充条件复验)通过标题打开再翻页，另有[三组长度离屏对照](#preview-line-jump-review)。
 

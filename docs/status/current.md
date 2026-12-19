@@ -1,46 +1,12 @@
 # RadishMemory 当前状态
 
-**12 月 19 日，桌面[对照卡可在引用前显示同一行的名称](../implementation/phase1-chinese-recall.md#comparison-line-context)。** [离屏对照](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-line-check)中，能看全名称的从 12/28 增至 28/28，打开引用仍落在原字节。连续更正后刷新对照，历史引用保留原版，已知过期的搜索结果撤下。另有前文重复查询词的样本，结果卡和点击命中行后能看全名称的均从 9/24 增至 24/24。未做新增真人复验。
+**2026-12-19，阶段 1 继续验证桌面文本资料库。** 用户能从搜索结果定位到长笔记的命中行并更正原文。当前最需要解决的是只有一条部分匹配时，正确资料仍可能被漏掉。见[下次建议](#下次建议)和[今日提交与八轮真人复验](2026-12-19-desktop-search-closeout.md)。
 
-[同库两份安排的离屏对照](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)发现，带「请问」时，正确安排若分行书写，18 次都只返回了另一组的安排。将「请问」替换成两份资料都未提到的「加急」，候选和排序相同。保持原查询、检索阈值和排序。
+- **查找。** 新库默认用 `HanPhraseV2` 搜标题和正文，已有库[保留原格式](../adr/0009-versioned-chinese-recall.md#2026-12-13-新库默认与跨字段查询)。桌面资料精确搜索成功且为空时，才尝试[相邻汉字对部分匹配](../implementation/phase1-chinese-recall.md#partial-search)。只做字面检索。普通检索和本地摘录式问答仍用精确模式。标题与正文词项保存在本地明文索引。
+- **误匹配。** [明确冲突的星期](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)已按句排除，结果卡最多[指出两处差异](../implementation/phase1-chinese-recall.md#multi-term-hint)。不同组的职责仍可能混淆，单条结果和零结果都要结合原文判断。[分行资料对照](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)中，带「请问」的 18 次查询只返回另一组。改成「加急」后候选与次序相同，但两份资料都没有加急安排。
+- **更正与对照。** [临溪木作展](../evaluation/phase1-long-project-value-review.md#edit-highlights-native)中，参与者确认草稿高亮有助于认出目标句。[河湾读书会](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-edit-native)未完成键盘编辑。关窗后的键盘提示与焦点恢复仅经离屏回归。[对照卡](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-line-check)能读全名称的从 12/28 增至 28/28，引用起点不变。连续更正后刷新对照会撤下含过期版本的搜索结果，可读的历史引用仍指向原版。
 
-**12 月 19 日，桌面资料部分匹配可[同时指出两个查询词的差异](../implementation/phase1-chinese-recall.md#multi-term-hint)。** [同日相似资料离屏对照](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)中，120 条条件不符的候选里，至少指出一个组名、物品或地点差异的从 24 条增至 120 条。21 条无答案查询仍返回候选。检索、排序、高亮与回源不变，提示能否减少真人误选尚未知。
-
-**12 月 19 日，中文资料部分匹配已[排除明确的星期冲突](../implementation/phase1-chinese-recall.md#weekday-conflict)。** [四库离屏重放](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)中，7 个只返回其他星期资料的查询均变为零条。94 条查询共排除 11 条星期不符的结果，保留全部 64 条精确结果和银杏组长句。仅处理查询和候选句中独立写出的单一星期，不推断日历日期。同日异组仍会误匹配。
-
-**12 月 19 日，[榕溪自然课自主搜索](../evaluation/phase1-chinese-retrieval-baseline.md#banyan-native)中，参与者改写后找对藤萝组周六领取地点。** 未确认首次查询是否为空或是否受提示影响。星期冲突修复在关窗后完成，仅有离屏证据。
-
-桌面资料搜索已增加[零结果提示](../implementation/phase1-chinese-recall.md#empty-search-hint)。保留输入和筛选，未分词时建议用空格拆词，已分词时提醒核对必要条件。[离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#empty-search-check)中，松汀风筝节三次查询仍为 0 → 4 → 0，四条结果的顺序、高亮和原文位置不变。
-
-**12 月 19 日，[河湾读书会键盘复验](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-edit-native)未完成编辑。** 参与者改写查询后找到标题，回车后不知道如何编辑。第二次查询仅部分匹配标题，没有可定位的正文行。关窗重开仍只有原始 v1。关窗后已补上键盘编辑提示，修复目录选择后焦点丢失和从标题打开草稿后首次输入丢失的问题。[两个标题入口的对照](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-title-check)限离屏。
-
-**从正文命中行进入编辑已有[明文和合成加密离屏回归](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-edit-check)。** 输入保留在选中词前，放弃草稿后可继续操作同一版本的编辑按钮。另一实例更正后，旧行不会打开过期草稿，重查仍命中时聚焦新版标题。真人尚未走到这条路径。
-
-**12 月 19 日，[松汀风筝节真人复验](../evaluation/phase1-chinese-retrieval-baseline.md#kite-native)中，参与者改写查询后从多条结果中找到两组的周六地点，正确报告没找到海棠组。** 整句最初零命中，去掉「发放」并用空格分词后找到资料，追加海棠组又为零。关窗后[离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)确认 0 → 4 → 0。参与者只注意到关键词高亮。三次均未返回部分匹配卡，排除误匹配的提示效果仍待验。
-
-此前的[临溪木作展蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)只返回一个结果。参与者根据高亮组名确认「石榴厅西门」，点开了资料，未注意其他提示。[离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)中，部分说法没有结果，库中不存在的组也可能匹配相似资料。
-
-[银杏组指定原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)只返回南园 v2，预览可读到「月桂厅北门」。[中文长句部分匹配](../implementation/phase1-chinese-recall.md#partial-search)仅在桌面资料搜索精确结果为空时尝试，普通检索和问答保持精确模式。
-
-**12 月 19 日，[临溪木作展复验](../evaluation/phase1-long-project-value-review.md#edit-highlights-native)中，参与者确认[编辑框高亮](../implementation/phase1-chinese-recall.md#edit-highlights)帮助其一眼认出目标句。** 在 macOS 合成明文库中，参与者从搜索结果目标行进入编辑，保存后南园 v2 只改了领取地点，历史 v1 和北园 v1 未变。明文与合成凭据加密库另有[离屏对照](../evaluation/phase1-long-project-value-review.md#edit-highlights-check)。参与者已熟悉入口，首次发现性未验。
-
-**[云杉合唱周复验](../evaluation/phase1-long-project-value-review.md#edit-hint-native)中，参与者自行点了关键词行，打开编辑框后无需滚动就能看到领取地点，仍需目视找词。** 当时的编辑框没有高亮。小剧场更正为 v2，历史 v1 和音乐厅笔记未变。参与者此前用过该入口，未说明是否受[编辑位置提示](../implementation/phase1-chinese-recall.md#edit-hint)影响。原生复验限 macOS 合成明文库，另有[提示离屏对照](../evaluation/phase1-long-project-value-review.md#edit-hint-check)。
-
-**改动前，macOS 明文长笔记更正和找回通过，编辑定位在操作提示后通过。** [青岚灯会复验](../evaluation/phase1-long-project-value-review.md#edit-hit-native)中，参与者选对笔记，从标题进入编辑，手动滚到末尾更正了地点。提示改点交接行后，编辑器第一屏直接显示目标句。独立副本重开后，旧地点只留在历史版本，另一份笔记未变。
-
-**阅读定位已在 macOS 合成明文库复验。** [桐湖陶艺节复验](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)中，参与者一次查询选对第二份长笔记，点交接行读到预览未显示的封条规定，打开原文后仍为现行 v2 的 `3895..4134`。从标题打开同一结果需要翻三段。参与者事先知道定位功能。命中行键盘操作和加密库定位仅有离屏证据。[12 月 14 日提交与七轮复验](2026-12-14-desktop-search-closeout.md) · [明文与合成加密编辑回归](../evaluation/phase1-long-project-value-review.md#edit-hit-regression)
-
-**macOS 文本资料库有限技术验收已于 2026-12-05 通过。** 在已显示原文的加密库中，所有者拒绝一次工具栏刷新触发的钥匙串提示，窗口返回 `ListSources … KeyStoreCancelled`，旧正文、标题和来源列表持续撤下。关窗后库文件与封存件一致。海棠观测已完成一轮短间隔用户复核。参与者用同一查询读回更正后的安排，删除并重开后目标零命中，归档对照仍可回源。[用户复核记录](../evaluation/phase1-long-project-value-review.md) · [刷新拒绝记录](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)
-
-**2026-12-10 改进搜索入口后，参与者在新任务中无提示发起查询。** 榆岸步道隔夜复核首先卡在搜索入口。新版在目录前提供带常驻标题的搜索区，同一参与者用新的 20 条合成资料自行查询并回报正确的现行记录。标题匹配期望另有记录。[隔夜复核](../evaluation/phase1-long-project-value-review.md#2026-12-10-榆岸步道隔夜找回) · [入口复验](../evaluation/phase1-long-project-value-review.md#2026-12-10-搜索入口复验)
-
-**macOS 明文与加密库均已通过原生标题检索复验。** `HanPhraseV2` 在同一个搜索框匹配标题和正文。两种隔离合成库的结果均为 1 条 → 15 条 → 1 条，14 条仅标题命中有标记，各从中选一条逐字节对照原文。加密副本切回正文检索并正常关窗后，21 个密文对象摘要一致，资料库完整性检查通过。[原生明文结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生明文标题检索复验) · [原生加密结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生加密标题检索复验)
-
-**Q06 标题命中的鼠标和键盘回源均已通过 macOS 明文原生复验。** 更正后激活旧结果会撤下旧原文并重算查询。键盘焦点直接到达同一资料的现行结果。两版原文保留 `Title match` 且字节与输入一致。明文与合成加密的离屏回归也已通过。按所有者决定，VoiceOver 兼容暂缓。[键盘与刷新焦点](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-q06-原生键盘与刷新焦点) · [鼠标回源与跨进程更正](../evaluation/phase1-chinese-retrieval-baseline.md#macos-明文原生回源与跨进程更正)
-
-**新库默认同时搜索标题和正文，已有库保持原格式。** [青屿灯展复核](../evaluation/phase1-long-project-value-review.md#2026-12-13-青屿灯展)中，参与者首次误选，加词后找到现行通知。按所有者确认的 [ADR 0009 修订](../adr/0009-versioned-chinese-recall.md#2026-12-13-新库默认与跨字段查询)，`HanPhraseV2` 可将多个词分布在同一版本的标题和正文中。新版 macOS 明文窗口用「青屿灯展 松风廊」只找到现行通知，两处均高亮。既有加密库的独立副本用「信标 文件名」在启用前、启用后和切回后分别返回 0、1、0 条，21 个密文对象未变。组合命中不作为问答证据。标题词项保存在本地明文索引，旧客户端可能拒绝新库。[明文组合搜索与高亮](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮) · [加密库切换与回源](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-macos-加密库组合搜索与回源)
-
-[专题地图](../topics.md#当前五项后续的任务与验收链)路由职责与证据，近期顺位见[后续事项](#后续事项)。检索基线与之前的验证见[12 月 13 日代码与构建对照](2026-12-13-desktop-search-closeout.md#代码与文档对照)、[12 月 10 日桌面检索记录](2026-12-10-desktop-search-closeout.md)和[11 月 10 日归档](2026-11-10-planning-history.md)。
+[专题地图](../topics.md#当前五项后续的任务与验收链)列出职责与证据。此前记录见[12 月 14 日长文定位](2026-12-14-desktop-search-closeout.md)、[12 月 13 日组合检索](2026-12-13-desktop-search-closeout.md#代码与文档对照)、[12 月 10 日标题检索](2026-12-10-desktop-search-closeout.md)和[11 月 10 日归档](2026-11-10-planning-history.md)。
 
 ## 当前阶段
 
@@ -61,7 +27,7 @@ P1-S03c-2 的独立 provider、macOS 构建与合成验证见[落地记录](../i
 | 文件入口 | `radishmemory-file-entry` 的 P1-I01 file snapshot contract、P1-I02 atomic source capture、P1-I03 exact export、P1-I04 lineage deletion 已落地 | [ADR 0006](../adr/0006-phase1-text-markdown-file-entry.md)；`SourceCaptureStore` 原子提交，`P1-F01` 至 `P1-F18` 已有三平台证据，故障 seam 仅 opt-in `acceptance-test-support`；不代表完整 importer / exporter 已实现 |
 | 本地宿主 | P1-H02 application service、P1-H03 source catalog、P1-H04 desktop UI、P1-H05 host acceptance 已有实现及合成宿主证据 | [ADR 0007](../adr/0007-phase1-local-library-host.md)的 `P1-HF01` 至 `P1-HF12` 保留历史记录；[Q02 第 201 条](../evaluation/phase1-local-library-quality.md#2026-11-08-q02-桌面目录分页与页外选择)双入口合成回归已通过，macOS 明文库原生窗口已验证第二页与页外回源，并通过[系统文件选择器验收](../evaluation/phase1-local-library-quality.md#macos-原生页外文件更新与精确导出)和[页外文件删除重开](../evaluation/phase1-local-library-quality.md#macos-原生页外文件删除与重开)；[Q03 默认 v6 派生修复](../evaluation/phase1-local-library-quality.md#2026-11-08-q03-默认-v6-启动失败后的派生修复)与显式加密入口的正常修复均有 macOS 真实 GUI 证据。默认 v6 已补[读锁失败与恢复](../evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)，其它原生故障及跨平台仍待验 |
 | 加密 Source Vault | P1-S01 storage contract、P1-S02 dependency and cipher review、P1-S03a portable crypto dependency landing 已完成对应范围；P1-S03b immutable object filesystem adapter 已通过 macOS 合成验证、Windows ARM64 / NTFS 提升权限与普通用户验收、Linux ARM64 / ext4 普通用户验收 | [ADR 0008](../adr/0008-phase1-encrypted-source-vault.md)的 `P1-SF01` 至 `P1-SF18` 尚未全部实现；object adapter 的 Windows 文件身份替换缺陷已修复并通过普通用户 / ACL 回归；P1-S03c-2 独立 key provider 已实现并有 macOS 构建与合成测试证据；P1-S04a 已建立密钥初始化 checkpoint；正文迁移 / 恢复、加密 capture、inventory reconciliation 及显式放弃 / 精确 orphan retirement 合成切片已落地；独立 object-backed verify / rebuild、删除执行及历史请求接管已实现；认证读取、目录 / 检索及精确导出组合验收已通过；显式 application 打开 / 恢复、读取、原请求 capture / 删除及派生维护已接入；桌面后台接线与原请求恢复已实现并通过合成测试；macOS 最小正常链路、受损库边界及权限故障下的原请求重试 / 精确放弃 / 原删除授权恢复已完成真实 Keychain / GUI 验收；外部 SQLite 持锁下 GUI 失败恢复、双 GUI 交替及精确导出已通过；误加的 Prompt 常许许可已精确撤销，真实系统交互返回 `KeyStoreCancelled` 的空库及有资料库显式打开均已观察到失败关闭；当前 Linux / Windows ARM64 的默认构建与常规合成测试已通过，Windows 另通过显式 reparse 与普通用户 ACL 验收；Windows / Linux ARM64 两轮真实 provider / GUI 正常链路、重登后五份精确导出与应用层删除均已通过；Linux 新账号失效 default 已按追加授权修复，重登后本批 collection 由用户解锁；其它系统错误 / 操作阶段继续待验 |
-| 用户价值 | 桌面可直接保存纯文本和 Markdown，也可导入文件。可搜索、从高亮行定位到正文、在相同位置打开原文、更正、查阅历史、精确导出及删除 | [手输资料规则](../adr/0010-phase1-desktop-text-entry.md)已有实现。明文手输有 macOS 常规窗口证据，[加密手输与双入口筛选 / 对照](../evaluation/phase1-local-library-quality.md#macos-text-workflows-760)有 macOS 760×520 原生证据。跨平台手输及明文 760×520 原生手输待验。尚无完整记忆控制台、模型问答、PDF / 图片解析、向量、同步、恢复或签名发行包 |
+| 用户价值 | 桌面可直接保存纯文本和 Markdown，也可导入文件。可搜索、从命中行进入原文或更正草稿、对照引用、查阅历史、精确导出及删除 | [手输资料规则](../adr/0010-phase1-desktop-text-entry.md)已有实现。明文手输有 macOS 常规窗口证据，[加密手输与双入口筛选 / 对照](../evaluation/phase1-local-library-quality.md#macos-text-workflows-760)有 macOS 760×520 原生证据。跨平台手输及明文 760×520 原生手输待验。尚无完整记忆控制台、模型问答、PDF / 图片解析、向量、同步、恢复或签名发行包 |
 
 ## 已确认待实施的客户端方向
 
@@ -143,9 +109,11 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**下一步优先评估只返回一条部分匹配、正确资料却被漏掉时，用户如何修改搜索条件。** 沿用[分行资料与无答案的同库对照](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)，离屏比较在查询框手动改词与从结果卡选词回到查询框的操作成本，后者只做实验。核对改写前后哪些条件仍保留、能否找回正确原文、无答案时是否会误导。用[不同职责的反例](../evaluation/phase1-chinese-retrieval-candidates.md#role-variants)检查组名与领取地点同时高亮但分属不同安排的情况。
+**下一步先离屏比较只有一条部分匹配时，怎样让用户自行修改搜索条件。** 从[同库的分行资料与另一组安排](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)开始，用「请问」和「加急」分别覆盖有答案和无答案的情况。
 
-[更正对照](../evaluation/phase1-chinese-retrieval-candidates.md#revision-variants)中，相同的现行安排可能来自改地点或改组名，固定优先某个字段会选错其中一份。保留[星期与长句](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)、[标题与邻行](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)及[多处差异](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)回归。暂不扩展提示数量，不自动改写查询或扩大历史检索范围。不再安排单独的相似资料窗口或逐条提示的真人复验，提示效果留待日常使用反馈。
+1. 用独立合成明文库重放原查询。对照在现有查询框手动选词修改，以及在结果卡选中差异词后回到查询框修改。后者只做离屏实验，由用户选择改动并主动提交。核对重复词和已改写但尚未提交的输入，不能用旧卡片覆盖新输入。
+2. 比较所需按键或点击次数、焦点、保留的词和筛选。逐条核对正确来源能否找回、打开的原文与版本、无答案时是否误导。用[组名和职责分离](../evaluation/phase1-chinese-retrieval-candidates.md#role-variants)及[改组名或改地点](../evaluation/phase1-chinese-retrieval-candidates.md#revision-variants)复核，两者都不能仅凭高亮或排名判断。
+3. 保留[星期与长句](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)、[标题与邻行](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)、[多处差异](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)和[对照回源](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-line-check)回归。先根据成本与误用风险决定是否改动产品。不自动删词或重搜，不扩展提示数量或历史检索范围。不再单独开相似资料窗口或逐条真人复验，提示效果留待日常使用反馈。
 
 [键盘编辑](../implementation/phase1-chinese-recall.md#keyboard-edit)保留离屏回归，不再单独安排标题入口和正文行定位的真人复验。提示是否容易发现留待日常使用反馈。VoiceOver 仍暂缓。
 
@@ -163,8 +131,8 @@ pwsh ./scripts/check-repo.ps1
    - **发布失败后的待处理采集关闭与重开已通过 macOS 限定原生验收。** 取消关闭保留窗口和内存原请求。确认关闭后 SQLite v9 保留一个 `prepared` 采集及其暂存密文。独立重开可回读既有 v1，界面保留待办，内存重试入口消失。两窗均正常退出，恢复原目录权限，重开前后的库文件与暂存摘要一致。[逐窗原生结果](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)
    - **加密回执提交失败的 SQLite 回归已通过。** 回执 `COMMIT` 被延迟外键拒绝后，新回执不可读回，原请求与已退役状态保持。恢复后提交同一回执，只保留一次删除执行、十项组件结果和一条 v2 回执。[回执提交失败复核](../implementation/phase1-source-vault-deletion.md#evidence-commit-failure)
    - **有限技术出口已通过。** A 单 v11 副本已显示 60 字节原文，所有者确认准备提示清空后，唯一一次工具栏刷新遇拒。等待和返回后旧资料均已撤下，关窗后五项摘要匹配。此前只在打开阶段取消的窗口另有记录。点击当帧与交付前的精确时序沿用合成回归。[刷新拒绝](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-open-cancelled) · [此前的逐项复核](../evaluation/phase1-encrypted-refresh-native.md#macos-finite-exit-review)
-3. **标题检索和组合检索达到本批离线预算。** 在 [100 来源、160 版本](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)的应用层样本中，[两轮仅标题命中](../evaluation/phase1-local-library-scale.md#2026-12-10-标题检索离线性能复测)的 p95 为明文 12.86 / 16.50 ms、合成加密 341.72 / 307.45 ms。[12 月 13 日一轮组合命中](../evaluation/phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)的 p95 为明文 11.56 ms、合成加密 314.00 ms。各次查询均返回五条结果。201 条目录另作功能证据。GUI、真实 Keychain、更大规模、物理冷缓存与全平台成本仍待验收。
-4. **找回、引用和更正已取得选定场景的用户证据。** 榆岸步道隔夜找回需要提示，改进搜索入口后，参与者能在新任务中自行查询。[云帆剧社隔日复核](../evaluation/phase1-long-project-value-review.md#2026-12-14-云帆剧社隔日找回)同时找回自己更正的决定和独立清单。长文从提示翻段到直接定位的变化见[七轮原生复验](2026-12-14-desktop-search-closeout.md#七轮原生复验)。单独站名的行首截断修复只做了[离线复跑](../evaluation/phase1-long-project-value-review.md#preview-line-prefix)。早期[标题检索原生加密结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生加密标题检索复验)仅覆盖当时的入口。完整 P1-S05 与跨平台仍独立验收。
+3. **标题检索和组合检索达到本批离线预算。** 在 [100 来源、160 版本](../evaluation/phase1-local-library-scale.md#macos-q04-single-search-retest)的应用层样本中，[两轮仅标题命中](../evaluation/phase1-local-library-scale.md#2026-12-10-标题检索离线性能复测)的 p95 为明文 12.86 / 16.50 ms、合成加密 341.72 / 307.45 ms。[12 月 13 日一轮组合命中](../evaluation/phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)的 p95 为明文 11.56 ms、合成加密 314.00 ms。各次查询均返回五条结果。这些计时未覆盖中文长句部分匹配。201 条目录另作功能证据。GUI、真实 Keychain、更大规模、物理冷缓存与全平台成本仍待验收。
+4. **找回、引用和更正已取得选定场景的用户证据。** 榆岸步道隔夜找回需要提示，改进搜索入口后，参与者能在新任务中自行查询。[云帆剧社隔日复核](../evaluation/phase1-long-project-value-review.md#2026-12-14-云帆剧社隔日找回)同时找回自己更正的决定和独立清单。长文从提示翻段到直接定位的变化见[七轮原生复验](2026-12-14-desktop-search-closeout.md#七轮原生复验)。单独站名的行首截断修复只做了[离线复跑](../evaluation/phase1-long-project-value-review.md#preview-line-prefix)。早期[标题检索原生加密结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-10-macos-原生加密标题检索复验)仅覆盖当时的入口。[12 月 19 日八轮复验](2026-12-19-desktop-search-closeout.md#八轮-macos-合成明文库观察)覆盖长笔记更正、指定原句、自主改词和未完成的键盘编辑。星期冲突、多词提示与对照行首修复只有离屏证据。完整 P1-S05 与跨平台仍独立验收。
 
 功能开发在本机 Mac 上跟进资料库使用反馈，按受影响的明文或加密路径验收。待功能完善、准备正式发布并转入长期维护时，再集中验收 Linux / Windows 桌面兼容。
 

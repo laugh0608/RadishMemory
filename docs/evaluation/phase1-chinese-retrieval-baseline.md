@@ -1,6 +1,8 @@
 # Phase 1 中文找回基线
 
-2026-11-15 完成固定语料的独立人工复核与双入口复验。2026-12-13 更新[键盘焦点](#2026-12-13-q06-原生键盘与刷新焦点)、[组合搜索与高亮](#2026-12-13-组合搜索与高亮)和[加密库凭据回归](#encrypted-search-credential-loads)。2026-12-19 复验临溪木作展的[银杏组指定原句](#partial-search-native)和[蓝桉组自主查询](#free-search-native)，另做[相似资料离屏对照](#free-search-check)、[松汀风筝节多条结果真人复验](#kite-native)、[键盘从命中行编辑的离屏对照](#keyboard-edit-check)和[零结果提示离屏对照](#empty-search-check)。
+2026-11-15 完成固定语料的独立人工复核与双入口复验。2026-12-13 更新[键盘焦点](#2026-12-13-q06-原生键盘与刷新焦点)、[组合搜索与高亮](#2026-12-13-组合搜索与高亮)和[加密库凭据回归](#encrypted-search-credential-loads)。
+
+2026-12-19 的[构建与复验对照](../status/2026-12-19-desktop-search-closeout.md)区分[银杏组指定原句](#partial-search-native)、[蓝桉组自主查询](#free-search-native)、[松汀风筝节](#kite-native)、[河湾读书会键盘编辑](#keyboard-edit-native)和[榕溪自然课](#banyan-native)。[零结果提示](#empty-search-check)、[星期冲突](#weekday-check)、[对照引用](phase1-chinese-retrieval-candidates.md#comparison-line-check)及[分行漏搜](phase1-chinese-retrieval-candidates.md#role-mixed)另有离屏复核。
 
 状态：`Q01 fixed synthetic corpus independently reviewed and verified across both production entries`
 
@@ -312,7 +314,7 @@ macOS arm64 上，从 `363c476` 源码离线构建的旧 SQLite 适配器能打�
 
 ### 两个标题入口的离屏对照
 
-在关窗副本上以 1080×720 和 760×520 重放两次查询。标题为「河湾读书会 · 器材交接」，标题和正文都没有「笔记」。首句有 7 个不同字对，标题命中 4 个，未达 5 个的门槛。分词并去掉「的」后共有 5 对，命中 4 对，返回一条标题部分匹配，提示 `标题部分匹配 · 预览中没有「笔记」`。这条结果没有高亮正文行，激活标题不能直接到达归还位置。[字面部分匹配规则](../implementation/phase1-chinese-recall.md#partial-search)
+在关窗副本上以 1080×720 和 760×520 重放两次查询。标题为「河湾读书会 · 器材交接」，标题和正文都没有「笔记」。首句有 7 个不同字对，标题命中 4 个，未达 5 个的门槛。分词并去掉「的」后共有 5 对，命中 4 对，返回一条标题部分匹配，当时的构建提示 `标题部分匹配 · 预览中没有「笔记」`。后续[标题差异提示](../implementation/phase1-chinese-recall.md#multi-term-hint)已改为说明「标题不含」，避免把正文预览也算作缺词范围。这条结果没有高亮正文行，激活标题不能直接到达归还位置。[字面部分匹配规则](../implementation/phase1-chinese-recall.md#partial-search)
 
 从第二次查询已返回、没有控件获焦开始，正向第 16 次 Tab 到目录标题，第 22 次到带版本及字节范围的结果标题。下表是两条可能路径的离屏对照，按键数和焦点均未在真人操作中采集。
 
@@ -366,7 +368,7 @@ macOS arm64 上，从 `363c476` 源码离线构建的旧 SQLite 适配器能打�
 
 验收使用[离屏复核](#partial-search)所列候选程序和关窗后库的新副本，窗口为 1080×752。17:02:26（北京时间）进程正常退出，退出码为 0。程序、数据库和配置文件的 SHA-256 与启动前一致。关窗后在独立副本上只读核对，SQLite 完整性和外键检查通过。南园现行 v2、历史 v1 与北园 v1 均未变。
 
-本轮真人结论限给定原句的找回与结果展示。蓝桉组见[下一轮自主查询](#free-search-native)。从部分匹配行进入编辑仍需单独观察。加密库只做了合成凭据离屏回归。
+本轮真人结论限给定原句的找回与结果展示。蓝桉组见[下一轮自主查询](#free-search-native)。从部分匹配行进入编辑仅有离屏回归。加密库只做了合成凭据离屏回归。
 
 <a id="free-search-native"></a>
 

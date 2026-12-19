@@ -1,8 +1,6 @@
 # 阶段 1 本地资料库质量验收计划
 
-状态：计划，部分实现已推进，尚未完成完整场景验收。依据：[2026-09-05 审阅](../implementation/2026-09-05-project-review.md)。本文件补充 production 入口和用户体验证据，不替换 M0 fixture、`P1-F01` 至 `P1-F18`、`P1-HF01` 至 `P1-HF12` 或 Source Vault 验收，不新增 canonical schema、fixture operation 或另一套 application API。
-
-具体批次顺位、停止线与授权范围以[当前状态](../status/current.md)为准。Q01 至 Q08 是后续工作引用的验收编号，不是已经启用的 CI gate；实现与指标阈值应随对应修复或设计评审确定。
+阶段 1 的 macOS 文本资料库已通过有限技术验收，完整场景仍开放。Q01 至 Q08 用于引用[审阅发现](../implementation/2026-09-05-project-review.md)及后续质量判据，尚未成为 CI 门禁。具体顺位、停止线与授权以[当前状态](../status/current.md)为准。本计划补充生产入口和用户体验证据，保留 M0 fixture、`P1-F01` 至 `P1-F18`、`P1-HF01` 至 `P1-HF12` 与 Source Vault 的独立验收，不新增 canonical schema、fixture operation 或 application API。
 
 <a id="finite-desktop-closeout"></a>
 
@@ -30,7 +28,9 @@
 
 **2026-12-05 macOS 文本资料库有限技术验收通过。** 12 月 3 日逐项复核所余的刷新拒绝场景已取得原生证据。完整 Q 跨平台范围、P1-S05 和阶段 1 扩展验收仍开放。[逐项复核](phase1-encrypted-refresh-native.md#macos-finite-exit-review) · [最后一项原生结果](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)
 
-[海棠观测用户复核](phase1-long-project-value-review.md#2026-12-05-隔时找回更正与删除结果)已完成一次短间隔的实际找回与更正。删除前后的旧词查询、历史 v1 和独立重开后的归档对照已核实。[云帆剧社隔日复核](phase1-long-project-value-review.md#2026-12-14-云帆剧社隔日找回)中，参与者从两条短结果读出更正后的决定和独立清单，未误用历史安排。[栖湾自然馆长文复核](phase1-long-project-value-review.md#2026-12-14-栖湾自然馆长文找回)中，参与者经提示翻到下一段后读出正确安排。旧版[从后段摘录打开原文](phase1-long-project-value-review.md#long-note-position)会回到开头。新版的[双入口离屏回归](phase1-long-project-value-review.md#long-note-resume)已验证保留段首位置及更正或读取被拒时撤下旧内容。[棠溪手作节复验](phase1-long-project-value-review.md#2026-12-14-棠溪手作节长文复验)中，参与者自行找到后段，观察者确认原文保留段首位置。[澄江风筝节](phase1-long-project-value-review.md#2026-12-14-澄江风筝节来源辨认)中，参与者从两个营地的记录中选对来源，注意到正文高亮，未留意打开提示。[望川观星夜](phase1-long-project-value-review.md#2026-12-14-望川观星夜等长结果复验)中，参与者根据高亮词的上下文区分两份等长记录，从结果页读出三项安排，随后报对所选记录的标题和版本。[行首截断修复](phase1-long-project-value-review.md#preview-line-prefix)的单站名查询仅有离线证据。[清漪版画节](phase1-long-project-value-review.md#2026-12-14-清漪版画节正文补充条件复验)复验中，参与者从第二条结果找到现行 v2 的补充条件。观察者重试后打开同一段原文。随后加入的[命中行定位](phase1-long-project-value-review.md#preview-line-jump-review)已通过三组长度的离屏复验。[桐湖陶艺节](phase1-long-project-value-review.md#preview-line-jump-native)在 macOS 合成明文库中验证了直接定位后段、核对相邻条件和原文位置。使用合成或有明确授权的材料，不自动开放真实资料、外部试用或模型。摘录式 mock 的成功只支撑证据链，不证明自然语言回答或完整长期记忆。
+[海棠观测](phase1-long-project-value-review.md#2026-12-05-隔时找回更正与删除结果)覆盖短间隔找回、更正、删除和归档对照。[12 月 14 日七轮复验](../status/2026-12-14-desktop-search-closeout.md#七轮原生复验)记录了云帆剧社的隔日找回、长笔记翻段及直接定位。[桐湖陶艺节](phase1-long-project-value-review.md#preview-line-jump-native)已在 macOS 合成明文库验证定位后段、核对相邻条件和原文位置。使用合成或有明确授权的材料，不自动开放真实资料、外部试用或模型。摘录式 mock 的成功只支撑证据链，不证明自然语言回答或完整长期记忆。
+
+[12 月 19 日 Q01 与 Q06 复核](../status/2026-12-19-desktop-search-closeout.md)补充长笔记编辑、中文长句和历史引用。点击命中行后[草稿高亮](phase1-long-project-value-review.md#edit-highlights-native)有助于定位。[键盘编辑](phase1-chinese-retrieval-baseline.md#keyboard-edit-native)真人未完成，焦点修复与[对照卡重验](phase1-chinese-retrieval-candidates.md#comparison-line-check)只有离屏证据。固定语料的 30/30 个相关来源关系不能衡量自由表达准确率。[分行安排](phase1-chinese-retrieval-candidates.md#role-mixed)仍有漏搜和误匹配。
 
 <a id="desktop-startup-guide"></a>
 
@@ -351,7 +351,7 @@ macOS ARM64 的两项 headless 回归各由正式 application API 写入 201 个
 
 基于 `e06d3ba` 的正式桌面入口，已复现搜索命中正文第 400 个字符后的查询词，点击结果可以选中正确版本，但界面只能看到正文开头。当时修复后的搜索链接按 lineage、source 和 fragment ID 打开已返回的原文片段，显示对应版本及当前摘录的 UTF-8 字节范围。摘录每次最多 400 个 Unicode 字符，可向前、向后浏览。存在已提交查询的字面文本时从该处开始；Unicode61 等价匹配或多项查询没有字面文本时从片段开头开始。字面导航与索引分词独立，正文、canonical citation 和召回规则沿用既有契约。
 
-当时的桌面收到更新或删除命令即撤下搜索结果和片段，成功后保留搜索框。旧引用失效时提示刷新。后续实现已支持[自动重查和撤回旧结果](phase1-chinese-retrieval-baseline.md#2026-12-10-q06-标题命中回源与旧结果撤回)。12 月 14 日起，点击命中行可直接定位，打开原文保留当前段首。点击结果标题和加入对照仍共用默认定位规则。[现行 Q06 验证范围](phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)
+当时的桌面收到更新或删除命令即撤下搜索结果和片段，成功后保留搜索框。旧引用失效时提示刷新。后续实现已支持[自动重查和撤回旧结果](phase1-chinese-retrieval-baseline.md#2026-12-10-q06-标题命中回源与旧结果撤回)。12 月 14 日起，点击命中行可直接定位，打开原文保留当前段首。点击结果标题和加入对照仍共用默认定位规则。[12 月 14 日回源复验](phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)和[12 月 19 日编辑与对照](../status/2026-12-19-desktop-search-closeout.md#离屏结果能说明什么)分别记录验证范围。
 
 macOS ARM64 无窗口回归各覆盖默认 v6 和显式加密入口。用含 BOM / CRLF 的两版本合成 Markdown 核对第 400 字符后的中文命中、原文与 UTF-8 字节范围、编辑未提交搜索词时仍按已提交词定位、前后翻阅，以及 `CAFE` 命中 `café` 后翻页看到原文。通过正式 worker 更新与删除，核对等待期间和结果交付后旧正文均撤下、旧词从普通召回消失、新查询指向 v2、完成删除后新词也不再命中，以及失效 citation 的提示与显式刷新。加密入口使用 synthetic provider，更新使用测试构造的授权文件选择结果。
 

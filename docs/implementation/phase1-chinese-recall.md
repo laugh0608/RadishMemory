@@ -1,6 +1,6 @@
 # Phase 1 版本化中文检索落地
 
-首次记录为 2026-10-28，2026-12-19 补充桌面部分匹配、[星期冲突处理](#weekday-conflict)和[对照卡的行首与引用位置](#comparison-line-context)。
+首次记录于 2026-10-28。2026-12-19 增加[命中行编辑](#edit-hit)、[键盘操作](#keyboard-edit)、[中文长句部分匹配](#partial-search)和[对照与版本核验](#comparison-line-context)。各项实现、所用构建和真人复验范围见[当日核对记录](../status/2026-12-19-desktop-search-closeout.md)。
 
 状态：`production dual-entry implemented; synthetic and limited macOS verification recorded; full Q01/Q04 acceptance open`
 
@@ -359,10 +359,10 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 1. [资料搜索](../../apps/radishmemory-desktop/src/controller.rs)选择 `PartialIfEmpty`。精确命中、失败和越限均直接结束。旧 unicode61 格式、通用检索、默认应用接口与本地问答保持原行为。数字、英文等经 unicode61 产生词项的查询只走精确检索。
 2. [查询编译](../../crates/radishmemory-sqlite/src/recall_codec.rs)对每个连续汉字段取相邻字对，去重后有 4 至 64 对才尝试部分匹配。标点和空白两侧不拼接。沿用 4096 UTF-8 字节、128 项的原限制。复用原有 FTS5 列，以编码后的字对构造 OR 查询。V1 只查正文，V2 同时查标题。没有新索引、模型、凭据请求或后台写入。
 3. [候选排序](../../crates/radishmemory-sqlite/src/derived_index/partial.rs)只读同批合格的 FTS 命中。每个正文片段、标题分别取单句不超过 96 字符的窗口。句号、问号、叹号、分号和换行分隔窗口。至少命中 4 对，且覆盖查询不同字对的三分之二。覆盖数多的优先，同数时跨度短的优先，同片段标题与正文同分时选正文。其余平分沿用 BM25 和稳定 ID 顺序。排序后按来源去重，最后取 top-k。
-4. [结果卡](../../apps/radishmemory-desktop/src/ui/results.rs)区分标题和正文部分匹配。正文只展示最相关行，仍有 400 字符上限。按已提交查询在可见原文中标出真实字对，重叠和相接的底色合并。标题部分匹配不提供正文行链接。点击、查看原文及编辑仍复验现行引用。阅读和编辑不写入匹配信息。
+4. [结果卡](../../apps/radishmemory-desktop/src/ui/results.rs)区分标题和正文部分匹配。正文部分匹配展示最佳窗口所在行，仍有 400 字符上限。该行可能含其他句子。[同一行的高亮](../evaluation/phase1-chinese-retrieval-candidates.md#role-variants)可能来自不同职责的描述。按已提交查询在可见原文中标出真实字对，重叠和相接的底色合并。标题部分匹配不提供正文行链接。点击、查看原文及编辑仍复验现行引用。阅读和编辑不写入匹配信息。
 5. [预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)按实际出现的字对反查已提交的查询。符合[两词提示条件](#multi-term-hint)时一起列出。其余情况指出最长一段未覆盖的连续汉字，至少两字，超过 12 字以省略号截短。如果只剩单字差异，按[独立查询词规则](#partial-term-hint)处理。没有合适的片段时提示核对原文。提示只描述参与比较的标题或正文预览。
 
-这些阈值来自本批合成样本，短词、跨句分散的线索或改述较多时可能没有结果。相似名称、重复模板仍可能误召回。未加入纠错、同义词表或语义模型。[长句离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search)覆盖明文和合成加密库。macOS 明文真人复验中，[银杏组指定原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)找回南园 v2，[蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)找回北园 v1。后一次参与者依靠组名高亮确认地点，未注意通用核对提示。[相似资料离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)仍有漏召回和无答案误召回，本轮保留原阈值。
+这些阈值来自本批合成样本，短词、跨句分散的线索或改述较多时可能没有结果。相似名称、重复模板仍可能误召回。[分行候选对照](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)还复现了正确资料漏搜、只返回相似资料的情况。未加入纠错、同义词表或语义模型。[长句离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search)覆盖明文和合成加密库。macOS 明文真人复验中，[银杏组指定原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)找回南园 v2，[蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)找回北园 v1。后一次参与者依靠组名高亮确认地点，未注意通用核对提示。[相似资料离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)仍有漏召回和无答案误召回，本轮保留原阈值。
 
 [松汀风筝节复验](../evaluation/phase1-chinese-retrieval-baseline.md#kite-native)区分了两次零命中。首句的活动名和发放安排分行，单句覆盖不足，参与者去掉「发放」并分词后精确命中四份。末次查询指定的组在库内没有记录。若直接跨行合并字对，两句都可能达到阈值，详见[字对覆盖对照](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)。本轮未改变单句边界或自动改写查询。
 

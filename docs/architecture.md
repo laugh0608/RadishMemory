@@ -94,9 +94,9 @@ file-entry package 继续不知道 SQLite；SQLite adapter 也不读取或写入
 
 `P1-H02` / `P1-H03` 已以第一方 `radishmemory-application` package 落地上述组合边界。core 的 `SourceCatalog` 定义当前 lineage、版本历史和 body-free summary，SQLite adapter 从已验真的 active source、opaque binding 与单一 lineage tip 生成读取模型。`LocalLibrary` 组合打开、写入、目录、检索、精确导出、来源删除、Verify 与 Rebuild，通过 `ApplicationRuntime` 隔离 production ID 和时钟。应用内手输资料复用来源和版本写入，显式保存与更正语义见 [ADR 0010](adr/0010-phase1-desktop-text-entry.md)。
 
-桌面 worker 按页读取目录，按已提交的查询计算[搜索结果预览](implementation/phase1-chinese-recall.md#separated-hit-preview)。标题和正文中的可见命中行均可打开结果。命中行携带片段内的 UTF-8 起点。worker 核对该位置属于本次结果的可见命中行，再复验精确引用、权限、现行版本和标题。位置只服务于当前界面，引用仍绑定原版本、片段和原始字节范围。
+桌面 worker 按页读取目录，按已提交的查询计算[搜索结果预览](implementation/phase1-chinese-recall.md#separated-hit-preview)。用户可选择结果标题，也可选择正文中带高亮的行。选择正文行时，worker 先核对片段内的 UTF-8 起点确实属于可见命中行，再复验精确引用、权限、现行版本和标题。仅标题命中不提供正文行定位。
 
-翻段由界面在已交付的快照中完成。[打开原文](implementation/phase1-chinese-recall.md#reading-position)时，worker 重新核对所选片段，用片段起点加当前段首偏移定位原文。[从命中行更正笔记](implementation/phase1-chinese-recall.md#edit-hit)时，worker 核对所选行并复验现行引用，从同一次读取交付完整正文和初始光标位置。编辑器只在打开时定位，草稿仍绑定来源和基准版本。对照可以引用可读取的历史版本，本地 mock 问答只使用重验后仍为当前版本的正文证据。搜索命中和问答引用失效时，worker 刷新目录、详情和上次提交的搜索，撤下旧内容。检索筛选、引用校验和证据撤回规则见 [ADR 0007](adr/0007-phase1-local-library-host.md)。
+翻段在已交付的快照中完成。[打开原文](implementation/phase1-chinese-recall.md#reading-position)时，worker 重新核对所选片段，用片段起点加当前段首偏移定位原文。[从命中行更正笔记](implementation/phase1-chinese-recall.md#edit-hit)时，worker 核对目标字节并复验现行引用，从同一次读取交付完整正文、初始光标位置和所选行高亮。草稿绑定来源和基准版本。编辑器只在打开时定位，[高亮](implementation/phase1-chinese-recall.md#edit-highlights)随输入移动或撤下，不写入正文。
 
 `P1-H04` 已以第一方 `radishmemory-desktop` package 落地平台壳层：`directories::ProjectDirs` 只解析专用 local data directory，host profile 原子保存 namespace / device identity，`getrandom` 与 UTC clock 实现 `ApplicationRuntime`，`rfd` 把一次选择缩为精确路径及直接 parent capability，`eframe` UI 只持有 worker 返回的读取快照，并发送显式 application 动作；单一串行 worker 持有 `LibraryController` 与存储入口。该层不依赖 `radishmemory-sqlite` 或 `radishmemory-file-entry`，不构造 canonical object / 删除闭包，不初始化普通日志 sink，也不保存路径、bookmark、picker token 或第二份 UI 数据库。当前已取得 macOS AppKit、Windows ARM64 native dialog 与 Debian ARM64 / GNOME Wayland XDG Portal / GTK picker 的可见 GUI 正向 / 失败关闭证据；Windows 实机暴露的 OpenGL-only 阻断已通过把同版本 `eframe` renderer feature 切换为 `wgpu` 最小修复，当前图也已通过 Linux / macOS / Windows locked CI。333 个目标可达 crate、license option、默认字体、bundled SQLite 与条件平台依赖已由 [third-party notices 复核](implementation/phase1-third-party-notices.md)收口，P1-H05 gate 完成。
 
@@ -145,9 +145,13 @@ macOS 显式隔离入口可选择启用[单动作调用区间观测](evaluation/
 
 资料专用检索先按 namespace、权限、保留期限、状态、现行版本和用户筛选确定候选。V2 优先返回满足全部查询项的正文片段，再补仅标题命中。若仍有名额，最后用同一现行版本的标题和单个正文片段组合补足 top-k。后两组按来源去重。已有 V2 库无需重建即可使用扩展查询。加密入口在同一次认证读取中交付排序后的片段和精确来源。
 
-桌面资料搜索选择 [PartialIfEmpty](adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)。在精确结果为空时，SQLite 适配器复用同一批合格资料和现有汉字索引，按相邻字对找候选，再按单句内的覆盖量与距离排序。标题和正文独立计分。标记为部分匹配的正文携带定位用的片段内字节区间。普通检索与问答保持精确模式。
+[检索模式](../crates/radishmemory-core/src/search.rs)随请求传递。明文和显式加密库的默认入口都使用 `Exact`。桌面资料搜索显式选择 [PartialIfEmpty](adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)。精确检索成功且为空后，只有有效词项均为汉字且字对数量符合条件的查询才进入[部分匹配](implementation/phase1-chinese-recall.md#partial-search)。SQLite 复用同一读取会话内已核验的候选和现有索引。V1 只查正文，V2 另查标题。标题和正文分别按句计分，排除明确冲突的星期，按不同字对覆盖量与跨度排序。正文命中返回相对片段的 UTF-8 字节范围。精确检索可以跨句满足多个查询词，部分匹配可能[漏掉分行资料](evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)。
 
-命中类型属于本次查询。应用层用同次解析的来源判断是否为手输笔记，桌面结合已提交查询的高亮和所选版本显示[编辑位置提示](implementation/phase1-chinese-recall.md#edit-hint)。该标记仅用于界面提示。引用仍绑定原版本、片段和字节范围，编辑前仍须复验现行来源。通用 `LocalSearch` 对来源和确认记忆继续匹配正文。本地摘录式问答只从正文能独立满足全部查询项的结果中复验引用，不能仅凭标题或组合命中生成证据。[问答与资料搜索边界](adr/0007-phase1-local-library-host.md#桌面资料搜索筛选)
+[桌面预览](../apps/radishmemory-desktop/src/controller/search_preview.rs)按已提交的查询计算可见行、高亮与缺词提示。用来计分的句子和展示的行可以不同。应用层从同次解析的来源取得手输标记，供桌面选择[编辑位置提示](implementation/phase1-chinese-recall.md#edit-hint)。可编辑性仍以选中版本和重新核验的结果为准。
+
+[对照引用](implementation/phase1-chinese-recall.md#comparison-line-context)绑定原版本、片段、字节范围与摘要。对照卡可补充同行前文，打开时仍定位到引用起点。刷新时用同一批核验返回的版本列表更新当前页已有目录行与详情。若搜索仍含该来源的旧版本，撤下整批旧结果，不自动重搜。用户主动打开失效的搜索命中时则会按已提交的查询与筛选重查。
+
+通用 `LocalSearch` 对来源和确认记忆继续匹配正文。[本地摘录式问答](../apps/radishmemory-desktop/src/controller/question.rs)显式使用 `Exact`，只接受正文独立满足全部查询项的 `Body` 命中，生成与打开引用前重验。[问答与资料搜索边界](adr/0007-phase1-local-library-host.md#本地资料问答原型)
 
 ADR 0007 要求派生损坏时可在 canonical 完整的前提下显式 rebuild。维护入口必须在普通启动失败时仍可安全到达，并限制允许操作；canonical / binding 损坏不能被重建、空库或外部原件 fallback 掩盖。显式加密入口已有打开失败后的 verify / rebuild，且派生损坏重启恢复已有有限 macOS 原生证据。默认 v6 也已实现启动失败后的显式维护入口，正常修复及读锁失败后恢复已有 macOS 窗口证据。历史观察见[审阅记录](implementation/2026-09-05-project-review.md)，实际覆盖与剩余验收见[质量记录](evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)。
 
