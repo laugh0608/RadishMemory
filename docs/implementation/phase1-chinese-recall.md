@@ -304,7 +304,7 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 选中现行手输笔记的高亮行，在该行的摘录或原文中点 `Edit note…`，[编辑器](../../apps/radishmemory-desktop/src/ui.rs)首次显示完整草稿时将该行的第一个高亮词滚入视野。编辑器按实际折行位置定位一次，之后用户可自由滚动。通过目录、结果标题进入或已翻离该行时，普通编辑从正文开头显示。仅更正现行手输笔记，历史版只读，导入资料沿用文件更新入口。
 
-界面提交片段标识和行首偏移。[控制器](../../apps/radishmemory-desktop/src/controller.rs)核对已选命中行，从本次预览取该行首个字面命中，复用打开原文的现行引用复验。以同一次读取的完整正文把 UTF-8 字节位置换成编辑光标的字符位置，避免多次出现相同词时跳到第一处。位置不写入资料库。草稿仍绑定来源和基准版本，保存遵守 [ADR 0010](../adr/0010-phase1-desktop-text-entry.md#更正与查看)。
+界面提交片段标识和行首偏移。[控制器](../../apps/radishmemory-desktop/src/controller.rs)核对已选命中行，复用打开原文的现行引用复验。以同一次读取的完整正文把首个字面命中的 UTF-8 字节位置换成编辑光标的字符位置，避免多次出现相同词时跳到第一处。位置不写入资料库。草稿仍绑定来源和基准版本，保存遵守 [ADR 0010](../adr/0010-phase1-desktop-text-entry.md#更正与查看)。
 
 打开前已更正的来源会触发重查，不创建旧草稿。读取被拒时撤下正文，拒绝复用失效视图。打开后发生并发更正时，保存仍校验基准版本。[原问题](../evaluation/phase1-long-project-value-review.md#从命中行进入编辑的离屏检查) · [明文和合成加密离屏复验](../evaluation/phase1-long-project-value-review.md#edit-hit-regression)
 
@@ -324,4 +324,14 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 [应用层](../../crates/radishmemory-application/src/lib.rs)从检索已解析的来源取得手输标记 `SourceSearchResult::is_note()`。[结果区](../../apps/radishmemory-desktop/src/ui/results.rs)仅在可更正且结果中有可定位的笔记正文时说明笔记可以从该行编辑。混合结果的说明仅适用于笔记，导入文件仍走文件更新入口。历史版只读。提示不触发额外读取，不授予编辑权限，也不改变检索排序、索引或保存规则。[离屏对照](../evaluation/phase1-long-project-value-review.md#edit-hint-check)
 
-[云杉合唱周复验](../evaluation/phase1-long-project-value-review.md#edit-hint-native)中，参与者从关键词行进入编辑后无需滚动，仍要目视找词。当前[更正草稿](../../apps/radishmemory-desktop/src/ui.rs)只接收初始光标位置，未保留预览的命中词底色。保存后重查会清除旧版本的选中行，标题旁重新显示「从开头编辑 · 可先点高亮行」，说明下一次编辑的起点。
+[云杉合唱周复验](../evaluation/phase1-long-project-value-review.md#edit-hint-native)中，参与者从关键词行进入编辑后无需滚动，当时的草稿没有命中词底色，仍要目视找词。保存后重查会清除旧版本的选中行，标题旁重新显示「从开头编辑 · 可先点高亮行」，说明下一次编辑的起点。
+
+<a id="edit-highlights"></a>
+
+### 更正草稿中的命中词高亮
+
+点击搜索结果中某一行再编辑，草稿保留该行预览中所有字面命中的黄色底色。正文其他位置的同词、尚未提交的查询、标题或目录入口不参与着色。[控制器](../../apps/radishmemory-desktop/src/controller.rs)用行首偏移核对预览文字与现行原文，按原文位置交付高亮范围。无需额外检索或读取凭据。
+
+[正文编辑器](../../apps/radishmemory-desktop/src/ui/note_body.rs)把光标放在第一个命中词前，直接输入会插入文字。编辑器按每次插入、删除的实际位置移动后方的高亮，修改命中范围内的文字会撤下该范围的底色。新粘贴的同词不会获得高亮。全文替换（包括编辑器以整份正文执行的撤销、重做）会清除原有高亮。手动滚动不会重新定位。
+
+高亮只随当前草稿保存在内存里，保存和丢弃时随草稿清除。并发更正导致保存失败时保留本地正文，撤下失效的高亮。写入的正文不含样式。[明文和合成加密离屏对照](../evaluation/phase1-long-project-value-review.md#edit-highlights-check)
