@@ -323,3 +323,5 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 | 从结果标题打开，当前笔记没有可点击的正文命中行 | 从开头编辑 | 正文开头 |
 
 [应用层](../../crates/radishmemory-application/src/lib.rs)从检索已解析的来源取得手输标记 `SourceSearchResult::is_note()`。[结果区](../../apps/radishmemory-desktop/src/ui/results.rs)仅在可更正且结果中有可定位的笔记正文时说明笔记可以从该行编辑。混合结果的说明仅适用于笔记，导入文件仍走文件更新入口。历史版只读。提示不触发额外读取，不授予编辑权限，也不改变检索排序、索引或保存规则。[离屏对照](../evaluation/phase1-long-project-value-review.md#edit-hint-check)
+
+[云杉合唱周复验](../evaluation/phase1-long-project-value-review.md#edit-hint-native)中，参与者从关键词行进入编辑后无需滚动，仍要目视找词。当前[更正草稿](../../apps/radishmemory-desktop/src/ui.rs)只接收初始光标位置，未保留预览的命中词底色。保存后重查会清除旧版本的选中行，标题旁重新显示「从开头编辑 · 可先点高亮行」，说明下一次编辑的起点。
