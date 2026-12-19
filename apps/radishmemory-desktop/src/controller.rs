@@ -69,6 +69,11 @@ pub(crate) struct FragmentExcerpt<'a> {
 }
 
 impl FragmentExcerpt<'_> {
+    pub(crate) fn showing_hit_line(&self, original_offset: Option<usize>) -> bool {
+        self.at_preview_line
+            && original_offset.is_none_or(|offset| self.byte_start == offset as u64)
+    }
+
     pub(crate) fn matches(&self, text: &str) -> Vec<std::ops::Range<usize>> {
         search_preview::excerpt_matches(self.query, text)
     }
@@ -237,7 +242,9 @@ where
             None => self.view.result_start(result_index),
             Some(start)
                 if !self.search_results[result_index].title_only()
-                    && self.search_previews[result_index].has_hit_line(start) =>
+                    && self.search_previews[result_index]
+                        .hit_on_line(start)
+                        .is_some() =>
             {
                 start
             }
@@ -276,6 +283,36 @@ where
         // Only this entry point carries the verified search context into the reader.
         self.view.selected_fragment = Some(SelectedFragment { start, ..selected });
         Ok(Some(opened))
+    }
+
+    pub(crate) fn edit_search_line(
+        &mut self,
+        fragment_id: &Identifier,
+        start: usize,
+    ) -> Result<Option<(SourceArtifact, usize)>, DesktopError> {
+        let selected = self.view.selected_fragment.ok_or_else(selection_invalid)?;
+        if selected.preview_start != Some(start) {
+            return Err(selection_invalid());
+        }
+        // Use the chosen occurrence, even when the same term occurs earlier.
+        let hit = self.search_previews[selected.result_index]
+            .hit_on_line(start)
+            .ok_or_else(selection_invalid)?;
+        let Some((original, offset)) = self.open_search_source(fragment_id, start)? else {
+            return Ok(None);
+        };
+        let offset = offset
+            .checked_add(hit - start)
+            .ok_or_else(selection_invalid)?;
+        let prefix = original
+            .params()
+            .content
+            .as_str()
+            .get(..offset)
+            .ok_or_else(selection_invalid)?;
+        // The editor addresses Unicode characters, whereas citations use UTF-8 bytes.
+        let cursor = prefix.chars().count();
+        Ok(Some((original, cursor)))
     }
 
     fn resolve_search_result(

@@ -247,3 +247,374 @@ fn notes_can_be_written_found_corrected_and_read_from_history_in_both_body_modes
         );
     }
 }
+
+const TARGET: &str = "东岸交接时出示紫藤票。";
+
+fn long_note() -> String {
+    format!(
+        "清单🌉\r\n{}\n{TARGET}\r\n离开前锁门。\n",
+        "西岸交接时出示白芷票。\r下一站备忘。\r\n".repeat(50)
+    )
+}
+
+fn select_line(h: &mut Harness, mut run: impl FnMut(Command) -> Snapshot, query: &str, line: &str) {
+    h.app.search_query = query.into();
+    h.click("Search").drop_without_applying_deltas();
+    h.results
+        .send(ok(run(h.commands.try_recv().unwrap())))
+        .unwrap();
+    h.app.search_query = "尚未提交".into();
+    h.click(line).drop_without_applying_deltas();
+    h.results
+        .send(ok(run(h.commands.try_recv().unwrap())))
+        .unwrap();
+    assert!(painted(h).contains("已定位到命中行"));
+}
+
+// The whole galley is present even when most of its rows are clipped.
+fn editor_position(h: &mut Harness, body: &str, word: &str) -> (egui::Rect, egui::Pos2) {
+    let frame = h.frame(false, vec![]);
+    assert!(painted_text(&frame).contains("Save correction"));
+    let mut cursor = egui::text::CCursor::new(body[..body.rfind(word).unwrap()].chars().count());
+    cursor.prefer_next_row = true;
+    let result = frame.shapes.iter().rev().find_map(|shape| {
+        let egui::epaint::Shape::Text(t) = &shape.shape else {
+            return None;
+        };
+        (t.galley.text() == body).then(|| {
+            (
+                shape.clip_rect,
+                t.pos + t.galley.pos_from_cursor(cursor).center().to_vec2(),
+            )
+        })
+    });
+    frame.drop_without_applying_deltas();
+    result.expect("editor must render the entire source")
+}
+
+fn assert_visible(h: &mut Harness, body: &str, word: &str) {
+    let (clip, position) = editor_position(h, body, word);
+    assert!(
+        clip.contains(position),
+        "editor target {position:?} outside {clip:?}"
+    );
+}
+
+#[test]
+fn edit_hit_saves_only_the_changed_word_and_reopens_exact_history_in_both_modes() {
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let body = long_note();
+        let mut h = Harness::new();
+        let saved = ok(engine.execute(Command::SaveNote(NoteFormat::Markdown, None, body.clone())));
+        let base = saved
+            .view
+            .as_ref()
+            .unwrap()
+            .selected_source_id()
+            .unwrap()
+            .clone();
+        h.results.send(saved).unwrap();
+        select_line(&mut h, |c| engine.execute(c), "紫藤票", TARGET);
+        h.click("Edit note…").drop_without_applying_deltas();
+        let loads = fixture.provider.key_loads();
+        let draft = ok(engine.execute(h.commands.try_recv().unwrap()));
+        assert_eq!(fixture.provider.key_loads() - loads, usize::from(encrypted));
+        assert_eq!(draft.original.as_ref().unwrap().params().source_id, base);
+        h.results.send(draft).unwrap();
+        for _ in 0..3 {
+            assert_visible(&mut h, &body, "紫藤票");
+        }
+        h.context
+            .memory_mut(|m| m.request_focus(egui::Id::new(NOTE_BODY_ID)));
+        let mut events = Vec::new();
+        for _ in "紫藤票".chars() {
+            for pressed in [true, false] {
+                events.push(egui::Event::Key {
+                    key: egui::Key::Delete,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+        }
+        events.push(egui::Event::Paste("青玉凭条".into()));
+        h.frame(false, events).drop_without_applying_deltas();
+        let corrected = body.replace("紫藤票", "青玉凭条");
+        assert_visible(&mut h, &corrected, "青玉凭条");
+        h.click("Save correction").drop_without_applying_deltas();
+        let command = h.commands.try_recv().unwrap();
+        assert!(matches!(&command, Command::CorrectNote(_, id, text)
+            if id == &base && text.as_bytes() == corrected.as_bytes()));
+        let saved = ok(engine.execute(command));
+        assert!(saved.capture_completed);
+        h.results.send(saved).unwrap();
+        painted(&mut h);
+        assert!(h.app.note_draft.is_none());
+        drop(engine);
+        let mut reopened = fixture.engine();
+        let view = ok(reopened.execute(if encrypted {
+            Command::OpenEncrypted
+        } else {
+            Command::OpenPlain
+        }))
+        .view
+        .unwrap();
+        assert_eq!(view.versions().len(), 2);
+        let current = view.selected_version().unwrap();
+        assert_eq!(current.version().get(), 2);
+        let previous = ok(reopened.execute(Command::Search("紫藤票".into())));
+        assert!(previous.view.unwrap().search_results().is_empty());
+        let new = ok(reopened.execute(Command::Search("青玉凭条".into())))
+            .view
+            .unwrap();
+        let [hit] = new.search_results() else {
+            panic!("expected only the correction")
+        };
+        assert_eq!(hit.source_id(), current.source_id());
+        assert_eq!(hit.content().as_str().as_bytes(), corrected.as_bytes());
+        for (id, expected) in [(current.source_id(), &corrected), (&base, &body)] {
+            ok(reopened.execute(Command::SelectVersion(id.clone())));
+            let read = ok(reopened.execute(Command::ReadOriginal { edit: false }));
+            let original = read.original.unwrap();
+            assert_eq!(&original.params().source_id, id);
+            assert_eq!(
+                original.params().content.as_str().as_bytes(),
+                expected.as_bytes()
+            );
+        }
+    }
+}
+
+#[test]
+fn edit_hit_from_original_scrolls_once_and_discard_does_not_move_another_note() {
+    let line = format!("{}紫藤票。", "长廊".repeat(178));
+    let body = format!("{line}\r\n结束。");
+    let other = long_note().replace("紫藤票", "木棉票");
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let mut h = Harness::new();
+        h.viewport_size = egui::vec2(980.0, 940.0);
+        ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            Some(NonEmptyText::new("另一份").unwrap()),
+            other.clone(),
+        )));
+        let saved = ok(engine.execute(Command::SaveNote(NoteFormat::Text, None, body.clone())));
+        let id = saved
+            .view
+            .as_ref()
+            .unwrap()
+            .selected_source_id()
+            .unwrap()
+            .clone();
+        h.results.send(saved).unwrap();
+        select_line(&mut h, |c| engine.execute(c), "紫藤票", &line);
+        h.click("View original").drop_without_applying_deltas();
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        assert!(painted(&mut h).contains("已打开原文"));
+        h.click("Edit note…").drop_without_applying_deltas();
+        h.viewport_size = egui::vec2(760.0, 520.0);
+        // Force a single preview line to wrap beyond the editor viewport.
+        h.context.all_styles_mut(|style| {
+            style
+                .text_styles
+                .get_mut(&egui::TextStyle::Body)
+                .unwrap()
+                .size = 24.0;
+        });
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        for _ in 0..2 {
+            assert_visible(&mut h, &body, "紫藤票");
+        }
+        let (clip, first) = editor_position(&mut h, &body, &line);
+        assert!(!clip.contains(first));
+        h.frame(
+            false,
+            vec![
+                egui::Event::PointerMoved(clip.center()),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Page,
+                    delta: egui::vec2(0.0, 4.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        )
+        .drop_without_applying_deltas();
+        for _ in 0..20 {
+            h.frame(false, vec![]).drop_without_applying_deltas();
+        }
+        assert_visible(&mut h, &body, &line);
+        let (clip, hit) = editor_position(&mut h, &body, "紫藤票");
+        assert!(!clip.contains(hit));
+        let Some(NoteDraft::Correction { body: draft, .. }) = &mut h.app.note_draft else {
+            panic!("missing draft")
+        };
+        draft.push_str("未保存");
+        h.click("Discard draft").drop_without_applying_deltas();
+        h.no_command();
+        assert!(h.app.note_draft.is_none());
+        let read = ok(engine.execute(Command::ReadOriginal { edit: false }));
+        assert_eq!(read.view.unwrap().versions().len(), 1);
+        let original = read.original.unwrap();
+        assert_eq!(original.params().source_id, id);
+        assert_eq!(original.params().content.as_str(), body);
+
+        // Discard again with the scroll area at the hit, not at the top.
+        h.click("Edit note…").drop_without_applying_deltas();
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        assert_visible(&mut h, &body, "紫藤票");
+        h.click("Discard draft").drop_without_applying_deltas();
+        h.no_command();
+        h.viewport_size = egui::vec2(1080.0, 720.0);
+        h.click("另一份").drop_without_applying_deltas();
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        h.click("Edit note…").drop_without_applying_deltas();
+        let edit = h.commands.try_recv().unwrap();
+        assert!(matches!(edit, Command::ReadOriginal { edit: true }));
+        h.results.send(ok(engine.execute(edit))).unwrap();
+        painted(&mut h);
+        assert_visible(&mut h, &other, "清单");
+        let (clip, hit) = editor_position(&mut h, &other, "木棉票");
+        assert!(!clip.contains(hit));
+    }
+}
+
+#[test]
+fn edit_hit_rechecks_current_version_before_open_and_again_at_save() {
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let mut h = Harness::new();
+        let saved = ok(engine.execute(Command::SaveNote(NoteFormat::Text, None, long_note())));
+        let view = saved.view.as_ref().unwrap();
+        let lineage = view.selected_lineage_id().unwrap().clone();
+        let base = view.selected_source_id().unwrap().clone();
+        h.results.send(saved).unwrap();
+        select_line(&mut h, |c| engine.execute(c), "紫藤票", TARGET);
+        let mut writer = fixture.engine();
+        ok(writer.execute(if encrypted {
+            Command::OpenEncrypted
+        } else {
+            Command::OpenPlain
+        }));
+        let v2 = "紫藤票改由南门发放。";
+        let changed = ok(writer.execute(Command::CorrectNote(lineage.clone(), base, v2.into())));
+        let current = changed.view.unwrap().selected_source_id().unwrap().clone();
+        h.click("Edit note…").drop_without_applying_deltas();
+        let refreshed = ok(engine.execute(h.commands.try_recv().unwrap()));
+        assert!(refreshed.edit_at_char.is_none() && refreshed.original.is_none());
+        let view = refreshed.view.as_ref().unwrap();
+        assert!(view.selected_excerpt().is_none());
+        assert_eq!(view.selected_source_id(), Some(&current));
+        h.results.send(refreshed).unwrap();
+        let text = painted(&mut h);
+        assert!(text.contains("Source changed") && text.contains(v2) && !text.contains(TARGET));
+        assert!(h.app.note_draft.is_none());
+
+        h.click(v2).drop_without_applying_deltas();
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        h.click("Edit note…").drop_without_applying_deltas();
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        painted(&mut h);
+        let Some(NoteDraft::Correction { body, base, .. }) = &mut h.app.note_draft else {
+            panic!("missing current draft")
+        };
+        assert_eq!(*base, current);
+        assert_eq!(body, v2);
+        body.push_str("本地修改。");
+        let v3 = "改由北门发放。";
+        ok(writer.execute(Command::CorrectNote(lineage, current, v3.into())));
+        h.click("Save correction").drop_without_applying_deltas();
+        let failed = engine.execute(h.commands.try_recv().unwrap());
+        assert_eq!(
+            failed
+                .error
+                .as_ref()
+                .unwrap()
+                .application_failure()
+                .unwrap()
+                .reason(),
+            ApplicationErrorReason::NoteVersionChanged
+        );
+        assert!(!failed.capture_completed && !failed.holds_original);
+        h.results.send(failed).unwrap();
+        painted(&mut h);
+        assert!(
+            matches!(&h.app.note_draft, Some(NoteDraft::Correction{body, ..}) if body.ends_with("本地修改。"))
+        );
+        let verified = ok(writer.execute(Command::ReadOriginal { edit: false }));
+        assert_eq!(verified.view.unwrap().versions().len(), 3);
+        assert_eq!(verified.original.unwrap().params().content.as_str(), v3);
+        h.no_command();
+    }
+}
+
+#[test]
+fn edit_hit_denial_withdraws_original_and_does_not_retry() {
+    use radishmemory_source_vault::SourceVaultErrorCode;
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ready(&mut engine);
+    let mut h = Harness::new();
+    h.results
+        .send(ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            None,
+            long_note(),
+        ))))
+        .unwrap();
+    select_line(&mut h, |c| engine.execute(c), "紫藤票", TARGET);
+    h.click("View original").drop_without_applying_deltas();
+    h.results
+        .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+        .unwrap();
+    assert!(painted(&mut h).contains("已打开原文"));
+    let loads = fixture.provider.key_loads();
+    fixture
+        .provider
+        .fail_on_key_load_with(loads + 1, SourceVaultErrorCode::KeyStoreDenied);
+    h.click("Edit note…").drop_without_applying_deltas();
+    assert!(!painted(&mut h).contains(TARGET));
+    let failed = engine.execute(h.commands.try_recv().unwrap());
+    assert!(failed.view.is_none() && failed.original.is_none() && failed.edit_at_char.is_none());
+    h.results.send(failed).unwrap();
+    for _ in 0..2 {
+        let text = painted(&mut h);
+        assert!(text.contains("KeyStoreDenied") && !text.contains(TARGET));
+        assert!(h.app.note_draft.is_none() && h.app.state.original.is_none());
+        h.no_command();
+    }
+    assert_eq!(fixture.provider.key_loads(), loads + 1);
+}

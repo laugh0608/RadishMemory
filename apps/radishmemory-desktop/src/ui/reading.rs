@@ -62,9 +62,9 @@ pub(super) fn show(
         .as_ref()
         .map(|hit| hit.matches(page.text))
         .unwrap_or_default();
-    let at_preview_line = excerpt.as_ref().is_some_and(|hit| {
-        hit.at_preview_line && (original.is_none() || hit.byte_start == original_offset as u64)
-    });
+    let at_preview_line = excerpt
+        .as_ref()
+        .is_some_and(|hit| hit.showing_hit_line(original.map(|_| original_offset)));
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         let (heading, opened) = if original.is_some() {

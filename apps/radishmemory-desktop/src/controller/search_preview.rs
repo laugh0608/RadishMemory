@@ -33,9 +33,12 @@ impl SearchPreview {
             .find_map(|line| line.matches.first().map(|hit| line.bytes.start + hit.start))
     }
 
-    pub(super) fn has_hit_line(&self, start: usize) -> bool {
+    pub(super) fn hit_on_line(&self, start: usize) -> Option<usize> {
         self.lines()
-            .any(|line| line.bytes.start == start && !line.matches.is_empty())
+            .find(|line| line.bytes.start == start)?
+            .matches
+            .first()
+            .map(|hit| start + hit.start)
     }
 }
 
@@ -262,7 +265,10 @@ mod tests {
         assert_eq!(preview.first_body_match(), text.find("集合"));
         assert_eq!(preview.lines().count(), 5);
         for offset in 0..=text.len() {
-            assert_eq!(preview.has_hit_line(offset), starts.contains(&offset));
+            assert_eq!(
+                preview.hit_on_line(offset),
+                starts.contains(&offset).then_some(offset + "🌉".len())
+            );
         }
         for row in preview.lines().filter(|r| !r.matches.is_empty()) {
             let content = &text[row.bytes.clone()];

@@ -965,6 +965,14 @@ fn clicking_the_second_results_late_line_skips_intervening_pages_in_both_body_mo
         h.results.send(original).unwrap();
         let text = visible_text(&mut h);
         assert!(text.contains("已打开原文 · v2") && text.contains("37 号柜"));
+        // The same terms occur at the beginning of both notes. Edit the selected occurrence.
+        h.click("Edit note…").drop_without_applying_deltas();
+        let edit = ok(engine.execute(h.commands.try_recv().unwrap()));
+        assert_eq!(edit.original.unwrap().params().source_id, id);
+        assert_eq!(
+            edit.edit_at_char,
+            Some(prefix.chars().count() + "清漪版画节，".chars().count())
+        );
         h.no_command();
     }
 }

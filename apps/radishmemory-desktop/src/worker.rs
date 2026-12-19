@@ -37,6 +37,7 @@ pub(crate) enum Command {
     SelectVersion(Identifier),
     SelectResult(Identifier, Identifier, Identifier, Option<usize>),
     OpenSearchSource(Identifier, usize),
+    EditSearchLine(Identifier, usize),
     AddComparison(Identifier),
     RemoveComparison(Identifier),
     RefreshComparison,
@@ -105,7 +106,7 @@ pub(crate) struct Snapshot {
     pub view: Option<LibraryView>,
     pub original: Option<SourceArtifact>,
     pub original_offset: usize,
-    pub edit_original: bool,
+    pub edit_at_char: Option<usize>,
     pub capture_completed: bool,
     pub encrypted: bool,
     pub recall_profile: Option<RecallProfile>,
@@ -390,6 +391,7 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                 | Command::SaveNote(..)
                 | Command::CorrectNote(..)
                 | Command::ReadOriginal { edit: true }
+                | Command::EditSearchLine(..)
                 | Command::Delete
                 | Command::ChangeRecallProfile(_)
         ) && self.blocked()
@@ -415,6 +417,16 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
         ) && !self.view_valid
         {
             return Err(recovery_required());
+        }
+        if matches!(
+            command,
+            Command::ReadOriginal { edit: true } | Command::EditSearchLine(..)
+        ) && !self
+            .controller()?
+            .selected_version()
+            .is_some_and(|version| version.current() && is_note_producer(version.producer()))
+        {
+            return Err(crate::controller::selection_invalid());
         }
         match command {
             Command::StartLibrary | Command::OpenPlain => self.start_library(command, snapshot)?,
@@ -621,16 +633,8 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                 if !self.view_valid {
                     return Err(recovery_required());
                 }
-                let controller = self.controller()?;
-                if edit
-                    && !controller.selected_version().is_some_and(|version| {
-                        version.current() && is_note_producer(version.producer())
-                    })
-                {
-                    return Err(crate::controller::selection_invalid());
-                }
-                snapshot.original = controller.selected_original()?;
-                snapshot.edit_original = edit && snapshot.original.is_some();
+                snapshot.original = self.controller()?.selected_original()?;
+                snapshot.edit_at_char = (edit && snapshot.original.is_some()).then_some(0);
                 if snapshot.original.is_none() {
                     snapshot.message = Some(SOURCE_CHANGED.into());
                 }
@@ -662,6 +666,14 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                 {
                     snapshot.original = Some(original);
                     snapshot.original_offset = offset;
+                } else {
+                    snapshot.message = Some(SOURCE_CHANGED.into());
+                }
+            }
+            Command::EditSearchLine(id, start) => {
+                if let Some((original, cursor)) = self.controller()?.edit_search_line(&id, start)? {
+                    snapshot.original = Some(original);
+                    snapshot.edit_at_char = Some(cursor);
                 } else {
                     snapshot.message = Some(SOURCE_CHANGED.into());
                 }

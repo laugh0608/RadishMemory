@@ -61,6 +61,7 @@ enum NoteDraft {
         lineage: Identifier,
         base: Identifier,
         body: String,
+        initial_cursor: Option<usize>,
     },
 }
 
@@ -115,7 +116,9 @@ impl RadishMemoryApp {
     fn send(&mut self, command: Command) {
         let reading_original = matches!(
             &command,
-            Command::OpenSearchSource(..) | Command::ReadOriginal { .. }
+            Command::OpenSearchSource(..)
+                | Command::EditSearchLine(..)
+                | Command::ReadOriginal { .. }
         );
         let changing_encrypted_search =
             self.state.encrypted && matches!(&command, Command::ChangeRecallProfile(_));
@@ -201,7 +204,7 @@ impl RadishMemoryApp {
         if state.capture_completed {
             self.note_draft = None;
         }
-        if state.edit_original
+        if let Some(cursor) = state.edit_at_char.take()
             && let Some(original) = state.original.take()
         {
             let source = original.params();
@@ -209,6 +212,7 @@ impl RadishMemoryApp {
                 lineage: source.lineage_id.clone(),
                 base: source.source_id.clone(),
                 body: source.content.as_str().to_owned(),
+                initial_cursor: Some(cursor),
             });
         }
         self.notice = if let Some(error) = state.error.take() {
@@ -645,7 +649,14 @@ impl RadishMemoryApp {
                         if selected_is_note {
                             let editing_current = controller.selected_version().is_some_and(|v| v.current());
                             if ui.add_enabled(can_mutate && editing_current, egui::Button::new("Edit note…")).clicked() {
-                                action = Some(UiAction::Command(Command::ReadOriginal { edit: true }));
+                                let original = self.state.original.as_ref().map(|_| self.original_offset);
+                                let command = match controller.selected_excerpt() {
+                                    Some(hit) if hit.showing_hit_line(original) => {
+                                        Command::EditSearchLine(hit.result.fragment_id().clone(), hit.start)
+                                    }
+                                    _ => Command::ReadOriginal { edit: true },
+                                };
+                                action = Some(UiAction::Command(command));
                             }
                         } else if ui.add_enabled(can_mutate, egui::Button::new("Update from file…")).clicked() {
                                 action = Some(UiAction::Update);
@@ -897,7 +908,8 @@ fn render_note_editor(
             if busy {
                 ui.disable();
             }
-            let (body, save_label) = match draft {
+            let new_note = matches!(draft, NoteDraft::New { .. });
+            let (body, save_label, initial_cursor) = match draft {
                 NoteDraft::New {
                     format,
                     title,
@@ -914,25 +926,48 @@ fn render_note_editor(
                             .hint_text("Optional title")
                             .desired_width(f32::INFINITY),
                     );
-                    (body, "Save note")
+                    (body, "Save note", None)
                 }
-                NoteDraft::Correction { body, .. } => {
+                NoteDraft::Correction {
+                    body,
+                    initial_cursor,
+                    ..
+                } => {
                     ui.heading("Edit note");
                     ui.label("The previous text stays available in Version history.");
-                    (body, "Save correction")
+                    (body, "Save correction", initial_cursor.take())
                 }
             };
-            egui::ScrollArea::vertical()
-                .max_height((context.content_rect().height() - 240.0).clamp(100.0, 260.0))
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::multiline(body)
-                            .id(egui::Id::new(NOTE_BODY_ID))
-                            .hint_text("Enter or paste the source text")
-                            .desired_rows(8)
-                            .desired_width(f32::INFINITY),
-                    );
-                });
+            let mut area = egui::ScrollArea::vertical()
+                .id_salt(("note-body", new_note))
+                .max_height((context.content_rect().height() - 240.0).clamp(100.0, 260.0));
+            if initial_cursor.is_some() {
+                area = area.vertical_scroll_offset(0.0).animated(false);
+            }
+            area.show(ui, |ui| {
+                let mut output = egui::TextEdit::multiline(body)
+                    .id(egui::Id::new(NOTE_BODY_ID))
+                    .hint_text("Enter or paste the source text")
+                    .desired_rows(8)
+                    .desired_width(f32::INFINITY)
+                    .show(ui);
+                if let Some(index) = initial_cursor.filter(|index| *index > 0) {
+                    let mut cursor = egui::text::CCursor::new(index);
+                    cursor.prefer_next_row = true;
+                    let row = output
+                        .galley
+                        .pos_from_cursor(cursor)
+                        .translate(output.galley_pos.to_vec2());
+                    output
+                        .state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::one(cursor)));
+                    output.state.store(context, output.response.id);
+                    ui.scroll_to_rect(row, Some(egui::Align::Center));
+                    // Apply the actual wrapped layout before the first visible frame.
+                    context.request_discard("reveal the selected search hit in the note editor");
+                }
+            });
             let valid = note_body_is_valid(body);
             if !valid {
                 ui.small("Enter some text, up to 8 MiB of UTF-8, without NUL characters.");
@@ -962,6 +997,7 @@ fn render_note_editor(
                             lineage,
                             base,
                             body,
+                            ..
                         } => Command::CorrectNote(lineage.clone(), base.clone(), body.clone()),
                     };
                     action = Some(UiAction::Command(command));

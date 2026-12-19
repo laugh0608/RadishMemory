@@ -178,6 +178,58 @@ fn preview_line_requires_a_visible_hit_and_revalidates_it_before_delivery() {
 }
 
 #[test]
+fn edit_hit_cannot_substitute_a_different_line_or_fragment_or_reuse_a_stale_view() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ready(&mut engine);
+    let prefix = "🌉集合\r\n";
+    for site in ["东门", "西门"] {
+        ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            None,
+            format!("{prefix}{site}集合"),
+        )));
+    }
+    for wrong_fragment in [false, true] {
+        ok(engine.execute(Command::Refresh));
+        let view = ok(engine.execute(Command::Search("集合".into())))
+            .view
+            .unwrap();
+        let [hit, other] = view.search_results() else {
+            panic!("expected two notes")
+        };
+        ok(engine.execute(Command::SelectResult(
+            hit.lineage_id().clone(),
+            hit.source_id().clone(),
+            hit.fragment_id().clone(),
+            Some(prefix.len()),
+        )));
+        let loads = fixture.provider.key_loads();
+        let (fragment, start) = if wrong_fragment {
+            (other.fragment_id(), prefix.len())
+        } else {
+            (hit.fragment_id(), 0) // A valid hit, but not the one selected.
+        };
+        let rejected = engine.execute(Command::EditSearchLine(fragment.clone(), start));
+        assert_eq!(
+            rejected.error.unwrap().reason(),
+            DesktopErrorReason::SelectionInvalid
+        );
+        assert!(
+            rejected.original.is_none()
+                && rejected.edit_at_char.is_none()
+                && rejected.view.is_none()
+        );
+        let stale = engine.execute(Command::EditSearchLine(
+            hit.fragment_id().clone(),
+            prefix.len(),
+        ));
+        assert!(stale.error.is_some() && stale.original.is_none() && stale.edit_at_char.is_none());
+        assert_eq!(fixture.provider.key_loads(), loads);
+    }
+}
+
+#[test]
 fn search_source_rejects_another_fragment_and_invalid_utf8_positions() {
     let fixture = Fixture::new();
     let mut engine = fixture.engine();
