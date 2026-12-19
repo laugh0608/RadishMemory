@@ -33,12 +33,9 @@ impl SearchPreview {
             .find_map(|line| line.matches.first().map(|hit| line.bytes.start + hit.start))
     }
 
-    pub(super) fn hit_on_line(&self, start: usize) -> Option<usize> {
+    pub(super) fn matched_line(&self, start: usize) -> Option<&PreviewLine> {
         self.lines()
-            .find(|line| line.bytes.start == start)?
-            .matches
-            .first()
-            .map(|hit| start + hit.start)
+            .find(|line| line.bytes.start == start && !line.matches.is_empty())
     }
 }
 
@@ -266,7 +263,9 @@ mod tests {
         assert_eq!(preview.lines().count(), 5);
         for offset in 0..=text.len() {
             assert_eq!(
-                preview.hit_on_line(offset),
+                preview
+                    .matched_line(offset)
+                    .map(|line| offset + line.matches[0].start),
                 starts.contains(&offset).then_some(offset + "🌉".len())
             );
         }

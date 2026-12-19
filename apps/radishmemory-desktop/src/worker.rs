@@ -1,6 +1,6 @@
 //! One worker owns all storage and original retry requests. UI gets data snapshots only.
 use crate::backend::{Library, app_error, recovery_required};
-use crate::controller::{LibraryView, QuestionInput};
+use crate::controller::{EditPosition, LibraryView, QuestionInput};
 use crate::{
     ApplicationPaths, DesktopError, DesktopErrorCode, DesktopErrorReason, LibraryController,
     ProductionRuntime, load_or_create_host_profile,
@@ -106,7 +106,7 @@ pub(crate) struct Snapshot {
     pub view: Option<LibraryView>,
     pub original: Option<SourceArtifact>,
     pub original_offset: usize,
-    pub edit_at_char: Option<usize>,
+    pub edit_position: Option<EditPosition>,
     pub capture_completed: bool,
     pub encrypted: bool,
     pub recall_profile: Option<RecallProfile>,
@@ -634,7 +634,8 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                     return Err(recovery_required());
                 }
                 snapshot.original = self.controller()?.selected_original()?;
-                snapshot.edit_at_char = (edit && snapshot.original.is_some()).then_some(0);
+                snapshot.edit_position =
+                    (edit && snapshot.original.is_some()).then(EditPosition::default);
                 if snapshot.original.is_none() {
                     snapshot.message = Some(SOURCE_CHANGED.into());
                 }
@@ -671,9 +672,11 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
                 }
             }
             Command::EditSearchLine(id, start) => {
-                if let Some((original, cursor)) = self.controller()?.edit_search_line(&id, start)? {
+                if let Some((original, position)) =
+                    self.controller()?.edit_search_line(&id, start)?
+                {
                     snapshot.original = Some(original);
-                    snapshot.edit_at_char = Some(cursor);
+                    snapshot.edit_position = Some(position);
                 } else {
                     snapshot.message = Some(SOURCE_CHANGED.into());
                 }

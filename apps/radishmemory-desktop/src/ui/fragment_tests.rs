@@ -971,7 +971,7 @@ fn clicking_the_second_results_late_line_skips_intervening_pages_in_both_body_mo
         let edit = ok(engine.execute(h.commands.try_recv().unwrap()));
         assert_eq!(edit.original.unwrap().params().source_id, id);
         assert_eq!(
-            edit.edit_at_char,
+            edit.edit_position.as_ref().map(|p| p.cursor_char),
             Some(prefix.chars().count() + "清漪版画节，".chars().count())
         );
         h.no_command();

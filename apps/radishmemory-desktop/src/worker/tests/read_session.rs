@@ -217,14 +217,14 @@ fn edit_hit_cannot_substitute_a_different_line_or_fragment_or_reuse_a_stale_view
         );
         assert!(
             rejected.original.is_none()
-                && rejected.edit_at_char.is_none()
+                && rejected.edit_position.is_none()
                 && rejected.view.is_none()
         );
         let stale = engine.execute(Command::EditSearchLine(
             hit.fragment_id().clone(),
             prefix.len(),
         ));
-        assert!(stale.error.is_some() && stale.original.is_none() && stale.edit_at_char.is_none());
+        assert!(stale.error.is_some() && stale.original.is_none() && stale.edit_position.is_none());
         assert_eq!(fixture.provider.key_loads(), loads);
     }
 }

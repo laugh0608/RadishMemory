@@ -56,6 +56,13 @@ struct SelectedFragment {
     preview_start: Option<usize>,
 }
 
+#[derive(Default)]
+pub(crate) struct EditPosition {
+    pub cursor_char: usize,
+    // Absolute UTF-8 byte ranges in the verified note, limited to the clicked preview line.
+    pub highlights: Vec<std::ops::Range<usize>>,
+}
+
 pub(crate) struct FragmentExcerpt<'a> {
     query: &'a str,
     pub(crate) result: &'a SourceSearchResult,
@@ -243,7 +250,7 @@ where
             Some(start)
                 if !self.search_results[result_index].title_only()
                     && self.search_previews[result_index]
-                        .hit_on_line(start)
+                        .matched_line(start)
                         .is_some() =>
             {
                 start
@@ -289,30 +296,37 @@ where
         &mut self,
         fragment_id: &Identifier,
         start: usize,
-    ) -> Result<Option<(SourceArtifact, usize)>, DesktopError> {
+    ) -> Result<Option<(SourceArtifact, EditPosition)>, DesktopError> {
         let selected = self.view.selected_fragment.ok_or_else(selection_invalid)?;
         if selected.preview_start != Some(start) {
             return Err(selection_invalid());
         }
-        // Use the chosen occurrence, even when the same term occurs earlier.
-        let hit = self.search_previews[selected.result_index]
-            .hit_on_line(start)
-            .ok_or_else(selection_invalid)?;
         let Some((original, offset)) = self.open_search_source(fragment_id, start)? else {
             return Ok(None);
         };
-        let offset = offset
-            .checked_add(hit - start)
+        // Bind all highlights to this exact occurrence, even in a clipped preview.
+        let line = self.search_previews[selected.result_index]
+            .matched_line(start)
             .ok_or_else(selection_invalid)?;
-        let prefix = original
-            .params()
-            .content
-            .as_str()
-            .get(..offset)
-            .ok_or_else(selection_invalid)?;
-        // The editor addresses Unicode characters, whereas citations use UTF-8 bytes.
-        let cursor = prefix.chars().count();
-        Ok(Some((original, cursor)))
+        let shown = &self.search_results[selected.result_index]
+            .content()
+            .as_str()[line.bytes.clone()];
+        let body = original.params().content.as_str();
+        if !body
+            .get(offset..)
+            .is_some_and(|tail| tail.starts_with(shown))
+        {
+            return Err(selection_invalid());
+        }
+        let position = EditPosition {
+            cursor_char: body[..offset + line.matches[0].start].chars().count(),
+            highlights: line
+                .matches
+                .iter()
+                .map(|hit| offset + hit.start..offset + hit.end)
+                .collect(),
+        };
+        Ok(Some((original, position)))
     }
 
     fn resolve_search_result(

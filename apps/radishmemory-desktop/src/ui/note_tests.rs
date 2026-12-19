@@ -304,6 +304,153 @@ const NOTE_GUIDE: &str = "点击高亮行定位正文，笔记可从该行编辑
 const EDIT_START: &str = "从开头编辑 · 可先点高亮行";
 const EDIT_LINE: &str = "从所选行编辑";
 
+// Inspect the editable galley, including clipped rows and duplicate terms, not the
+// search result or reader that can still be painted behind the modal.
+fn assert_editor_highlights(frame: egui::FullOutput, body: &str, expected: &[(&str, usize)]) {
+    let job = frame
+        .shapes
+        .iter()
+        .rev()
+        .find_map(|shape| match &shape.shape {
+            egui::epaint::Shape::Text(text)
+                if text.galley.job.keep_trailing_whitespace && text.galley.text() == body =>
+            {
+                Some(&text.galley.job)
+            }
+            _ => None,
+        })
+        .expect("missing editor body");
+    let actual: Vec<_> = job
+        .sections
+        .iter()
+        .filter(|section| section.format.background != egui::Color32::TRANSPARENT)
+        .map(|section| {
+            assert_eq!(
+                section.format.background,
+                egui::Color32::from_rgb(255, 220, 105)
+            );
+            let start = section.byte_range.start.0;
+            (&job.text[start..section.byte_range.end.0], start)
+        })
+        .collect();
+    assert_eq!(actual, expected);
+    frame.drop_without_applying_deltas();
+}
+
+fn select_editor_chars(h: &Harness, range: std::ops::Range<usize>) {
+    let id = egui::Id::new(NOTE_BODY_ID);
+    let mut state = egui::TextEdit::load_state(&h.context, id).unwrap();
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(range.start),
+            egui::text::CCursor::new(range.end),
+        )));
+    state.store(&h.context, id);
+}
+
+#[test]
+fn edit_highlights_follow_only_the_chosen_occurrences_through_typing_and_paste() {
+    let line = "云杉合唱周，溪桥队的铜铃盒领取地点为白帆厅南门。";
+    let prefix = format!(
+        "云杉合唱周，溪桥队借用铜铃盒。\r\n{}\r\n",
+        "排练🌉".repeat(290)
+    );
+    let body = format!("{prefix}{line}");
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let mut h = Harness::new();
+        h.results
+            .send(ok(engine.execute(Command::SaveNote(
+                NoteFormat::Text,
+                None,
+                body.clone(),
+            ))))
+            .unwrap();
+        select_line(
+            &mut h,
+            |c| engine.execute(c),
+            "云杉合唱 溪桥队 铜铃盒",
+            line,
+        );
+        h.click("Edit note…").drop_without_applying_deltas();
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        let terms = ["云杉合唱", "溪桥队", "铜铃盒"];
+        let hits = |s: &str| terms.map(|word| (word, s.rfind(word).unwrap()));
+        assert_editor_highlights(h.frame(false, vec![]), &body, &hits(&body));
+        assert_visible(&mut h, &body, "溪桥队");
+
+        // Typing at the initial caret must insert, never replace the first term.
+        h.context
+            .memory_mut(|m| m.request_focus(egui::Id::new(NOTE_BODY_ID)));
+        let typed = format!("{prefix}补充🌱{line}");
+        assert_editor_highlights(
+            h.frame(false, vec![egui::Event::Text("补充🌱".into())]),
+            &typed,
+            &hits(&typed),
+        );
+        let inserted = format!("{prefix}补充🌱{line}\n{line}");
+        let frame = h.frame(false, vec![egui::Event::Paste(format!("{line}\n"))]);
+        assert_editor_highlights(frame, &inserted, &hits(&inserted));
+        // A mutation inside the first match invalidates only that match.
+        let start = inserted[..inserted.rfind(line).unwrap()].chars().count();
+        select_editor_chars(&h, start + 1..start + 2);
+        let changed = format!("{prefix}补充🌱{line}\n{}", line.replace("云杉", "云松林"));
+        let frame = h.frame(false, vec![egui::Event::Paste("松林".into())]);
+        assert_editor_highlights(frame, &changed, &hits(&changed)[1..]);
+        // A complete replacement must never leave stale offsets in a shorter draft.
+        select_editor_chars(&h, 0..changed.chars().count());
+        let frame = h.frame(false, vec![egui::Event::Paste("铜铃盒".into())]);
+        assert_editor_highlights(frame, "铜铃盒", &[]);
+        h.click("Discard draft").drop_without_applying_deltas();
+        assert!(h.app.note_draft.is_none());
+        h.no_command();
+    }
+}
+
+#[test]
+fn edit_highlights_at_byte_zero_allow_inserting_and_clearing_the_entire_draft() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    let body = "溪桥队在南门集合。";
+    let mut h = Harness::new();
+    h.results
+        .send(ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            None,
+            body.into(),
+        ))))
+        .unwrap();
+    select_line(&mut h, |c| engine.execute(c), "溪桥队", body);
+    h.click("Edit note…").drop_without_applying_deltas();
+    h.results
+        .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+        .unwrap();
+    assert_editor_highlights(h.frame(false, vec![]), body, &[("溪桥队", 0)]);
+    h.context
+        .memory_mut(|m| m.request_focus(egui::Id::new(NOTE_BODY_ID)));
+    let typed = format!("🌱{body}");
+    let frame = h.frame(false, vec![egui::Event::Text("🌱".into())]);
+    assert_editor_highlights(frame, &typed, &[("溪桥队", "🌱".len())]);
+    select_editor_chars(&h, 0..typed.chars().count());
+    let frame = h.frame(false, vec![egui::Event::Cut]);
+    assert!(painted_text(&frame).contains("Enter some text"));
+    frame.drop_without_applying_deltas();
+    // With an empty buffer egui paints the placeholder on the input frame.
+    paste(&mut h, body);
+    assert_editor_highlights(h.frame(false, vec![]), body, &[]);
+    h.no_command();
+}
+
 #[test]
 fn edit_hint_matches_the_first_screen_for_title_both_lines_and_paging() {
     let first = "领用灯箱请登记。";
@@ -370,7 +517,10 @@ fn edit_hint_matches_the_first_screen_for_title_both_lines_and_paging() {
             frame.drop_without_applying_deltas();
             h.click("Edit note…").drop_without_applying_deltas();
             let draft = ok(engine.execute(h.commands.try_recv().unwrap()));
-            assert_eq!(draft.edit_at_char, Some(expected));
+            assert_eq!(
+                draft.edit_position.as_ref().map(|p| p.cursor_char),
+                Some(expected)
+            );
             h.results.send(draft).unwrap();
             if expected == 0 {
                 // Ordinary editing may use a sizing pass before displaying the modal.
@@ -379,6 +529,12 @@ fn edit_hint_matches_the_first_screen_for_title_both_lines_and_paging() {
             let (clip, pos) = editor_position(&mut h, &body, last);
             assert_eq!(clip.contains(pos), expected == late);
             assert_visible(&mut h, &body, if expected == late { last } else { first });
+            let hits = if expected == 0 {
+                Vec::new()
+            } else {
+                vec![("灯箱", body.char_indices().nth(expected).unwrap().0)]
+            };
+            assert_editor_highlights(h.frame(false, vec![]), &body, &hits);
             h.click("Discard draft").drop_without_applying_deltas();
             h.no_command();
         }
@@ -489,8 +645,8 @@ fn edit_hit_saves_only_the_changed_word_and_reopens_exact_history_in_both_modes(
             }
         }
         events.push(egui::Event::Paste("青玉凭条".into()));
-        h.frame(false, events).drop_without_applying_deltas();
         let corrected = body.replace("紫藤票", "青玉凭条");
+        assert_editor_highlights(h.frame(false, events), &corrected, &[]);
         assert_visible(&mut h, &corrected, "青玉凭条");
         h.click("Save correction").drop_without_applying_deltas();
         let command = h.commands.try_recv().unwrap();
@@ -587,6 +743,8 @@ fn edit_hit_from_original_scrolls_once_and_discard_does_not_move_another_note() 
         for _ in 0..2 {
             assert_visible(&mut h, &body, "紫藤票");
         }
+        let expected = [("紫藤票", body.find("紫藤票").unwrap())];
+        assert_editor_highlights(h.frame(false, vec![]), &body, &expected);
         let (clip, first) = editor_position(&mut h, &body, &line);
         assert!(!clip.contains(first));
         h.frame(
@@ -608,6 +766,7 @@ fn edit_hit_from_original_scrolls_once_and_discard_does_not_move_another_note() 
         assert_visible(&mut h, &body, &line);
         let (clip, hit) = editor_position(&mut h, &body, "紫藤票");
         assert!(!clip.contains(hit));
+        assert_editor_highlights(h.frame(false, vec![]), &body, &expected);
         let Some(NoteDraft::Correction { body: draft, .. }) = &mut h.app.note_draft else {
             panic!("missing draft")
         };
@@ -640,6 +799,7 @@ fn edit_hit_from_original_scrolls_once_and_discard_does_not_move_another_note() 
         h.results.send(ok(engine.execute(edit))).unwrap();
         painted(&mut h);
         assert_visible(&mut h, &other, "清单");
+        assert_editor_highlights(h.frame(false, vec![]), &other, &[]);
         let (clip, hit) = editor_position(&mut h, &other, "木棉票");
         assert!(!clip.contains(hit));
     }
@@ -673,7 +833,7 @@ fn edit_hit_rechecks_current_version_before_open_and_again_at_save() {
         let current = changed.view.unwrap().selected_source_id().unwrap().clone();
         h.click("Edit note…").drop_without_applying_deltas();
         let refreshed = ok(engine.execute(h.commands.try_recv().unwrap()));
-        assert!(refreshed.edit_at_char.is_none() && refreshed.original.is_none());
+        assert!(refreshed.edit_position.is_none() && refreshed.original.is_none());
         let view = refreshed.view.as_ref().unwrap();
         assert!(view.selected_excerpt().is_none());
         assert_eq!(view.selected_source_id(), Some(&current));
@@ -714,6 +874,7 @@ fn edit_hit_rechecks_current_version_before_open_and_again_at_save() {
         assert!(!failed.capture_completed && !failed.holds_original);
         h.results.send(failed).unwrap();
         painted(&mut h);
+        assert_editor_highlights(h.frame(false, vec![]), &format!("{v2}本地修改。"), &[]);
         assert!(
             matches!(&h.app.note_draft, Some(NoteDraft::Correction{body, ..}) if body.ends_with("本地修改。"))
         );
@@ -751,7 +912,7 @@ fn edit_hit_denial_withdraws_original_and_does_not_retry() {
     h.click("Edit note…").drop_without_applying_deltas();
     assert!(!painted(&mut h).contains(TARGET));
     let failed = engine.execute(h.commands.try_recv().unwrap());
-    assert!(failed.view.is_none() && failed.original.is_none() && failed.edit_at_char.is_none());
+    assert!(failed.view.is_none() && failed.original.is_none() && failed.edit_position.is_none());
     h.results.send(failed).unwrap();
     for _ in 0..2 {
         let text = painted(&mut h);

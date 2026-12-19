@@ -62,6 +62,7 @@ enum NoteDraft {
         base: Identifier,
         body: String,
         initial_cursor: Option<usize>,
+        highlights: Vec<std::ops::Range<usize>>,
     },
 }
 
@@ -203,8 +204,13 @@ impl RadishMemoryApp {
         self.original_offset = state.original_offset;
         if state.capture_completed {
             self.note_draft = None;
+        } else if (state.error.is_some() || state.refresh_error.is_some())
+            && let Some(NoteDraft::Correction { highlights, .. }) = &mut self.note_draft
+        {
+            // Keep unsaved edits, but withdraw search marks when the view is invalidated.
+            highlights.clear();
         }
-        if let Some(cursor) = state.edit_at_char.take()
+        if let Some(position) = state.edit_position.take()
             && let Some(original) = state.original.take()
         {
             let source = original.params();
@@ -212,7 +218,8 @@ impl RadishMemoryApp {
                 lineage: source.lineage_id.clone(),
                 base: source.source_id.clone(),
                 body: source.content.as_str().to_owned(),
-                initial_cursor: Some(cursor),
+                initial_cursor: Some(position.cursor_char),
+                highlights: position.highlights,
             });
         }
         self.notice = if let Some(error) = state.error.take() {
@@ -928,7 +935,7 @@ fn render_note_editor(
                 ui.disable();
             }
             let new_note = matches!(draft, NoteDraft::New { .. });
-            let (body, save_label, initial_cursor) = match draft {
+            let (body, save_label, initial_cursor, highlights) = match draft {
                 NoteDraft::New {
                     format,
                     title,
@@ -945,16 +952,22 @@ fn render_note_editor(
                             .hint_text("Optional title")
                             .desired_width(f32::INFINITY),
                     );
-                    (body, "Save note", None)
+                    (body, "Save note", None, None)
                 }
                 NoteDraft::Correction {
                     body,
                     initial_cursor,
+                    highlights,
                     ..
                 } => {
                     ui.heading("Edit note");
                     ui.label("The previous text stays available in Version history.");
-                    (body, "Save correction", initial_cursor.take())
+                    (
+                        body,
+                        "Save correction",
+                        initial_cursor.take(),
+                        Some(highlights),
+                    )
                 }
             };
             let mut area = egui::ScrollArea::vertical()
@@ -964,28 +977,7 @@ fn render_note_editor(
                 area = area.vertical_scroll_offset(0.0).animated(false);
             }
             area.show(ui, |ui| {
-                let mut output = egui::TextEdit::multiline(body)
-                    .id(egui::Id::new(NOTE_BODY_ID))
-                    .hint_text("Enter or paste the source text")
-                    .desired_rows(8)
-                    .desired_width(f32::INFINITY)
-                    .show(ui);
-                if let Some(index) = initial_cursor.filter(|index| *index > 0) {
-                    let mut cursor = egui::text::CCursor::new(index);
-                    cursor.prefer_next_row = true;
-                    let row = output
-                        .galley
-                        .pos_from_cursor(cursor)
-                        .translate(output.galley_pos.to_vec2());
-                    output
-                        .state
-                        .cursor
-                        .set_char_range(Some(egui::text::CCursorRange::one(cursor)));
-                    output.state.store(context, output.response.id);
-                    ui.scroll_to_rect(row, Some(egui::Align::Center));
-                    // Apply the actual wrapped layout before the first visible frame.
-                    context.request_discard("reveal the selected search hit in the note editor");
-                }
+                note_body::show(ui, body, highlights, initial_cursor);
             });
             let valid = note_body_is_valid(body);
             if !valid {
@@ -1034,6 +1026,7 @@ fn render_note_editor(
 }
 
 mod comparison;
+mod note_body;
 mod question;
 mod reading;
 mod results;
@@ -1117,8 +1110,8 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-// Keep each result as one selectable label or link. Ranges only address
-// verified source text, never the ellipses or version and byte annotations.
+// Share the same colors across results, reader and editor. Append borrowed
+// slices directly: a draft can be much larger than a preview.
 fn highlighted(
     ui: &egui::Ui,
     text: &str,
@@ -1127,22 +1120,25 @@ fn highlighted(
     after: bool,
 ) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
+    job.text.reserve(text.len());
+    let plain = egui::TextFormat {
+        font_id: egui::FontSelection::Default.resolve(ui.style()),
+        color: ui
+            .visuals()
+            .override_text_color
+            .unwrap_or(egui::Color32::PLACEHOLDER),
+        valign: egui::Align::Center,
+        ..Default::default()
+    };
+    let hit = egui::TextFormat {
+        color: egui::Color32::from_rgb(40, 30, 8),
+        background: egui::Color32::from_rgb(255, 220, 105),
+        ..plain.clone()
+    };
     let mut append = |part: &str, matched: bool| {
-        if part.is_empty() {
-            return;
+        if !part.is_empty() || text.is_empty() {
+            job.append(part, 0.0, if matched { hit.clone() } else { plain.clone() });
         }
-        let mut run = egui::RichText::new(part);
-        if matched {
-            run = run
-                .color(egui::Color32::from_rgb(40, 30, 8))
-                .background_color(egui::Color32::from_rgb(255, 220, 105));
-        }
-        run.append_to(
-            &mut job,
-            ui.style(),
-            egui::FontSelection::Default,
-            egui::Align::Center,
-        );
     };
     if before {
         append("…", false);
