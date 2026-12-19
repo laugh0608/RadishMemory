@@ -1,8 +1,10 @@
 # RadishMemory 当前状态
 
-**12 月 19 日，[临溪木作展蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)找回了正确地点。** 在 macOS 合成明文库中，参与者自行搜索「蓝桉组的领取地点」，只看到一个结果，根据高亮组名确认「石榴厅西门」，点开了资料，未注意其他提示。[离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)中，部分说法没有结果，库中不存在的组也可能匹配相似资料。多条结果下的真人辨认仍待验，暂不调整算法。
+**12 月 19 日，[松汀风筝节真人复验](../evaluation/phase1-chinese-retrieval-baseline.md#kite-native)中，参与者改写查询后从多条结果中找到两组的周六地点，正确报告没找到海棠组。** 整句最初零命中，去掉「发放」并用空格分词后找到资料，追加海棠组又为零。关窗后[离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)确认 0 → 4 → 0。参与者只注意到关键词高亮。三次均未返回部分匹配卡，排除误匹配的提示效果仍待验。
 
-此前的[银杏组指定原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)只返回南园 v2，预览可读到「月桂厅北门」。[中文长句部分匹配](../implementation/phase1-chinese-recall.md#partial-search)仅在桌面资料搜索精确结果为空时尝试，普通检索和问答保持精确模式。
+此前的[临溪木作展蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)只返回一个结果。参与者根据高亮组名确认「石榴厅西门」，点开了资料，未注意其他提示。[离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)中，部分说法没有结果，库中不存在的组也可能匹配相似资料。
+
+[银杏组指定原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)只返回南园 v2，预览可读到「月桂厅北门」。[中文长句部分匹配](../implementation/phase1-chinese-recall.md#partial-search)仅在桌面资料搜索精确结果为空时尝试，普通检索和问答保持精确模式。
 
 **12 月 19 日，[临溪木作展复验](../evaluation/phase1-long-project-value-review.md#edit-highlights-native)中，参与者确认[编辑框高亮](../implementation/phase1-chinese-recall.md#edit-highlights)帮助其一眼认出目标句。** 在 macOS 合成明文库中，参与者从搜索结果目标行进入编辑，保存后南园 v2 只改了领取地点，历史 v1 和北园 v1 未变。明文与合成凭据加密库另有[离屏对照](../evaluation/phase1-long-project-value-review.md#edit-highlights-check)。参与者已熟悉入口，首次发现性未验。
 
@@ -125,13 +127,13 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**下一次真人复验重点看相似资料并列和没有对应记录时的判断。** [蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)只有一个结果，无需重做。用新的独立合成明文库，先离屏核对两类任务的原文和候选。按当次授权开窗，只给查找任务，不给搜索词、答案或哪些任务缺记录。关窗后先收集实际输入、结果数、选择或放弃的理由及误选，再单问是否注意提示、是否有帮助。若实际只见单条结果，多条辨认仍留待验证。结合[离屏反例](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)决定是否调整检索或展示。
-
-随后补验普通键盘从搜索结果命中行进入编辑的路径。现有[离屏键盘回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)覆盖打开命中行、查看原文与撤下过期结果。接下来核对用户从该行进入编辑时能否保留位置和高亮。
+**下一步补验普通键盘从搜索结果命中行进入编辑的路径。** 现有[离屏键盘回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)覆盖打开命中行、查看原文与撤下过期结果。接下来核对用户从该行进入编辑时能否保留位置和高亮。
 
 1. 先用重复词长笔记做离屏对照。通过 Tab、Shift+Tab 和 Enter 选择后段命中行，记录焦点去向和到达编辑框的按键数。核对首次显示的高亮、光标位置和键入结果。
 2. 验证取消后焦点可继续操作、另一实例更正后旧结果不能打开过期草稿。若发现焦点丢失或误改，先修复并回归。
 3. 原生复验按当次授权用独立合成明文副本，单独记录键盘操作和关窗后重开结果。VoiceOver 仍暂缓。
+
+**搜索后续。** [松汀风筝节对照](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)同时暴露整句漏搜和缺少组名时的误匹配风险，先保留阈值与排序。拟在零结果时提示用空格分开关键词，保留原查询与筛选。先用三次实际输入做离屏对照，再验证提示是否帮助自主改写。另用新合成资料观察没有对应记录却返回多条部分匹配时，用户如何排除候选。按当次授权开窗，只给任务，关窗后先问判断依据，再单问提示的作用。
 
 加密库切换检索格式的等待与失败恢复已完成[合成凭据回归](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)。后续原生复验需能区分维护、提交后目录与版本读取，再针对指定位置观察系统授权和资料撤回。跨平台与完整 P1-S05 各按原判据处理。
 

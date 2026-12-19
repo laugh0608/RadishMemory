@@ -351,3 +351,5 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 5. [预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)按实际出现的字对反查已提交的查询，指出最长一段未覆盖的连续汉字。至少两字，超过 12 字以省略号截短。没有合适的片段时提示核对原文。提示仅描述当前预览，不能据此判断整份资料缺少某词。
 
 这些阈值来自本批合成样本，短词、跨句分散的线索或改述较多时可能没有结果。相似名称、重复模板仍可能误召回。未加入纠错、同义词表或语义模型。[长句离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search)覆盖明文和合成加密库。macOS 明文真人复验中，[银杏组指定原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)找回南园 v2，[蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)找回北园 v1。后一次参与者依靠组名高亮确认地点，未注意通用核对提示。[相似资料离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)仍有漏召回和无答案误召回，本轮保留原阈值。
+
+[松汀风筝节复验](../evaluation/phase1-chinese-retrieval-baseline.md#kite-native)区分了两次零命中。首句的活动名和发放安排分行，单句覆盖不足，参与者去掉「发放」并分词后精确命中四份。末次查询指定的组在库内没有记录。若直接跨行合并字对，两句都可能达到阈值，详见[字对覆盖对照](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)。本轮未改变单句边界或自动改写查询。
