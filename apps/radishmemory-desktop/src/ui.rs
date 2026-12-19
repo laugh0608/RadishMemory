@@ -15,7 +15,7 @@ pub struct RadishMemoryApp {
     original_offset: usize,
     search_query: String,
     search_filters: SourceSearchFilters,
-    pending_result_focus: Option<Identifier>,
+    pending_focus: Option<PendingFocus>,
     pane: LibraryPane,
     question_input: QuestionInput,
     notice: Option<Notice>,
@@ -80,7 +80,7 @@ impl RadishMemoryApp {
             original_offset: 0,
             search_query: String::new(),
             search_filters: SourceSearchFilters::default(),
-            pending_result_focus: None,
+            pending_focus: None,
             pane: LibraryPane::default(),
             question_input: QuestionInput::default(),
             notice: None,
@@ -175,7 +175,7 @@ impl RadishMemoryApp {
                 self.refresh_notice = None;
             }
             if let Err(error) = result {
-                self.pending_result_focus = None;
+                self.pending_focus = None;
                 self.notice = Some(Notice::error(&error));
                 return;
             }
@@ -198,8 +198,7 @@ impl RadishMemoryApp {
             }));
         }
     }
-    fn poll(&mut self) -> Option<Identifier> {
-        let mut state = self.worker.as_mut()?.poll()?;
+    fn apply_snapshot(&mut self, mut state: Snapshot) {
         self.controller = state.view.take();
         self.original_offset = state.original_offset;
         if state.capture_completed {
@@ -235,7 +234,6 @@ impl RadishMemoryApp {
             self.last_deletion = Some(evidence);
         }
         self.state = state;
-        self.pending_result_focus.take()
     }
     fn execute(&mut self, action: UiAction) {
         match action {
@@ -246,7 +244,13 @@ impl RadishMemoryApp {
                     body: String::new(),
                 });
             }
-            UiAction::DiscardNote => self.note_draft = None,
+            UiAction::DiscardNote { keyboard } => {
+                if let Some(NoteDraft::Correction { base, .. }) = self.note_draft.take()
+                    && keyboard
+                {
+                    self.pending_focus = Some(PendingFocus::EditButton(base));
+                }
+            }
             UiAction::ShowOriginalExcerpt(offset) => self.original_offset = offset,
             UiAction::Import | UiAction::Update => match NativeFilePicker::pick_import() {
                 Ok(PickerOutcome::Selected(request)) => {
@@ -323,7 +327,7 @@ impl RadishMemoryApp {
                 keyboard,
             } => {
                 if keyboard {
-                    self.pending_result_focus = Some(lineage_id.clone());
+                    self.pending_focus = Some(PendingFocus::Result(lineage_id.clone()));
                 }
                 self.send(Command::SelectResult(
                     lineage_id,
@@ -355,7 +359,14 @@ impl RadishMemoryApp {
             return;
         }
         let was_busy = self.busy();
-        let focus_lineage = self.poll();
+        if let Some(state) = self.worker.as_mut().and_then(Worker::poll) {
+            self.apply_snapshot(state);
+        }
+        let pending = if self.busy() {
+            None
+        } else {
+            self.pending_focus.take()
+        };
         let context = ui.ctx().clone();
         if self.note_draft.is_none() {
             context.data_mut(|data| {
@@ -547,9 +558,12 @@ impl RadishMemoryApp {
                 return;
             };
 
-            let focus = focus_lineage.as_ref().map(|lineage| {
-                result_focus(controller, lineage, self.state.original.is_some())
-            });
+            let focus = match &pending {
+                Some(PendingFocus::Result(lineage)) if self.note_draft.is_none() => {
+                    Some(result_focus(controller, lineage, self.state.original.is_some()))
+                }
+                _ => None,
+            };
             ui.horizontal(|ui| {
                 let label = ui.strong("Search sources");
                 let hint = if self.state.recall_profile == Some(radishmemory_application::RecallProfile::HanPhraseV2) {
@@ -621,7 +635,11 @@ impl RadishMemoryApp {
                         for source in controller.sources() {
                             let selected =
                                 controller.selected_lineage_id() == Some(source.lineage_id());
-                            if ui.selectable_label(selected, source_label(source.title())).clicked() {
+                            let row = ui.selectable_label(selected, source_label(source.title()));
+                            if row.clicked() {
+                                if keyboard_activation(&row) {
+                                    self.pending_focus = Some(PendingFocus::EditButton(source.current_source_id().clone()));
+                                }
                                 action = Some(UiAction::SelectLineage(source.lineage_id().clone()));
                             }
                             ui.small(format!(
@@ -674,12 +692,19 @@ impl RadishMemoryApp {
                         ui.label(format!("Versions: {}", controller.versions().len()));
                     });
                     content_ui.horizontal_wrapped(|ui| {
+                        let mut edit_focused = false;
                         if selected_is_note {
-                            if ui.add_enabled(can_mutate && editing_current, egui::Button::new("Edit note…")).clicked() {
+                            let edit = ui.add_enabled(can_mutate && editing_current, egui::Button::new("Edit note…"));
+                            if matches!(&pending, Some(PendingFocus::EditButton(base)) if base == source.source_id()) && edit.enabled() {
+                                edit.request_focus();
+                            }
+                            edit_focused = edit.has_focus();
+                            if edit.clicked() {
+                                if keyboard_activation(&edit) {
+                                    self.pending_focus = Some(PendingFocus::Result(source.lineage_id().clone()));
+                                }
                                 let command = match edit_line {
-                                    Some(hit) => {
-                                        Command::EditSearchLine(hit.result.fragment_id().clone(), hit.start)
-                                    }
+                                    Some(hit) => Command::EditSearchLine(hit.result.fragment_id().clone(), hit.start),
                                     None => Command::ReadOriginal { edit: true },
                                 };
                                 action = Some(UiAction::Command(command));
@@ -694,7 +719,7 @@ impl RadishMemoryApp {
                         if original.clicked() {
                             let command = if let Some(excerpt) = controller.selected_excerpt() {
                                 if keyboard_activation(&original) {
-                                    self.pending_result_focus = controller.selected_lineage_id().cloned();
+                                    self.pending_focus = controller.selected_lineage_id().cloned().map(PendingFocus::Result);
                                 }
                                 Command::OpenSearchSource(excerpt.result.fragment_id().clone(), excerpt.start)
                             } else {
@@ -707,6 +732,13 @@ impl RadishMemoryApp {
                         }
                         if ui.add_enabled(can_mutate && !self.state.deletion_evidence_upgrade_required, egui::Button::new("Delete managed lineage…")).clicked() {
                             action = Some(UiAction::RequestDelete);
+                        }
+                        if selected_is_note && can_mutate && editing_current && ui.is_enabled() {
+                            if edit_focused {
+                                ui.label("按 Enter 编辑笔记");
+                            } else if original.has_focus() {
+                                ui.label("按 Shift+Tab 再按 Enter 编辑笔记");
+                            }
                         }
                     });
                     content_ui.add_space(10.0);
@@ -816,9 +848,12 @@ impl RadishMemoryApp {
             let save_enabled = worker_available && can_mutate && self.controller.is_some();
             let busy = self.busy();
             if let Some(draft) = &mut self.note_draft {
+                let focus_body = matches!((&pending, &*draft),
+                    (Some(PendingFocus::Result(id)), NoteDraft::Correction { lineage, .. }) if id == lineage);
                 action = render_note_editor(
                     &context,
                     draft,
+                    focus_body,
                     busy,
                     save_enabled,
                     worker_available,
@@ -885,6 +920,13 @@ fn keyboard_activation(response: &egui::Response) -> bool {
     response.has_focus() && !response.clicked_by(egui::PointerButton::Primary)
 }
 
+enum PendingFocus {
+    // Resolve a keyboard action against the returned lineage, even if it changed version.
+    Result(Identifier),
+    // Catalog activation and discard target the exact editable version only.
+    EditButton(Identifier),
+}
+
 enum ResultFocus<'a> {
     Query,
     Original,
@@ -923,6 +965,7 @@ const NOTE_BODY_ID: &str = "application-note-body";
 fn render_note_editor(
     context: &egui::Context,
     draft: &mut NoteDraft,
+    focus_body: bool,
     busy: bool,
     save_enabled: bool,
     worker_available: bool,
@@ -977,7 +1020,7 @@ fn render_note_editor(
                 area = area.vertical_scroll_offset(0.0).animated(false);
             }
             area.show(ui, |ui| {
-                note_body::show(ui, body, highlights, initial_cursor);
+                note_body::show(ui, body, highlights, initial_cursor, focus_body);
             });
             let valid = note_body_is_valid(body);
             if !valid {
@@ -1016,8 +1059,11 @@ fn render_note_editor(
                 if !save_enabled && worker_available && ui.button("Refresh library").clicked() {
                     action = Some(UiAction::Command(Command::Refresh));
                 }
-                if ui.button("Discard draft").clicked() {
-                    action = Some(UiAction::DiscardNote);
+                let discard = ui.button("Discard draft");
+                if discard.clicked() {
+                    action = Some(UiAction::DiscardNote {
+                        keyboard: keyboard_activation(&discard),
+                    });
                 }
             });
             action
@@ -1188,7 +1234,9 @@ enum UiAction {
     Command(Command),
     Confirm(Confirmation),
     NewNote,
-    DiscardNote,
+    DiscardNote {
+        keyboard: bool,
+    },
     Import,
     Update,
     Export,

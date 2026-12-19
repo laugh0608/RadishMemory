@@ -1,6 +1,6 @@
 //! Real worker transitions behind headless confirmation, including late failure.
 use super::{
-    test_support::{Harness, visible_label},
+    test_support::{Harness, activate_result_from_keyboard, assert_focus, enter, visible_label},
     *,
 };
 use crate::worker::tests::{Fixture, ok, ready};
@@ -247,7 +247,7 @@ fn explicit_title_search_returns_the_current_original_in_both_body_modes() {
         assert!(painted_text(&output).contains("Title match"));
         output.drop_without_applying_deltas();
         harness.click(&link).drop_without_applying_deltas();
-        assert!(harness.app.pending_result_focus.is_none());
+        assert!(harness.app.pending_focus.is_none());
         let selected = ok(engine.execute(harness.commands.try_recv().unwrap()));
         let view = selected.view.as_ref().unwrap();
         assert!(!view.search_results()[0].title_only());
@@ -496,66 +496,6 @@ fn pending_original_request_blocks_recall_change_before_provider_access() {
             .recall_profile,
         Some(RecallProfile::LegacyUnicode61)
     );
-}
-
-fn press(key: egui::Key) -> Vec<egui::Event> {
-    [true, false]
-        .map(|pressed| egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        })
-        .into()
-}
-
-fn enter(harness: &mut Harness) -> Command {
-    harness.no_command();
-    harness
-        .frame(false, press(egui::Key::Enter))
-        .drop_without_applying_deltas();
-    let command = harness.commands.try_recv().unwrap();
-    harness.no_command();
-    // Include a real busy frame, with the old results withdrawn before delivery.
-    let busy = harness.frame(false, vec![]);
-    assert!(harness.app.busy());
-    assert!(!test_support::painted_text(&busy).contains("Title match"));
-    command
-}
-
-fn assert_focus(harness: &mut Harness, role: egui::accesskit::Role, label: &str) {
-    // Focus must survive the delivery frame and the next idle frame.
-    for _ in 0..2 {
-        let frame = harness.frame(false, vec![]);
-        let tree = frame.platform_output.accesskit_update.as_ref().unwrap();
-        let (_, node) = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
-        assert_eq!(node.role(), role, "expected focus on {label}");
-        assert_eq!(node.label(), Some(label));
-        assert!(node.supports_action(egui::accesskit::Action::Click));
-        harness.no_command();
-    }
-}
-
-fn activate_result_from_keyboard(harness: &mut Harness, label: &str) -> Command {
-    use egui::accesskit::{Action, Role};
-    // Traverse the actual focus order. Never assign focus or dispatch a synthetic click.
-    harness.frame(false, vec![]).drop_without_applying_deltas();
-    for _ in 0..64 {
-        let frame = harness.frame(false, press(egui::Key::Tab));
-        let tree = frame.platform_output.accesskit_update.as_ref().unwrap();
-        let focused = tree.nodes.iter().find(|(id, _)| *id == tree.focus);
-        if let Some((_, node)) = focused
-            && node.label() == Some(label)
-        {
-            assert_eq!(node.role(), Role::Link);
-            assert!(node.supports_action(Action::Click));
-            let command = enter(harness);
-            assert!(matches!(command, Command::SelectResult(..)));
-            return command;
-        }
-    }
-    panic!("Tab never reached the result link {label}");
 }
 
 #[test]

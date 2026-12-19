@@ -16,9 +16,13 @@ pub(super) fn show(
     body: &mut String,
     highlights: Option<&mut Vec<Range<usize>>>,
     initial_cursor: Option<usize>,
+    focus_body: bool,
 ) {
     let Some(hits) = highlights.filter(|hits| !hits.is_empty()) else {
-        editor(body).show(ui);
+        let output = editor(body).show(ui);
+        if focus_body && let Some(index) = initial_cursor {
+            position_editor(ui, output, index, true);
+        }
         return;
     };
     // egui alternates mutations and layout within a single frame. Share only
@@ -36,24 +40,36 @@ pub(super) fn show(
         }
         ui.fonts_mut(|f| f.layout_job(job))
     };
-    let mut output = editor(&mut buffer).layouter(&mut layout).show(ui);
+    let output = editor(&mut buffer).layouter(&mut layout).show(ui);
     if let Some(index) = initial_cursor {
-        let mut cursor = egui::text::CCursor::new(index);
-        cursor.prefer_next_row = true;
-        let row = output
-            .galley
-            .pos_from_cursor(cursor)
-            .translate(output.galley_pos.to_vec2());
-        output
-            .state
-            .cursor
-            .set_char_range(Some(egui::text::CCursorRange::one(cursor)));
-        output.state.store(ui.ctx(), output.response.id);
-        ui.scroll_to_rect(row, Some(egui::Align::Center));
-        // Apply the actual wrapped layout before the first visible frame.
-        ui.ctx()
-            .request_discard("reveal the selected search hit in the note editor");
+        position_editor(ui, output, index, focus_body);
     }
+}
+
+fn position_editor(
+    ui: &mut egui::Ui,
+    mut output: egui::text_edit::TextEditOutput,
+    index: usize,
+    focus_body: bool,
+) {
+    let mut cursor = egui::text::CCursor::new(index);
+    cursor.prefer_next_row = true;
+    let row = output
+        .galley
+        .pos_from_cursor(cursor)
+        .translate(output.galley_pos.to_vec2());
+    output
+        .state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::one(cursor)));
+    output.state.store(ui.ctx(), output.response.id);
+    if focus_body {
+        output.response.request_focus();
+    }
+    ui.scroll_to_rect(row, Some(egui::Align::Center));
+    // Apply the actual wrapped layout before the first visible frame.
+    ui.ctx()
+        .request_discard("reveal the initial caret in the note editor");
 }
 
 struct MarkedBody<'a, 'b> {

@@ -330,13 +330,25 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 ### 更正草稿中的命中词高亮
 
-点击搜索结果中某一行再编辑，草稿保留该行预览中所有字面命中的黄色底色。正文其他位置的同词、尚未提交的查询、标题或目录入口不参与着色。[控制器](../../apps/radishmemory-desktop/src/controller.rs)用行首偏移核对预览文字与现行原文，按原文位置交付高亮范围。无需额外检索或读取凭据。
+点击搜索结果中的高亮行或用键盘激活该行再编辑，草稿保留该行预览中所有字面命中的黄色底色。正文其他位置的同词、尚未提交的查询、标题或目录入口不参与着色。[控制器](../../apps/radishmemory-desktop/src/controller.rs)用行首偏移核对预览文字与现行原文，按原文位置交付高亮范围。无需额外检索或读取凭据。
 
 [正文编辑器](../../apps/radishmemory-desktop/src/ui/note_body.rs)把光标放在第一个命中词前，直接输入会插入文字。编辑器按每次插入、删除的实际位置移动后方的高亮，修改命中范围内的文字会撤下该范围的底色。新粘贴的同词不会获得高亮。全文替换（包括编辑器以整份正文执行的撤销、重做）会清除原有高亮。手动滚动不会重新定位。
 
 高亮只随当前草稿保存在内存里，保存和丢弃时随草稿清除。并发更正导致保存失败时保留本地正文，撤下失效的高亮。写入的正文不含样式。[明文和合成加密离屏对照](../evaluation/phase1-long-project-value-review.md#edit-highlights-check)
 
 [临溪木作展 macOS 明文复验](../evaluation/phase1-long-project-value-review.md#edit-highlights-native)中，参与者从目标行进入编辑，反馈高亮帮助其快速定位关键词。南园 v2 的编辑截图可见交接行三个词的黄色底色。关窗后复核仅领取地点发生变化。普通键盘和加密库中的编辑高亮尚未原生复验。
+
+<a id="keyboard-edit"></a>
+
+### 用键盘从标题或命中行进入编辑
+
+在现行笔记的搜索结果标题或命中行按 Enter，焦点随摘录移到 `View original`。保留再次 Enter 读原文的操作。若可编辑，界面提示按 Shift+Tab 到 `Edit note…`，再按 Enter。用键盘激活目录标题时，若返回的仍是同一版本的可编辑笔记，直接聚焦编辑按钮。该按钮获焦时提示按 Enter 编辑。
+
+[桌面界面](../../apps/radishmemory-desktop/src/ui.rs)收到草稿后，首次设置光标时将焦点交给正文。标题入口从开头编辑，只有选择预览中的正文命中行才在该行首次命中词前定位和高亮。此后 Tab 可移到保存和放弃按钮。键盘放弃更正草稿后，只把焦点交还给原版本仍可用的编辑按钮。
+
+从命中行编辑时，若另一实例已更正，后台重查并撤下旧位置，界面不会打开旧草稿。焦点沿用检索结果的恢复规则，优先落到同一资料的现行结果标题，目标消失则回到查询框。[离屏对照与按键数](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-edit-check)
+
+[河湾读书会 macOS 明文复验](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-edit-native)中，参与者选择了标题，未找到编辑入口。该次查询只部分匹配标题，不能从预览跳到正文行。键盘提示及两个标题入口的焦点修复均在关窗后完成，只有[离屏证据](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-title-check)。
 
 <a id="partial-search"></a>
 

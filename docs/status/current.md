@@ -1,5 +1,9 @@
 # RadishMemory 当前状态
 
+**12 月 19 日，[河湾读书会键盘复验](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-edit-native)未完成编辑。** 参与者改写查询后找到标题，回车后不知道如何编辑。第二次查询仅部分匹配标题，没有可定位的正文行。关窗重开仍只有原始 v1。关窗后已补上键盘编辑提示，修复目录选择后焦点丢失和从标题打开草稿后首次输入丢失的问题。[两个标题入口的对照](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-title-check)限离屏。
+
+**从正文命中行进入编辑已有[明文和合成加密离屏回归](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-edit-check)。** 输入保留在选中词前，放弃草稿后可继续操作同一版本的编辑按钮。另一实例更正后，旧行不会打开过期草稿，重查仍命中时聚焦新版标题。真人尚未走到这条路径。
+
 **12 月 19 日，[松汀风筝节真人复验](../evaluation/phase1-chinese-retrieval-baseline.md#kite-native)中，参与者改写查询后从多条结果中找到两组的周六地点，正确报告没找到海棠组。** 整句最初零命中，去掉「发放」并用空格分词后找到资料，追加海棠组又为零。关窗后[离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)确认 0 → 4 → 0。参与者只注意到关键词高亮。三次均未返回部分匹配卡，排除误匹配的提示效果仍待验。
 
 此前的[临溪木作展蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)只返回一个结果。参与者根据高亮组名确认「石榴厅西门」，点开了资料，未注意其他提示。[离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)中，部分说法没有结果，库中不存在的组也可能匹配相似资料。
@@ -127,13 +131,12 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**下一步补验普通键盘从搜索结果命中行进入编辑的路径。** 现有[离屏键盘回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)覆盖打开命中行、查看原文与撤下过期结果。接下来核对用户从该行进入编辑时能否保留位置和高亮。
+**下一步改善中文搜索零结果时的提示。** [松汀风筝节对照](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)同时暴露整句漏搜和缺少组名时的误匹配风险。保留现有阈值与排序。
 
-1. 先用重复词长笔记做离屏对照。通过 Tab、Shift+Tab 和 Enter 选择后段命中行，记录焦点去向和到达编辑框的按键数。核对首次显示的高亮、光标位置和键入结果。
-2. 验证取消后焦点可继续操作、另一实例更正后旧结果不能打开过期草稿。若发现焦点丢失或误改，先修复并回归。
-3. 原生复验按当次授权用独立合成明文副本，单独记录键盘操作和关窗后重开结果。VoiceOver 仍暂缓。
+1. 零结果时提示用空格分开关键词，保留原查询与筛选，不自动删词。先以松汀风筝节三次实际输入做离屏对照，再观察提示是否帮助自主改写。
+2. 另用新合成资料观察没有对应记录却返回多条部分匹配时，用户如何排除候选。按当次授权开窗，只给任务，关窗后先问判断依据，再单问提示的作用。
 
-**搜索后续。** [松汀风筝节对照](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)同时暴露整句漏搜和缺少组名时的误匹配风险，先保留阈值与排序。拟在零结果时提示用空格分开关键词，保留原查询与筛选。先用三次实际输入做离屏对照，再验证提示是否帮助自主改写。另用新合成资料观察没有对应记录却返回多条部分匹配时，用户如何排除候选。按当次授权开窗，只给任务，关窗后先问判断依据，再单问提示的作用。
+[键盘编辑](../implementation/phase1-chinese-recall.md#keyboard-edit)保留离屏回归，不再单独安排标题入口和正文行定位的真人复验。提示是否容易发现留待日常使用反馈。VoiceOver 仍暂缓。
 
 加密库切换检索格式的等待与失败恢复已完成[合成凭据回归](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)。后续原生复验需能区分维护、提交后目录与版本读取，再针对指定位置观察系统授权和资料撤回。跨平台与完整 P1-S05 各按原判据处理。
 

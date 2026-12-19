@@ -23,7 +23,7 @@ impl Harness {
                 original_offset: 0,
                 search_query: String::new(),
                 search_filters: SourceSearchFilters::default(),
-                pending_result_focus: None,
+                pending_focus: None,
                 pane: LibraryPane::default(),
                 question_input: QuestionInput::default(),
                 notice: None,
@@ -161,4 +161,68 @@ pub(super) fn failure() -> DesktopError {
         crate::DesktopErrorReason::WorkerStopped,
         false,
     )
+}
+
+pub(super) fn press(key: egui::Key, modifiers: egui::Modifiers) -> Vec<egui::Event> {
+    [true, false]
+        .map(|pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        })
+        .into()
+}
+
+pub(super) fn enter(harness: &mut Harness) -> Command {
+    harness.no_command();
+    harness
+        .frame(false, press(egui::Key::Enter, egui::Modifiers::NONE))
+        .drop_without_applying_deltas();
+    let command = harness.commands.try_recv().unwrap();
+    harness.no_command();
+    // Include a real busy frame, with the old results withdrawn before delivery.
+    let busy = harness.frame(false, vec![]);
+    assert!(harness.app.busy());
+    assert!(!painted_text(&busy).contains("Title match"));
+    command
+}
+
+pub(super) fn assert_focus(harness: &mut Harness, role: egui::accesskit::Role, label: &str) {
+    // Focus must survive the delivery frame and the next idle frame.
+    for _ in 0..2 {
+        let frame = harness.frame(false, vec![]);
+        let tree = frame.platform_output.accesskit_update.as_ref().unwrap();
+        let (_, node) = tree.nodes.iter().find(|(id, _)| *id == tree.focus).unwrap();
+        assert_eq!(node.role(), role, "expected focus on {label}");
+        assert_eq!(node.label(), Some(label));
+        assert!(node.supports_action(egui::accesskit::Action::Click));
+        harness.no_command();
+    }
+}
+
+pub(super) fn activate_result_from_keyboard(harness: &mut Harness, label: &str) -> Command {
+    tab_to(harness, egui::accesskit::Role::Link, label);
+    let command = enter(harness);
+    assert!(matches!(command, Command::SelectResult(..)));
+    command
+}
+
+pub(super) fn tab_to(harness: &mut Harness, role: egui::accesskit::Role, label: &str) {
+    // Traverse the actual focus order. Never assign focus or dispatch a synthetic click.
+    harness.frame(false, vec![]).drop_without_applying_deltas();
+    for _ in 0..64 {
+        let frame = harness.frame(false, press(egui::Key::Tab, egui::Modifiers::NONE));
+        let tree = frame.platform_output.accesskit_update.as_ref().unwrap();
+        let focused = tree.nodes.iter().find(|(id, _)| *id == tree.focus);
+        if let Some((_, node)) = focused
+            && node.label() == Some(label)
+        {
+            assert_eq!(node.role(), role);
+            assert!(node.supports_action(egui::accesskit::Action::Click));
+            return;
+        }
+    }
+    panic!("Tab never reached {label}");
 }

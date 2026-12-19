@@ -353,9 +353,12 @@ fn select_line(h: &mut Harness, mut run: impl FnMut(Command) -> Snapshot, query:
 }
 
 // The whole galley is present even when most of its rows are clipped.
-fn editor_position(h: &mut Harness, body: &str, word: &str) -> (egui::Rect, egui::Pos2) {
-    let frame = h.frame(false, vec![]);
-    assert!(painted_text(&frame).contains("Save correction"));
+fn editor_position_in_frame(
+    frame: &egui::FullOutput,
+    body: &str,
+    word: &str,
+) -> (egui::Rect, egui::Pos2) {
+    assert!(painted_text(frame).contains("Save correction"));
     let mut cursor = egui::text::CCursor::new(body[..body.rfind(word).unwrap()].chars().count());
     cursor.prefer_next_row = true;
     let result = frame.shapes.iter().rev().find_map(|shape| {
@@ -369,8 +372,11 @@ fn editor_position(h: &mut Harness, body: &str, word: &str) -> (egui::Rect, egui
             )
         })
     });
-    frame.drop_without_applying_deltas();
     result.expect("editor must render the entire source")
+}
+
+fn editor_position(h: &mut Harness, body: &str, word: &str) -> (egui::Rect, egui::Pos2) {
+    editor_position_in_frame(&h.frame(false, vec![]), body, word)
 }
 
 fn assert_visible(h: &mut Harness, body: &str, word: &str) {
@@ -428,6 +434,191 @@ fn select_editor_chars(h: &Harness, range: std::ops::Range<usize>) {
             egui::text::CCursor::new(range.end),
         )));
     state.store(&h.context, id);
+}
+
+#[test]
+fn keyboard_can_edit_from_either_title_when_the_body_has_no_matching_line() {
+    use egui::{Key, Modifiers, accesskit::Role};
+    use test_support::{activate_result_from_keyboard, assert_focus, enter, press, tab_to};
+
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let title = "河湾读书会 · 器材交接";
+        let body = format!(
+            "借用折椅请登记。\r\n{}\n归还折椅请到西门。",
+            "手工纸🌉".repeat(300)
+        );
+        ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            Some(NonEmptyText::new(title).unwrap()),
+            body.clone(),
+        )));
+        for catalog in [false, true] {
+            let mut h = Harness::new();
+            h.viewport_size = egui::vec2(760.0, 520.0);
+            h.context.enable_accesskit();
+            h.app.search_query = "河湾读书会 笔记".into();
+            let found = ok(engine.execute(Command::Search(h.app.search_query.as_str().into())));
+            let hit = &found.view.as_ref().unwrap().search_results()[0];
+            assert_eq!(hit.match_kind(), SourceMatchKind::PartialTitle);
+            h.results.send(found).unwrap();
+            let select = if catalog {
+                tab_to(&mut h, Role::Button, title);
+                let command = enter(&mut h);
+                assert!(matches!(command, Command::SelectLineage(_)));
+                command
+            } else {
+                let link = format!("{title} · v1 · bytes 0..{}", body.len());
+                activate_result_from_keyboard(&mut h, &link)
+            };
+            h.results.send(ok(engine.execute(select))).unwrap();
+            if !catalog {
+                assert_focus(&mut h, Role::Button, "View original");
+                let frame = h.frame(false, vec![]);
+                visible_label(&frame, "按 Shift+Tab 再按 Enter 编辑笔记");
+                assert!(painted_text(&frame).contains("从开头编辑"));
+                h.frame(false, press(Key::Tab, Modifiers::SHIFT))
+                    .drop_without_applying_deltas();
+            }
+            assert_focus(&mut h, Role::Button, "Edit note…");
+            visible_label(&h.frame(false, vec![]), "按 Enter 编辑笔记");
+            let edit = enter(&mut h);
+            assert!(matches!(edit, Command::ReadOriginal { edit: true }));
+            h.results.send(ok(engine.execute(edit))).unwrap();
+            let first = h.frame(false, vec![]);
+            let (clip, start) = editor_position_in_frame(&first, &body, "借用折椅");
+            assert!(clip.contains(start));
+            assert!(
+                h.context
+                    .memory(|m| m.has_focus(egui::Id::new(NOTE_BODY_ID)))
+            );
+            h.frame(false, vec![egui::Event::Text("甲".into())])
+                .drop_without_applying_deltas();
+            let Some(NoteDraft::Correction {
+                body: draft,
+                highlights,
+                ..
+            }) = &h.app.note_draft
+            else {
+                panic!("expected a correction draft");
+            };
+            assert_eq!(draft, &format!("甲{body}"));
+            assert!(highlights.is_empty());
+            h.no_command();
+        }
+    }
+}
+
+#[test]
+fn keyboard_edits_the_late_hit_then_discards_and_rechecks_the_source() {
+    for encrypted in [false, true] {
+        for size in [egui::vec2(1080.0, 720.0), egui::vec2(760.0, 520.0)] {
+            check_keyboard_edit(encrypted, size);
+        }
+    }
+}
+
+fn check_keyboard_edit(encrypted: bool, size: egui::Vec2) {
+    use egui::{Key, Modifiers, accesskit::Role};
+    use test_support::{activate_result_from_keyboard, assert_focus, enter, press};
+
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    if encrypted {
+        ready(&mut engine);
+    } else {
+        ok(engine.execute(Command::OpenPlain));
+    }
+    let line = "归还灯箱请到南门。";
+    let body = format!("领用灯箱请登记。\r\n{}\n{line}", "手工纸🌉".repeat(300));
+    let saved = ok(engine.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("灯会备忘").unwrap()),
+        body.clone(),
+    )));
+    let view = saved.view.unwrap();
+    let lineage = view.selected_lineage_id().unwrap().clone();
+    let source = view.selected_source_id().unwrap().clone();
+    let mut h = Harness::new();
+    h.viewport_size = size;
+    h.context.enable_accesskit();
+    h.app.search_query = "灯箱".into();
+    h.results
+        .send(ok(engine.execute(Command::Search("灯箱".into()))))
+        .unwrap();
+    let select = activate_result_from_keyboard(&mut h, line);
+    let selected = ok(engine.execute(select));
+    let hit = selected.view.as_ref().unwrap().selected_excerpt().unwrap();
+    assert_eq!(hit.start, body.find(line).unwrap());
+    h.results.send(selected).unwrap();
+    assert_focus(&mut h, Role::Button, "View original");
+    h.frame(false, press(Key::Tab, Modifiers::SHIFT))
+        .drop_without_applying_deltas();
+    assert_focus(&mut h, Role::Button, "Edit note…");
+    let edit = enter(&mut h);
+    assert!(matches!(edit, Command::EditSearchLine(_, start) if start == body.find(line).unwrap()));
+    h.results.send(ok(engine.execute(edit))).unwrap();
+
+    // Inspect the first visible frame, then type without another Tab or mouse click.
+    let first = h.frame(false, vec![]);
+    let id = egui::Id::new(NOTE_BODY_ID);
+    assert!(h.context.memory(|m| m.has_focus(id)));
+    let cursor = egui::TextEdit::load_state(&h.context, id)
+        .unwrap()
+        .cursor
+        .char_range()
+        .unwrap();
+    let at = body.rfind("灯箱").unwrap();
+    assert!(cursor.is_empty());
+    assert_eq!(cursor.primary.index.0, body[..at].chars().count());
+    let (clip, target) = editor_position_in_frame(&first, &body, "灯箱");
+    assert!(clip.contains(target));
+    assert_editor_highlights(first, &body, &[("灯箱", at)]);
+    let mut typed = body.clone();
+    typed.insert_str(at, "补🌱");
+    assert_editor_highlights(
+        h.frame(false, vec![egui::Event::Text("补🌱".into())]),
+        &typed,
+        &[("灯箱", at + "补🌱".len())],
+    );
+    for button in ["Save correction", "Discard draft"] {
+        h.frame(false, press(Key::Tab, Modifiers::NONE))
+            .drop_without_applying_deltas();
+        assert_focus(&mut h, Role::Button, button);
+    }
+    h.frame(false, press(Key::Enter, Modifiers::NONE))
+        .drop_without_applying_deltas();
+    assert!(h.app.note_draft.is_none());
+    assert_focus(&mut h, Role::Button, "Edit note…");
+
+    // Activate that same button after another instance has corrected the note.
+    let mut writer = fixture.engine();
+    ok(writer.execute(if encrypted {
+        Command::OpenEncrypted
+    } else {
+        Command::OpenPlain
+    }));
+    let updated = "灯箱改交北门。";
+    ok(writer.execute(Command::CorrectNote(lineage, source, updated.into())));
+    let retry = enter(&mut h);
+    assert!(matches!(retry, Command::EditSearchLine(..)));
+    let refreshed = ok(engine.execute(retry));
+    assert!(refreshed.original.is_none() && refreshed.edit_position.is_none());
+    let view = refreshed.view.as_ref().unwrap();
+    assert_eq!(view.versions().len(), 2);
+    assert!(view.selected_excerpt().is_none());
+    h.results.send(refreshed).unwrap();
+    let title = format!("灯会备忘 · v2 · bytes 0..{}", updated.len());
+    assert_focus(&mut h, Role::Link, &title);
+    assert!(h.app.note_draft.is_none());
+    let text = painted(&mut h);
+    assert!(text.contains(updated) && !text.contains(line));
 }
 
 #[test]
