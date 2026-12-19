@@ -88,13 +88,21 @@ pub(super) fn excerpt_matches(query: &str, text: &str, kind: SourceMatchKind) ->
 // Invert the same literal highlighting on the submitted query. A strong
 // template match can still miss the name that distinguishes two records.
 fn unmatched_phrase(query: &str, shown: &str, pairs: &[&str]) -> Option<String> {
+    const LABEL_LIMIT: usize = 12;
     let present: Vec<_> = pairs
         .iter()
         .copied()
         .filter(|p| shown.contains(p))
         .collect();
     let mut longest = "";
+    let mut near_match = None;
+    let mut term_count = 0;
     for run in literal_query_terms(query).filter(|run| run.chars().all(char::is_alphanumeric)) {
+        let len = run.chars().count();
+        if len < 2 {
+            continue;
+        }
+        term_count += 1;
         let mut cursor = 0;
         for hit in matches(run, &present)
             .into_iter()
@@ -103,15 +111,19 @@ fn unmatched_phrase(query: &str, shown: &str, pairs: &[&str]) -> Option<String> 
             let gap = &run[cursor..hit.start];
             if gap.len() > longest.len() && gap.chars().nth(1).is_some() {
                 longest = gap;
+            } else if !gap.is_empty() && len <= LABEL_LIMIT {
+                near_match.get_or_insert(run);
             }
             cursor = hit.end;
         }
     }
     if longest.is_empty() {
-        return None;
+        // A shared pair such as 枫组 leaves only 黄 uncovered in 黄枫组.
+        // Quote the whole keyword only when the query separates multiple terms.
+        return near_match.filter(|_| term_count > 1).map(str::to_owned);
     }
     let mut chars = longest.chars();
-    let mut label: String = chars.by_ref().take(12).collect();
+    let mut label: String = chars.by_ref().take(LABEL_LIMIT).collect();
     if chars.next().is_some() {
         label.push('…');
     }
@@ -333,6 +345,27 @@ mod tests {
             assert_eq!(
                 unmatched_phrase(query, shown, &partial_query_terms(query)).as_deref(),
                 expected
+            );
+        }
+    }
+
+    #[test]
+    fn shared_pairs_do_not_hide_a_distinct_query_term() {
+        let shown = "周六，青枫组的风筝材料包领取地点为东楼。";
+        for (query, expected) in [
+            ("周六 黄枫组 风筝材料包", Some("黄枫组")),
+            ("风筝材料包　青枫队", Some("青枫队")),
+            ("**黄枫组**，风筝材料包", Some("黄枫组")),
+            ("周六 青枫组 风筝材料包", None),
+            ("周六 青枫组 的 风筝材料包", None),
+            ("黄枫组的风筝材料包领取地点", None),
+            ("风筝材料包，**黄枫组的风筝材料包领取地点**", None),
+            ("周六 黄枫组 风筝材料包 临时通知", Some("临时通知")),
+        ] {
+            assert_eq!(
+                unmatched_phrase(query, shown, &partial_query_terms(query)).as_deref(),
+                expected,
+                "{query}"
             );
         }
     }

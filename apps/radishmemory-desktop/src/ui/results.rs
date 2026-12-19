@@ -3,7 +3,24 @@ use super::{
 };
 use crate::controller::SearchPreview;
 use eframe::egui;
-use radishmemory_application::{RecallProfile, SourceMatchKind, SourceSearchResult};
+use radishmemory_application::{
+    RecallProfile, SourceMatchKind, SourceSearchFilters, SourceSearchResult,
+};
+
+pub(super) fn show_miss(ui: &mut egui::Ui, query: &str, filters: SourceSearchFilters) {
+    ui.horizontal_wrapped(|ui| {
+        ui.strong(if filters == SourceSearchFilters::default() {
+            "未找到匹配的资料"
+        } else {
+            "当前筛选下未找到匹配的资料"
+        });
+        if query.split_whitespace().nth(1).is_some() {
+            ui.label("请核对关键词，保留名称、日期等必要条件。");
+        } else {
+            ui.label("试试用空格分开关键词，去掉不必要的描述。");
+        }
+    });
+}
 
 pub(super) fn has_line_link(result: &SourceSearchResult, preview: &SearchPreview) -> bool {
     !result.title_only() && preview.first_body_match().is_some()
@@ -58,9 +75,9 @@ pub(super) fn show(
                     } else {
                         &[]
                     };
+                    let title_text = super::source_label(result.title());
                     let label = format!(
-                        "{} · v{} · bytes {}..{}",
-                        super::source_label(result.title()),
+                        "{title_text} · v{} · bytes {}..{}",
                         result.version().get(),
                         result.byte_start(),
                         result.byte_end()
@@ -84,11 +101,21 @@ pub(super) fn show(
                             } else {
                                 "正文"
                             };
-                            if let Some(phrase) = &preview.unmatched_phrase {
-                                ui.strong(format!("{field}部分匹配 · 预览中没有「{phrase}」"));
-                            } else {
-                                ui.strong(format!("{field}部分匹配 · 请核对原文"));
-                            }
+                            let highlighted_in_title = |phrase: &str| {
+                                title_matches
+                                    .iter()
+                                    .any(|range| title_text[range.clone()].contains(phrase))
+                            };
+                            let hint = match preview.unmatched_phrase.as_deref() {
+                                Some(phrase)
+                                    if !result.title_only() && highlighted_in_title(phrase) =>
+                                {
+                                    format!("正文部分匹配 · 标题含「{phrase}」，请核对原文")
+                                }
+                                Some(phrase) => format!("{field}部分匹配 · 预览中没有「{phrase}」"),
+                                None => format!("{field}部分匹配 · 请核对原文"),
+                            };
+                            ui.strong(hint);
                         }
                         SourceMatchKind::Body => {}
                     }

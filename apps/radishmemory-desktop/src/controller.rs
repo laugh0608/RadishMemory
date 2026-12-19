@@ -746,6 +746,14 @@ impl LibraryView {
         &self.search_results
     }
 
+    // A cleared view also has no rows. Only a successful nonblank search records a query.
+    pub(crate) fn search_missed(&self, query: &str, filters: SourceSearchFilters) -> bool {
+        !self.submitted_query.is_empty()
+            && self.search_results.is_empty()
+            && self.submitted_query == query
+            && self.submitted_filters == filters
+    }
+
     pub(crate) fn search_previews(
         &self,
     ) -> impl Iterator<Item = (&SourceSearchResult, &SearchPreview)> {

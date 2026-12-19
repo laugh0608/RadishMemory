@@ -605,6 +605,12 @@ impl RadishMemoryApp {
             if self.search_filters != previous_filters {
                 action = Some(UiAction::Search);
             }
+            let search_missed = ui.is_enabled()
+                && !matches!(action, Some(UiAction::Search))
+                && controller.search_missed(&self.search_query, self.search_filters);
+            if search_missed {
+                results::show_miss(ui, &self.search_query, self.search_filters);
+            }
             ui.separator();
 
             let selected_is_note = controller.current_version().is_some_and(|version| is_note_producer(version.producer()));
@@ -777,9 +783,11 @@ impl RadishMemoryApp {
                         .label("Write a note or import a UTF-8 .txt or .md file.");
                 }
 
-                content_ui.add_space(16.0);
-                content_ui.separator();
-                results::show(content_ui, controller, &self.state, can_mutate, focus, &mut action);
+                if !search_missed {
+                    content_ui.add_space(16.0);
+                    content_ui.separator();
+                    results::show(content_ui, controller, &self.state, can_mutate, focus, &mut action);
+                }
 
                 if let Some(evidence) = &self.last_deletion {
                     content_ui.add_space(16.0);
