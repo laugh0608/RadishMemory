@@ -39,7 +39,7 @@ fn append_han_tokens(tokens: &mut String, run: &str) {
     }
 }
 
-fn han_tokens(run: &str) -> String {
+pub(crate) fn han_tokens(run: &str) -> String {
     let mut tokens = String::new();
     append_han_tokens(&mut tokens, run);
     tokens
@@ -74,8 +74,24 @@ pub fn literal_query_terms(query: &str) -> impl Iterator<Item = &str> {
     runs(query).flat_map(|(_, run)| run.split_whitespace())
 }
 
+/// Literal pairs used for both candidate retrieval and highlighting. Never
+/// join across separators, including whitespace or a change of script.
+pub fn partial_query_terms(query: &str) -> Vec<&str> {
+    let mut pairs = Vec::new();
+    for (_, run) in runs(query).filter(|(han, _)| *han) {
+        // Every character in the two frozen Han ranges is three UTF-8 bytes.
+        for (start, _) in run.char_indices().skip(1) {
+            pairs.push(&run[start - 3..start + 3]);
+        }
+    }
+    pairs.sort_unstable();
+    pairs.dedup();
+    pairs
+}
+
 #[cfg_attr(test, derive(Debug))]
 pub(crate) struct Expressions {
+    pub han_only: bool,
     pub body: String,
     pub title: Option<String>,
     pub combined: Option<String>,
@@ -144,6 +160,7 @@ pub(crate) fn expressions(
             .join(" AND ")
     };
     Ok((!clauses.is_empty()).then(|| Expressions {
+        han_only: clauses.iter().all(|(han, _)| *han),
         body: render("han_terms", "word_terms"),
         title: include_titles.then(|| render("title_han_terms", "title_word_terms")),
         // FTS5 applies each column set to a complete phrase within one row.

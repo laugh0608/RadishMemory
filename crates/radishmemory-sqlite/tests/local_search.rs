@@ -370,6 +370,103 @@ fn local_search_filters_before_top_k_and_uses_stable_ids_for_ties() {
 }
 
 #[test]
+fn partial_source_ranking_respects_visibility_before_top_k_without_changing_local_search() {
+    use radishmemory_core::SourceSearchMode;
+    use radishmemory_sqlite::{RecallProfile, SourceMatchKind, SqliteErrorCode};
+    let synthetic = SyntheticDatabase::new("partial-search");
+    let mut db = SqliteDatabase::open(synthetic.path()).unwrap();
+    let query = "白桦乐团的集合地点在哪";
+    let mut insert = |name: &str, namespace, sensitivity, date, content| {
+        seed_source(
+            &mut db,
+            SourceSpec {
+                namespace_id: namespace,
+                source_id: &format!("source-{name}"),
+                fragment_id: &format!("fragment-{name}"),
+                content,
+                captured_at: date,
+                sensitivity,
+            },
+        );
+    };
+    let now = "2026-08-02T00:00:00Z";
+    let personal = Sensitivity::Personal;
+    insert("restricted", "ns", Sensitivity::Restricted, now, query);
+    insert("foreign", "other", personal, now, query);
+    insert("future", "ns", personal, "2026-08-03T00:00:00Z", query);
+    insert("below-threshold", "ns", personal, now, "白桦乐团的集合。");
+    insert("tight", "ns", personal, now, "白桦乐团的集合地。");
+    insert("split", "ns", personal, now, "白桦乐团。集合地点在哪？");
+    insert("spread", "ns", personal, now, "白桦乐团的另一个集合地点。");
+    insert(
+        "strong",
+        "ns",
+        personal,
+        now,
+        "🌱白桦乐团的集合地点是南门。",
+    );
+    let browse = |q: &str, k| {
+        LocalSearchRequest::new(id("ns"), text(q), timestamp(now), k, [personal])
+            .unwrap()
+            .for_sources_with_mode(
+                SourceSearchScope::default(),
+                SourceSearchMode::PartialIfEmpty,
+            )
+    };
+    let req = browse(query, 1);
+    assert!(db.search(&req).unwrap().is_empty());
+    assert!(
+        db.search_source_matches(&req.clone().for_sources(SourceSearchScope::default()))
+            .unwrap()
+            .is_empty()
+    );
+    for profile in [RecallProfile::HanPhraseV2, RecallProfile::HanPhraseV1] {
+        db.change_recall_profile(profile).unwrap();
+        for limit in [1, 10] {
+            let hits = db.search_source_matches(&browse(query, limit)).unwrap();
+            let ids: Vec<_> = hits
+                .iter()
+                .map(|h| h.fragment.params().source_id.as_str())
+                .collect();
+            // Eight distinct pairs beat seven. Seven close pairs beat seven spread out.
+            assert_eq!(
+                ids,
+                &["source-strong", "source-tight", "source-spread"][..limit.min(3)]
+            );
+            let SourceMatchKind::PartialBody { start, end } = hits[0].match_kind else {
+                panic!("expected partial body")
+            };
+            assert_eq!(
+                &hits[0].fragment.params().content.as_str()[start..end],
+                "白桦乐团的集合地点"
+            );
+        }
+        for q in [
+            "白桦乐团的集合地点 A12",
+            "白桦乐团的集合地点 9",
+            "白桦在哪",
+            "，***",
+        ] {
+            assert!(db.search_source_matches(&browse(q, 10)).unwrap().is_empty());
+        }
+        let oversized = "白桦乐团的集合地点".repeat(200);
+        let err = db
+            .search_source_matches(&browse(&oversized, 1))
+            .err()
+            .unwrap();
+        assert_eq!(err.code(), SqliteErrorCode::SearchQueryLimit);
+        let exact = db
+            .search_source_matches(&browse("白桦乐团的集合地点", 10))
+            .unwrap();
+        assert_eq!(exact.len(), 1);
+        assert_eq!(exact[0].match_kind, SourceMatchKind::Body);
+    }
+    db.change_recall_profile(RecallProfile::LegacyUnicode61)
+        .unwrap();
+    assert!(db.search_source_matches(&req).unwrap().is_empty());
+}
+
+#[test]
 fn title_matches_share_authority_sort_after_body_and_require_the_new_profile() {
     use radishmemory_sqlite::{
         RecallProfile::{HanPhraseV1, HanPhraseV2},

@@ -88,6 +88,7 @@ impl<R: ApplicationRuntime, P: LibraryProvider> LibraryController<R, P> {
                 SOURCE_COMPARISON_LIMIT,
                 [Sensitivity::Personal],
                 filters,
+                radishmemory_application::SourceSearchMode::Exact,
             )
             .map_err(crate::backend::app_error)?;
         let candidates = hits

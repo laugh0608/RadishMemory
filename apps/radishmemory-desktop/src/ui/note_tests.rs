@@ -257,6 +257,87 @@ fn long_note() -> String {
     )
 }
 
+#[test]
+fn partial_search_opens_the_best_sentence_and_highlights_only_original_bytes() {
+    let query = "临溪木作展临时调整安排，**银杏组的拼花板领取地点**";
+    let prefix = format!(
+        "临溪木作展，银杏组和蓝桉组各领一块拼花板。\r\n{}\r\n",
+        "布展🌱".repeat(250)
+    );
+    let line = "临溪木作展，银杏组的拼花板领取地点为白茶厅东门。";
+    let target = format!("{prefix}{line}");
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        for (title, body) in [
+            ("南园", target.clone()),
+            (
+                "北园",
+                format!("{prefix}临溪木作展，蓝桉组的拼花板领取地点为石榴厅西门。"),
+            ),
+        ] {
+            ok(engine.execute(Command::SaveNote(
+                NoteFormat::Text,
+                Some(NonEmptyText::new(format!("临溪木作展｜{title}布展单")).unwrap()),
+                body,
+            )));
+        }
+        let question = ok(engine.execute(Command::PreviewQuestion(
+            QuestionInput {
+                question: query.into(),
+                keywords: String::new(),
+            },
+            SourceSearchFilters::default(),
+        )));
+        assert!(
+            question
+                .view
+                .unwrap()
+                .question()
+                .unwrap()
+                .evidence
+                .is_empty()
+        );
+        let mut h = Harness::new();
+        let found = ok(engine.execute(Command::Search(query.into())));
+        let hits = found.view.as_ref().unwrap().search_results();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].content().as_str(), target);
+        h.results.send(found).unwrap();
+        assert!(painted(&mut h).contains("正文部分匹配 · 预览中没有「临时调整安排」"));
+        h.app.search_query = "尚未提交".into();
+        h.click(&format!("…{line}")).drop_without_applying_deltas();
+        let selected = ok(engine.execute(h.commands.try_recv().unwrap()));
+        let excerpt = selected.view.as_ref().unwrap().selected_excerpt().unwrap();
+        assert_eq!(excerpt.start, prefix.len());
+        let words = ["临溪木作展", "银杏组的拼花板领取地点"];
+        assert_eq!(
+            excerpt
+                .matches(excerpt.text)
+                .into_iter()
+                .map(|r| &excerpt.text[r])
+                .collect::<Vec<_>>(),
+            words
+        );
+        h.results.send(selected).unwrap();
+        h.click("Edit note…").drop_without_applying_deltas();
+        h.results
+            .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+            .unwrap();
+        assert_editor_highlights(
+            h.frame(false, vec![]),
+            &target,
+            &words.map(|word| (word, target.rfind(word).unwrap())),
+        );
+        assert_visible(&mut h, &target, "白茶厅东门");
+    }
+}
+
 fn select_line(h: &mut Harness, mut run: impl FnMut(Command) -> Snapshot, query: &str, line: &str) {
     h.app.search_query = query.into();
     h.click("Search").drop_without_applying_deltas();

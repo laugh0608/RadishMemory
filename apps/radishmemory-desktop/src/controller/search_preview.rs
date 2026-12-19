@@ -1,13 +1,14 @@
 //! Byte ranges in the verified, original strings. The worker builds result
 //! previews. The reader only needs to scan the currently displayed excerpt.
 use super::{EXCERPT_CHARACTERS, SourceSearchResult};
-use radishmemory_application::{SourceMatchKind, literal_query_terms};
+use radishmemory_application::{SourceMatchKind, literal_query_terms, partial_query_terms};
 use std::ops::Range;
 
 #[derive(Clone)]
 pub(crate) struct SearchPreview {
     pub title_matches: Vec<Range<usize>>,
     pub body: Vec<PreviewPart>,
+    pub unmatched_phrase: Option<String>,
 }
 
 #[derive(Clone)]
@@ -76,33 +77,108 @@ fn terms(query: &str) -> Vec<&str> {
     terms
 }
 
-pub(super) fn excerpt_matches(query: &str, text: &str) -> Vec<Range<usize>> {
-    matches(text, &terms(&query.to_ascii_lowercase()))
+pub(super) fn excerpt_matches(query: &str, text: &str, kind: SourceMatchKind) -> Vec<Range<usize>> {
+    match kind {
+        SourceMatchKind::PartialTitle => Vec::new(),
+        SourceMatchKind::PartialBody { .. } => matches(text, &partial_query_terms(query)),
+        _ => matches(text, &terms(&query.to_ascii_lowercase())),
+    }
+}
+
+// Invert the same literal highlighting on the submitted query. A strong
+// template match can still miss the name that distinguishes two records.
+fn unmatched_phrase(query: &str, shown: &str, pairs: &[&str]) -> Option<String> {
+    let present: Vec<_> = pairs
+        .iter()
+        .copied()
+        .filter(|p| shown.contains(p))
+        .collect();
+    let mut longest = "";
+    for run in literal_query_terms(query).filter(|run| run.chars().all(char::is_alphanumeric)) {
+        let mut cursor = 0;
+        for hit in matches(run, &present)
+            .into_iter()
+            .chain(std::iter::once(run.len()..run.len()))
+        {
+            let gap = &run[cursor..hit.start];
+            if gap.len() > longest.len() && gap.chars().nth(1).is_some() {
+                longest = gap;
+            }
+            cursor = hit.end;
+        }
+    }
+    if longest.is_empty() {
+        return None;
+    }
+    let mut chars = longest.chars();
+    let mut label: String = chars.by_ref().take(12).collect();
+    if chars.next().is_some() {
+        label.push('…');
+    }
+    Some(label)
 }
 
 pub(super) fn previews(query: &str, results: &[SourceSearchResult]) -> Vec<SearchPreview> {
     let query = query.to_ascii_lowercase();
-    let terms = terms(&query);
+    // The worker returns one tier at a time. A non-empty exact result
+    // suppresses the partial pass entirely.
+    let terms = if results
+        .first()
+        .is_some_and(|hit| hit.match_kind().is_partial())
+    {
+        partial_query_terms(&query)
+    } else {
+        terms(&query)
+    };
     results
         .iter()
         .map(|hit| {
             let title = hit.title().map_or("", |title| title.as_str());
             let content = hit.content().as_str();
-            let body = preview_ranges(content, &terms, hit.match_kind())
+            let kind = hit.match_kind();
+            let body_terms: &[&str] = if kind == SourceMatchKind::PartialTitle {
+                &[]
+            } else {
+                &terms
+            };
+            let ranges = preview_ranges(content, body_terms, kind);
+            let unmatched_phrase = match kind {
+                SourceMatchKind::PartialTitle => unmatched_phrase(&query, title, &terms),
+                SourceMatchKind::PartialBody { .. } => {
+                    unmatched_phrase(&query, &content[ranges[0].clone()], &terms)
+                }
+                _ => None,
+            };
+            let body = ranges
                 .into_iter()
-                .map(|bytes| preview_part(content, bytes, &terms))
+                .map(|bytes| preview_part(content, bytes, body_terms))
                 .collect();
             SearchPreview {
                 title_matches: matches(title, &terms),
                 body,
+                unmatched_phrase,
             }
         })
         .collect()
 }
 
 fn preview_ranges(text: &str, terms: &[&str], kind: SourceMatchKind) -> Vec<Range<usize>> {
+    if let SourceMatchKind::PartialBody { start, end } = kind {
+        let mut line = matching_line(text, &(start..end), EXCERPT_CHARACTERS);
+        // The editor jumps to the first highlighted word. Do not let an
+        // earlier weak occurrence on the same physical line take that focus.
+        if terms
+            .iter()
+            .any(|term| text[line.start..start].contains(term))
+        {
+            line.start = start;
+        }
+        return vec![line];
+    }
     let head = window(text, 0);
-    if head.end == text.len() || kind == SourceMatchKind::Title {
+    if head.end == text.len()
+        || matches!(kind, SourceMatchKind::Title | SourceMatchKind::PartialTitle)
+    {
         return vec![head];
     }
     // Find the outer hits without allocating a range for every occurrence.
@@ -240,6 +316,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn partial_warning_identifies_a_missing_name_without_echoing_markup_or_unbounded_text() {
+        let shown = "临溪木作展，蓝桉组的拼花板领取地点为石榴厅西门。";
+        for (query, expected) in [
+            ("临溪木作展，**石竹组的拼花板领取地点**", Some("石竹")),
+            (
+                "临溪木作展临时调整安排，蓝桉组的拼花板领取地点",
+                Some("临时调整安排"),
+            ),
+            ("蓝桉组的拼花板领取地点吗", None),
+            (
+                "蓝桉组的拼花板领取地点，甲乙丙丁戊己庚辛壬癸子丑寅",
+                Some("甲乙丙丁戊己庚辛壬癸子丑…"),
+            ),
+        ] {
+            assert_eq!(
+                unmatched_phrase(query, shown, &partial_query_terms(query)).as_deref(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn partial_preview_keeps_focus_on_the_ranked_occurrence() {
+        let text = "🌱拼花板的包装已到。银杏组的拼花板送到南园。";
+        let terms = partial_query_terms("银杏组的拼花板在哪");
+        let start = text.find("银杏组").unwrap();
+        let end = text.find("送到").unwrap();
+        let ranges = preview_ranges(text, &terms, SourceMatchKind::PartialBody { start, end });
+        let part = preview_part(text, ranges[0].clone(), &terms);
+        assert_eq!(part.bytes.start, start);
+        assert_eq!(part.lines[0].matches.len(), 1);
+        assert_eq!(part.lines[0].matches[0], 0..end - start);
+    }
+
+    #[test]
     fn overlapping_literals_preserve_original_unicode_and_case() {
         let text = "🌉灯灯灯与API";
         let ranges = matches(text, &["灯灯", "api"]);
@@ -255,6 +366,7 @@ mod tests {
         let line = "🌉集合";
         let text = format!("前缀{line}\r\n\n空白\r{line}\n{line}");
         let preview = SearchPreview {
+            unmatched_phrase: None,
             title_matches: vec![],
             body: vec![preview_part(&text, "前缀".len()..text.len(), &["集合"])],
         };

@@ -82,7 +82,7 @@ impl FragmentExcerpt<'_> {
     }
 
     pub(crate) fn matches(&self, text: &str) -> Vec<std::ops::Range<usize>> {
-        search_preview::excerpt_matches(self.query, text)
+        search_preview::excerpt_matches(self.query, text, self.result.match_kind())
     }
 }
 
@@ -633,6 +633,7 @@ where
                 SEARCH_RESULT_LIMIT,
                 [Sensitivity::Personal],
                 filters,
+                radishmemory_application::SourceSearchMode::PartialIfEmpty,
             )
             .map_err(|source| DesktopError::application(&source))?;
         self.view.search_previews = search_preview::previews(query, &self.view.search_results);

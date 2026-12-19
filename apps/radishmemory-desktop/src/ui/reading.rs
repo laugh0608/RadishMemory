@@ -81,6 +81,9 @@ pub(super) fn show(
         );
         ui.strong(heading);
         if let Some(hit) = &excerpt {
+            if hit.result.match_kind().is_partial() {
+                ui.strong("部分匹配");
+            }
             ui.label(if at_preview_line {
                 "已定位到命中行"
             } else if !matches.is_empty() {

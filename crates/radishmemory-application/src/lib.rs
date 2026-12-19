@@ -24,7 +24,7 @@ use radishmemory_core::{
 pub use radishmemory_core::{
     Citation, DeleteRequest, DeletionEvidence, DeletionOverallStatus, Identifier, MediaType,
     NonEmptyText, Sensitivity, SourceArtifact, SourceCapture, SourceLineageSummary,
-    SourceVersionSummary, Timestamp,
+    SourceSearchMode, SourceVersionSummary, Timestamp,
 };
 pub use radishmemory_file_entry::{
     FileCaptureOutcome, FileCaptureReceipt, FileExportReceipt, FileExportRequest, FileReadRequest,
@@ -36,7 +36,9 @@ pub use encrypted::{EncryptedLibrary, EncryptedLibraryLocation};
 pub use error::{
     ApplicationError, ApplicationErrorCode, ApplicationErrorReason, ApplicationOperation,
 };
-pub use radishmemory_sqlite::{LibraryFormat, RecallProfile, SourceMatchKind, literal_query_terms};
+pub use radishmemory_sqlite::{
+    LibraryFormat, RecallProfile, SourceMatchKind, literal_query_terms, partial_query_terms,
+};
 pub use read::{SOURCE_COMPARISON_LIMIT, SourceCitationEvidence};
 pub use read::{SourceEntry, SourceSavedWithin, SourceSearchFilters};
 
@@ -288,7 +290,10 @@ impl SourceSearchResult {
 
     #[must_use]
     pub const fn title_only(&self) -> bool {
-        matches!(self.match_kind, SourceMatchKind::Title)
+        matches!(
+            self.match_kind,
+            SourceMatchKind::Title | SourceMatchKind::PartialTitle
+        )
     }
 
     #[must_use]
@@ -563,6 +568,23 @@ where
         allowed_sensitivities: impl IntoIterator<Item = Sensitivity>,
         filters: SourceSearchFilters,
     ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
+        self.search_sources_with_mode(
+            query,
+            top_k,
+            allowed_sensitivities,
+            filters,
+            SourceSearchMode::Exact,
+        )
+    }
+
+    pub fn search_sources_with_mode(
+        &mut self,
+        query: NonEmptyText,
+        top_k: usize,
+        allowed_sensitivities: impl IntoIterator<Item = Sensitivity>,
+        filters: SourceSearchFilters,
+        mode: SourceSearchMode,
+    ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
         let now = self.now(ApplicationOperation::SearchSources)?;
         let request = read::source_search_request(
             &self.config,
@@ -571,6 +593,7 @@ where
             top_k,
             allowed_sensitivities,
             filters,
+            mode,
         )?;
         read::search_sources(&self.database, &request)
     }

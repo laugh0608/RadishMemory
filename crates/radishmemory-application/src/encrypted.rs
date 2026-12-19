@@ -352,6 +352,23 @@ impl<R: ApplicationRuntime, P: LibraryProvider> EncryptedLibrary<R, P> {
         allowed_sensitivities: impl IntoIterator<Item = Sensitivity>,
         filters: SourceSearchFilters,
     ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
+        self.search_sources_with_mode(
+            query,
+            top_k,
+            allowed_sensitivities,
+            filters,
+            crate::SourceSearchMode::Exact,
+        )
+    }
+
+    pub fn search_sources_with_mode(
+        &mut self,
+        query: NonEmptyText,
+        top_k: usize,
+        allowed_sensitivities: impl IntoIterator<Item = Sensitivity>,
+        filters: SourceSearchFilters,
+        mode: crate::SourceSearchMode,
+    ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
         let operation = ApplicationOperation::SearchSources;
         let now = self
             .runtime
@@ -365,6 +382,7 @@ impl<R: ApplicationRuntime, P: LibraryProvider> EncryptedLibrary<R, P> {
                 top_k,
                 allowed_sensitivities,
                 filters,
+                mode,
             )?;
             let hits = reader
                 .search_source_hits(&request)

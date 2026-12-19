@@ -195,6 +195,7 @@ pub(crate) fn source_search_request(
     top_k: usize,
     allowed_sensitivities: impl IntoIterator<Item = Sensitivity>,
     filters: SourceSearchFilters,
+    mode: crate::SourceSearchMode,
 ) -> Result<LocalSearchRequest, ApplicationError> {
     let operation = ApplicationOperation::SearchSources;
     let user_input_producer = match filters.entry {
@@ -217,11 +218,14 @@ pub(crate) fn source_search_request(
         allowed_sensitivities,
     )
     .map_err(|error| ApplicationError::canonical(operation, error))?;
-    Ok(request.for_sources(SourceSearchScope {
-        user_input_producer,
-        media_type: filters.media_type,
-        saved_within_seconds: filters.saved_within.map(SourceSavedWithin::seconds),
-    }))
+    Ok(request.for_sources_with_mode(
+        SourceSearchScope {
+            user_input_producer,
+            media_type: filters.media_type,
+            saved_within_seconds: filters.saved_within.map(SourceSavedWithin::seconds),
+        },
+        mode,
+    ))
 }
 
 pub(crate) fn search_sources(

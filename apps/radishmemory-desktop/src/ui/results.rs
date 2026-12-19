@@ -78,14 +78,27 @@ pub(super) fn show(
                         SourceMatchKind::TitleAndBody => {
                             ui.small("Title + text match");
                         }
+                        SourceMatchKind::PartialTitle | SourceMatchKind::PartialBody { .. } => {
+                            let field = if result.title_only() {
+                                "标题"
+                            } else {
+                                "正文"
+                            };
+                            if let Some(phrase) = &preview.unmatched_phrase {
+                                ui.strong(format!("{field}部分匹配 · 预览中没有「{phrase}」"));
+                            } else {
+                                ui.strong(format!("{field}部分匹配 · 请核对原文"));
+                            }
+                        }
                         SourceMatchKind::Body => {}
                     }
                     if preview.body.len() > 1 {
                         ui.strong("仅显示命中片段");
-                    } else if preview
-                        .body
-                        .last()
-                        .is_some_and(|part| part.bytes.end < result.content().as_str().len())
+                    } else if !result.match_kind().is_partial()
+                        && preview
+                            .body
+                            .last()
+                            .is_some_and(|part| part.bytes.end < result.content().as_str().len())
                     {
                         ui.strong("预览还有下文，点击标题阅读");
                     }

@@ -1,3 +1,5 @@
+mod partial;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use radishmemory_core::{
@@ -97,6 +99,7 @@ struct SourceTipRow {
 #[derive(Clone)]
 struct Candidate {
     hit: LocalSearchHit,
+    title: Option<radishmemory_core::NonEmptyText>,
     namespace_id: Identifier,
     sensitivity: Sensitivity,
     available_at: Timestamp,
@@ -105,7 +108,7 @@ struct Candidate {
 }
 
 impl Candidate {
-    fn source(fragment: SourceFragment, source: &SourceArtifact) -> Self {
+    fn source(fragment: SourceFragment, source: &SourceArtifact, keep_title: bool) -> Self {
         let governance = fragment.governance();
         Self {
             namespace_id: fragment.params().namespace_id.clone(),
@@ -114,6 +117,11 @@ impl Candidate {
             retention_mode: governance.retention().mode(),
             retention_expires_at: governance.retention().expires_at().cloned(),
             hit: LocalSearchHit::SourceFragment(Box::new(fragment)),
+            title: if keep_title {
+                source.params().title.clone()
+            } else {
+                None
+            },
         }
     }
 
@@ -127,6 +135,7 @@ impl Candidate {
             retention_mode: governance.retention().mode(),
             retention_expires_at: governance.retention().expires_at().cloned(),
             hit: LocalSearchHit::MemoryRecord(Box::new(record)),
+            title: None,
         }
     }
 
@@ -229,11 +238,13 @@ impl Catalog {
             let key = RecallKey::source(&fragment);
             let row = RecallRow::source(&fragment, &source, profile);
             insert_unique(&mut self.recall_rows, key.clone(), row)?;
-            if request.is_some_and(|request| request.includes_source(&source)) {
+            if let Some(request) = request.filter(|request| request.includes_source(&source)) {
+                let keep_title = profile == RecallProfile::HanPhraseV2
+                    && request.source_mode() == radishmemory_core::SourceSearchMode::PartialIfEmpty;
                 insert_unique(
                     &mut self.candidates,
                     key,
-                    Candidate::source(fragment, &source),
+                    Candidate::source(fragment, &source, keep_title),
                 )?;
             }
         }
@@ -487,6 +498,19 @@ pub enum SourceMatchKind {
     Body,
     Title,
     TitleAndBody,
+    /// Best matching window, in UTF-8 bytes relative to the verified fragment.
+    PartialBody {
+        start: usize,
+        end: usize,
+    },
+    PartialTitle,
+}
+
+impl SourceMatchKind {
+    #[must_use]
+    pub const fn is_partial(self) -> bool {
+        matches!(self, Self::PartialBody { .. } | Self::PartialTitle)
+    }
 }
 
 pub struct SourceSearchMatch {
@@ -518,7 +542,7 @@ fn search_matches(
     connection: &Connection,
     request: &LocalSearchRequest,
     load_source: SourceLoader<'_>,
-    include_titles: bool,
+    source_search: bool,
 ) -> Result<Vec<(LocalSearchHit, SourceMatchKind)>, SqliteError> {
     let catalog = Catalog::load_with(connection, load_source, Some(request))?;
     verify_catalog(connection, &catalog)?;
@@ -526,6 +550,7 @@ fn search_matches(
     let profile = crate::recall_profile::read(connection)?;
     let expressions = match profile {
         RecallProfile::LegacyUnicode61 => crate::recall_codec::Expressions {
+            han_only: false,
             body: fts_expression(request.query().as_str()),
             title: None,
             combined: None,
@@ -533,7 +558,7 @@ fn search_matches(
         RecallProfile::HanPhraseV1 | RecallProfile::HanPhraseV2 => {
             let Some(expressions) = crate::recall_codec::expressions(
                 request.query().as_str(),
-                include_titles && profile == RecallProfile::HanPhraseV2,
+                source_search && profile == RecallProfile::HanPhraseV2,
             )?
             else {
                 return Ok(Vec::new());
@@ -563,7 +588,7 @@ fn search_matches(
             let candidate = catalog.candidates.get(&key).ok_or_else(derived_mismatch)?;
             hits.push((candidate.hit.clone(), SourceMatchKind::Body));
         }
-        if expressions.title.is_none() || hits.len() == limit {
+        if !source_search || hits.len() == limit {
             return Ok(hits);
         }
         let mut seen_sources = BTreeSet::new();
@@ -594,6 +619,12 @@ fn search_matches(
                     return Ok(hits);
                 }
             }
+        }
+        if hits.is_empty()
+            && expressions.han_only
+            && request.source_mode() == radishmemory_core::SourceSearchMode::PartialIfEmpty
+        {
+            return partial::search(connection, request, &catalog, profile);
         }
         Ok(hits)
     })();

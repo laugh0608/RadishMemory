@@ -13,7 +13,8 @@ use std::{
 };
 
 use radishmemory_application::{
-    ApplicationError, EncryptedLibraryLocation, LocalLibrary, RecallProfile, SourceSearchResult,
+    ApplicationError, EncryptedLibraryLocation, LocalLibrary, RecallProfile, SourceSearchMode,
+    SourceSearchResult,
 };
 use radishmemory_core::{Identifier, NonEmptyText, Sensitivity};
 use radishmemory_file_entry::{FileCaptureReceipt, FileReadRequest};
@@ -227,9 +228,16 @@ fn q01_new_profile_matches_fixed_labels_across_both_production_entries() {
     plain
         .change_recall_profile(RecallProfile::HanPhraseV2)
         .unwrap();
-    observe("v6", "titles-enabled", &plain_labels, |q, k, s| {
+    let exact = observe("v6", "titles-enabled", &plain_labels, |q, k, s| {
         plain.search_sources(q, k, s)
     });
+    let browse = SourceSearchMode::PartialIfEmpty;
+    assert_eq!(
+        exact,
+        observe("v6", "browse", &plain_labels, |q, k, s| {
+            plain.search_sources_with_mode(q, k, s, Default::default(), browse)
+        })
+    );
     drop(plain.close());
 
     let encrypted_root = Directory::new();
@@ -297,11 +305,17 @@ fn q01_new_profile_matches_fixed_labels_across_both_production_entries() {
         .change_recall_profile(RecallProfile::HanPhraseV2)
         .unwrap();
     let mut encrypted = location.open(runtime).unwrap();
-    observe(
+    let exact = observe(
         "encrypted",
         "titles-enabled",
         &encrypted_labels,
         |q, k, s| encrypted.search_sources(q, k, s),
+    );
+    assert_eq!(
+        exact,
+        observe("encrypted", "browse", &encrypted_labels, |q, k, s| {
+            encrypted.search_sources_with_mode(q, k, s, Default::default(), browse)
+        })
     );
     assert_eq!(provider.key_creations(), 1);
     drop(encrypted.close());

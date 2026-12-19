@@ -341,6 +341,118 @@ fn production_rejects_disjoint_han_substrings_and_operator_injection() {
 }
 
 #[test]
+fn partial_browsing_preserves_filters_and_current_versions_in_both_modes() {
+    use radishmemory_application::{
+        NoteFormat, SourceEntry, SourceMatchKind, SourceSearchFilters, SourceSearchMode,
+        SourceSearchResult,
+    };
+    let root = Directory::new();
+    let mut plain =
+        LocalLibrary::open(root.0.join("library.sqlite3"), Runtime::default(), config()).unwrap();
+    let old = plain
+        .save_note(
+            NoteFormat::Text,
+            Some(text("云海书展交接清单")),
+            "冬日摄影展门票安排".into(),
+        )
+        .unwrap();
+    let current = plain
+        .correct_note(
+            old.lineage_id(),
+            old.source_id(),
+            "春季读书会签到表在门口".into(),
+        )
+        .unwrap();
+    let removed = plain
+        .save_note(NoteFormat::Text, None, "湖畔集市开幕时间".into())
+        .unwrap();
+    plain.delete_source_lineage(removed.lineage_id()).unwrap();
+    let file = plain
+        .import_new_source(&input(&root, "notice.md", "春季读书会签到表在哪"))
+        .unwrap();
+    let note = SourceSearchFilters {
+        entry: Some(SourceEntry::Note),
+        ..Default::default()
+    };
+    let query = "春季读书会签到表在哪";
+    let check = |search: &mut dyn FnMut(&str, SourceSearchFilters) -> Vec<SourceSearchResult>| {
+        // A file that would win the exact tier must not suppress an eligible note.
+        let all = search(query, SourceSearchFilters::default());
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].source_id(), file.source_id());
+        assert_eq!(all[0].match_kind(), SourceMatchKind::Body);
+        let hits = search(query, note);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source_id(), current.source_id());
+        assert_eq!(hits[0].version().get(), 2);
+        assert!(matches!(
+            hits[0].match_kind(),
+            SourceMatchKind::PartialBody { .. }
+        ));
+        assert!(search("冬日摄影展门票安排呢", note).is_empty());
+        assert!(search("湖畔集市开幕时间呢", note).is_empty());
+        let title = search("云海书展交接清单呢", note);
+        assert_eq!(title.len(), 1);
+        assert_eq!(title[0].match_kind(), SourceMatchKind::PartialTitle);
+        assert!(title[0].title_only());
+    };
+    let mode = SourceSearchMode::PartialIfEmpty;
+    let personal = [Sensitivity::Personal];
+    assert!(
+        plain
+            .search_sources_filtered(text(query), 1, personal, note)
+            .unwrap()
+            .is_empty()
+    );
+    check(&mut |q, filters| {
+        plain
+            .search_sources_with_mode(text(q), 10, personal, filters, mode)
+            .unwrap()
+    });
+    plain
+        .change_recall_profile(RecallProfile::HanPhraseV1)
+        .unwrap();
+    assert!(
+        plain
+            .search_sources_with_mode(text("云海书展交接清单呢"), 10, personal, note, mode)
+            .unwrap()
+            .is_empty()
+    );
+    plain
+        .change_recall_profile(RecallProfile::HanPhraseV2)
+        .unwrap();
+    let (runtime, config) = plain.close();
+    let provider = SyntheticLibraryProvider::default();
+    let location =
+        EncryptedLibraryLocation::with_provider(&root.0, config, provider.clone()).unwrap();
+    location.initialize_key().unwrap();
+    location.migrate_bodies().unwrap();
+    let mut encrypted = location.open(runtime).unwrap();
+    assert!(
+        encrypted
+            .search_sources_filtered(text(query), 1, personal, note)
+            .unwrap()
+            .is_empty()
+    );
+    check(&mut |q, filters| {
+        let before = provider.key_loads();
+        let results = encrypted
+            .search_sources_with_mode(text(q), 10, personal, filters, mode)
+            .unwrap();
+        assert_eq!(provider.key_loads(), before + 1);
+        results
+    });
+    let before = provider.key_loads();
+    provider.fail_on_key_load(before + 1);
+    assert!(
+        encrypted
+            .search_sources_with_mode(text(query), 1, personal, note, mode)
+            .is_err()
+    );
+    assert_eq!(provider.key_loads(), before + 1);
+}
+
+#[test]
 fn combined_hits_fill_remaining_slots_only_from_the_current_version_in_both_modes() {
     use radishmemory_application::{
         NoteFormat,

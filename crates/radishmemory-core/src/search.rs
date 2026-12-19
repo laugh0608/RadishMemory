@@ -12,6 +12,13 @@ pub struct SourceSearchScope {
     pub saved_within_seconds: Option<u64>,
 }
 
+/// Partial results are opt-in for browsing sources only.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SourceSearchMode {
+    Exact,
+    PartialIfEmpty,
+}
+
 /// Validated boundary for one local M0 full-text search.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LocalSearchRequest {
@@ -21,6 +28,7 @@ pub struct LocalSearchRequest {
     top_k: usize,
     allowed_sensitivities: Vec<Sensitivity>,
     source_scope: Option<SourceSearchScope>,
+    source_mode: SourceSearchMode,
 }
 
 impl LocalSearchRequest {
@@ -54,13 +62,29 @@ impl LocalSearchRequest {
             top_k,
             allowed_sensitivities,
             source_scope: None,
+            source_mode: SourceSearchMode::Exact,
         })
     }
 
     #[must_use]
-    pub fn for_sources(mut self, scope: SourceSearchScope) -> Self {
+    pub fn for_sources(self, scope: SourceSearchScope) -> Self {
+        self.for_sources_with_mode(scope, SourceSearchMode::Exact)
+    }
+
+    #[must_use]
+    pub fn for_sources_with_mode(
+        mut self,
+        scope: SourceSearchScope,
+        mode: SourceSearchMode,
+    ) -> Self {
         self.source_scope = Some(scope);
+        self.source_mode = mode;
         self
+    }
+
+    #[must_use]
+    pub const fn source_mode(&self) -> SourceSearchMode {
+        self.source_mode
     }
 
     #[must_use]

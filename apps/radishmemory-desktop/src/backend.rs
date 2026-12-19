@@ -42,10 +42,11 @@ impl<R: ApplicationRuntime, P: LibraryProvider> Library<R, P> {
         limit: usize,
         sensitivity: [Sensitivity; 1],
         filters: SourceSearchFilters,
+        mode: SourceSearchMode,
     ) -> Result<Vec<SourceSearchResult>, ApplicationError> {
         read!(
             self,
-            search_sources_filtered(query, limit, sensitivity, filters)
+            search_sources_with_mode(query, limit, sensitivity, filters, mode)
         )
     }
     pub(crate) fn get_source(
