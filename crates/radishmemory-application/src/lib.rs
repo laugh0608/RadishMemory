@@ -223,6 +223,7 @@ pub struct SourceSearchResult {
     title: Option<NonEmptyText>,
     content: NonEmptyText,
     match_kind: SourceMatchKind,
+    is_note: bool,
 }
 
 impl SourceSearchResult {
@@ -241,6 +242,7 @@ impl SourceSearchResult {
             title: source.title.clone(),
             content: fragment.content.clone(),
             match_kind,
+            is_note: is_note_producer(&source.producer),
         }
     }
 
@@ -297,6 +299,12 @@ impl SourceSearchResult {
     #[must_use]
     pub const fn content(&self) -> &NonEmptyText {
         &self.content
+    }
+
+    /// Identifies the input method, not permission to edit this version.
+    #[must_use]
+    pub const fn is_note(&self) -> bool {
+        self.is_note
     }
 }
 

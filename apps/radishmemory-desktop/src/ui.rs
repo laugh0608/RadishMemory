@@ -630,7 +630,28 @@ impl RadishMemoryApp {
 
                 let content_ui = &mut content_columns[0];
                 if let Some(source) = controller.current_version() {
-                    content_ui.heading(source_label(source.title()));
+                    let editing_current = controller.selected_version().is_some_and(|v| v.current());
+                    let original_offset = self.state.original.as_ref().map(|_| self.original_offset);
+                    let excerpt = controller.selected_excerpt();
+                    let edit_line = excerpt.as_ref().filter(|hit| hit.showing_hit_line(original_offset));
+                    content_ui.horizontal_wrapped(|ui| {
+                        ui.heading(source_label(source.title()));
+                        if selected_is_note && editing_current && can_mutate && ui.is_enabled() {
+                            if edit_line.is_some() {
+                                let selection = ui.visuals().selection;
+                                ui.label(egui::RichText::new("从所选行编辑")
+                                    .strong()
+                                    .color(selection.stroke.color)
+                                    .background_color(selection.bg_fill));
+                            } else if controller.search_previews().any(|(hit, preview)| {
+                                hit.source_id() == source.source_id() && results::has_line_link(hit, preview)
+                            }) {
+                                ui.label("从开头编辑 · 可先点高亮行");
+                            } else if excerpt.is_some() {
+                                ui.label("从开头编辑");
+                            }
+                        }
+                    });
                     if controller.selected_lineage().is_none() {
                         content_ui.small("Selected source is outside this catalog page.");
                     }
@@ -647,14 +668,12 @@ impl RadishMemoryApp {
                     });
                     content_ui.horizontal_wrapped(|ui| {
                         if selected_is_note {
-                            let editing_current = controller.selected_version().is_some_and(|v| v.current());
                             if ui.add_enabled(can_mutate && editing_current, egui::Button::new("Edit note…")).clicked() {
-                                let original = self.state.original.as_ref().map(|_| self.original_offset);
-                                let command = match controller.selected_excerpt() {
-                                    Some(hit) if hit.showing_hit_line(original) => {
+                                let command = match edit_line {
+                                    Some(hit) => {
                                         Command::EditSearchLine(hit.result.fragment_id().clone(), hit.start)
                                     }
-                                    _ => Command::ReadOriginal { edit: true },
+                                    None => Command::ReadOriginal { edit: true },
                                 };
                                 action = Some(UiAction::Command(command));
                             }
@@ -721,7 +740,7 @@ impl RadishMemoryApp {
 
                 content_ui.add_space(16.0);
                 content_ui.separator();
-                results::show(content_ui, controller, &self.state, focus, &mut action);
+                results::show(content_ui, controller, &self.state, can_mutate, focus, &mut action);
 
                 if let Some(evidence) = &self.last_deletion {
                     content_ui.add_space(16.0);

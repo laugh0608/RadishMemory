@@ -1,5 +1,5 @@
 use super::{
-    test_support::{Harness, painted_text},
+    test_support::{Harness, painted_text, visible_label},
     *,
 };
 use crate::worker::tests::{Fixture, ok, ready};
@@ -298,6 +298,149 @@ fn assert_visible(h: &mut Harness, body: &str, word: &str) {
         clip.contains(position),
         "editor target {position:?} outside {clip:?}"
     );
+}
+
+const NOTE_GUIDE: &str = "点击高亮行定位正文，笔记可从该行编辑";
+const EDIT_START: &str = "从开头编辑 · 可先点高亮行";
+const EDIT_LINE: &str = "从所选行编辑";
+
+#[test]
+fn edit_hint_matches_the_first_screen_for_title_both_lines_and_paging() {
+    let first = "领用灯箱请登记。";
+    let last = "归还灯箱请到南门。";
+    let body = format!("{first}\n{}\n{last}", "手工纸🌉".repeat(300));
+    let title = "青岚灯会｜周六收场备忘";
+    let link = format!("{title} · v1 · bytes 0..{}", body.len());
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            Some(NonEmptyText::new(title).unwrap()),
+            body.clone(),
+        )));
+        let mut h = Harness::new();
+        let late = body[..body.rfind("灯箱").unwrap()].chars().count();
+        for (target, original, back, expected) in [
+            (link.as_str(), false, false, 0),
+            (first, false, false, 2),
+            (last, false, false, late),
+            (last, false, true, 0),
+            (last, true, false, late),
+            (last, true, true, 0),
+        ] {
+            h.app.search_query = "灯箱".into();
+            h.results
+                .send(ok(engine.execute(Command::Search("灯箱".into()))))
+                .unwrap();
+            h.viewport_size = egui::vec2(760.0, 520.0);
+            let frame = h.frame(false, vec![]);
+            visible_label(&frame, NOTE_GUIDE);
+            visible_label(&frame, EDIT_START);
+            visible_label(&frame, "Edit note…");
+            frame.drop_without_applying_deltas();
+            h.viewport_size = egui::vec2(1080.0, 720.0);
+            h.click(target).drop_without_applying_deltas();
+            h.results
+                .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+                .unwrap();
+            h.app.search_query = "尚未提交".into();
+            if original {
+                h.click("View original").drop_without_applying_deltas();
+                h.results
+                    .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+                    .unwrap();
+            }
+            if back {
+                h.click("上一段 · Back").drop_without_applying_deltas();
+                h.no_command();
+            }
+            h.viewport_size = egui::vec2(760.0, 520.0);
+            let frame = h.frame(false, vec![]);
+            visible_label(&frame, if expected == 0 { EDIT_START } else { EDIT_LINE });
+            visible_label(&frame, "Edit note…");
+            let text = painted_text(&frame);
+            assert_eq!(text.contains(EDIT_START), expected == 0);
+            assert_eq!(text.contains(EDIT_LINE), expected != 0);
+            frame.drop_without_applying_deltas();
+            h.click("Edit note…").drop_without_applying_deltas();
+            let draft = ok(engine.execute(h.commands.try_recv().unwrap()));
+            assert_eq!(draft.edit_at_char, Some(expected));
+            h.results.send(draft).unwrap();
+            if expected == 0 {
+                // Ordinary editing may use a sizing pass before displaying the modal.
+                painted(&mut h);
+            }
+            let (clip, pos) = editor_position(&mut h, &body, last);
+            assert_eq!(clip.contains(pos), expected == late);
+            assert_visible(&mut h, &body, if expected == late { last } else { first });
+            h.click("Discard draft").drop_without_applying_deltas();
+            h.no_command();
+        }
+    }
+}
+
+#[test]
+fn edit_hint_requires_a_current_note_with_a_clickable_body_hit() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    let saved = ok(engine.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("周六备忘").unwrap()),
+        "旧地点".into(),
+    )))
+    .view
+    .unwrap();
+    let base = saved.selected_source_id().unwrap().clone();
+    ok(engine.execute(Command::CorrectNote(
+        saved.selected_lineage_id().unwrap().clone(),
+        base.clone(),
+        "器材还到南门".into(),
+    )));
+    let mut h = Harness::new();
+    let mut check = |snapshot: Snapshot, guide: bool, top: bool| {
+        h.results.send(snapshot).unwrap();
+        let text = painted(&mut h);
+        assert_eq!(text.contains(NOTE_GUIDE), guide);
+        assert_eq!(text.contains(EDIT_START), top);
+        assert!(!text.contains(EDIT_LINE));
+        h.no_command();
+    };
+    check(
+        ok(engine.execute(Command::Search("周六备忘".into()))),
+        false,
+        false,
+    );
+    check(
+        ok(engine.execute(Command::Search("南门".into()))),
+        true,
+        true,
+    );
+    check(
+        ok(engine.execute(Command::SelectVersion(base))),
+        false,
+        false,
+    );
+    ok(engine.execute(Command::Import(fixture.input("器材还到北门"))));
+    check(
+        ok(engine.execute(Command::Search("北门".into()))),
+        false,
+        false,
+    );
+    let mixed = ok(engine.execute(Command::Search("器材".into())));
+    let results = mixed.view.as_ref().unwrap().search_results();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results.iter().filter(|hit| hit.is_note()).count(), 1);
+    check(mixed, true, false);
+    let mut blocked = ok(engine.execute(Command::Search("南门".into())));
+    blocked.recovery_known = false;
+    check(blocked, false, false);
 }
 
 #[test]

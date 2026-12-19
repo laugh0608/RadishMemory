@@ -545,6 +545,7 @@ fn read_second_excerpt(mut run: impl FnMut(Command) -> Snapshot) -> Harness {
     assert!(text.contains("预览还有下文，点击标题阅读"));
     assert!(text.contains("已打开摘录 · v1"));
     assert!(text.contains("仅标题匹配"));
+    assert!(text.contains("从开头编辑") && !text.contains("高亮行"));
     assert!(text.contains("还有下文 · 显示至 80%"));
     assert!(!text.contains(LATE_TEXT));
     h.viewport_size = egui::vec2(760.0, 520.0);

@@ -96,6 +96,32 @@ pub(super) fn pointer(position: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
         },
     ]
 }
+pub(super) fn visible_label(output: &egui::FullOutput, label: &str) {
+    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(760.0, 520.0));
+    let shape = output
+        .shapes
+        .iter()
+        .find(|shape| {
+            matches!(
+                &shape.shape,
+                egui::epaint::Shape::Text(text) if text.galley.text() == label
+            )
+        })
+        .unwrap_or_else(|| panic!("missing minimum-viewport label: {label}"));
+    let egui::epaint::Shape::Text(text) = &shape.shape else {
+        unreachable!()
+    };
+    let bounds = egui::Rect::from_min_size(text.pos, text.galley.size());
+    assert!(
+        viewport.expand(1.0).contains_rect(bounds),
+        "label outside viewport: {label}: {bounds:?}"
+    );
+    assert!(
+        shape.clip_rect.expand(1.0).contains_rect(bounds),
+        "label clipped: {label}: {bounds:?}"
+    );
+}
+
 pub(super) fn label_position(output: &egui::FullOutput, label: &str) -> egui::Pos2 {
     output
         .shapes

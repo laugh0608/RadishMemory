@@ -1,34 +1,11 @@
 //! Real worker transitions behind headless confirmation, including late failure.
-use super::{test_support::Harness, *};
+use super::{
+    test_support::{Harness, visible_label},
+    *,
+};
 use crate::worker::tests::{Fixture, ok, ready};
 use radishmemory_application::RecallProfile;
 use radishmemory_source_vault::SourceVaultErrorCode;
-
-fn visible_label(output: &egui::FullOutput, label: &str) {
-    let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(760.0, 520.0));
-    let shape = output
-        .shapes
-        .iter()
-        .find(|shape| {
-            matches!(
-                &shape.shape,
-                egui::epaint::Shape::Text(text) if text.galley.text() == label
-            )
-        })
-        .unwrap_or_else(|| panic!("missing minimum-viewport label: {label}"));
-    let egui::epaint::Shape::Text(text) = &shape.shape else {
-        unreachable!()
-    };
-    let bounds = egui::Rect::from_min_size(text.pos, text.galley.size());
-    assert!(
-        viewport.expand(1.0).contains_rect(bounds),
-        "label outside viewport: {label}: {bounds:?}"
-    );
-    assert!(
-        shape.clip_rect.expand(1.0).contains_rect(bounds),
-        "label clipped: {label}: {bounds:?}"
-    );
-}
 
 #[test]
 fn deletion_receipt_upgrade_requires_confirmation_at_minimum_viewport() {

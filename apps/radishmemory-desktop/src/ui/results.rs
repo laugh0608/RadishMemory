@@ -5,20 +5,34 @@ use crate::controller::SearchPreview;
 use eframe::egui;
 use radishmemory_application::{RecallProfile, SourceMatchKind, SourceSearchResult};
 
+pub(super) fn has_line_link(result: &SourceSearchResult, preview: &SearchPreview) -> bool {
+    !result.title_only() && preview.first_body_match().is_some()
+}
+
 pub(super) fn show(
     ui: &mut egui::Ui,
     view: &LibraryView,
     state: &Snapshot,
+    can_mutate: bool,
     focus: Option<ResultFocus<'_>>,
     action: &mut Option<UiAction>,
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.heading("Search results");
-        if view
+        let mut links = view
             .search_previews()
-            .any(|(hit, preview)| !hit.title_only() && preview.first_body_match().is_some())
-        {
-            ui.small("点击高亮行定位正文");
+            .filter(|(hit, preview)| has_line_link(hit, preview))
+            .peekable();
+        if links.peek().is_some() {
+            let edit_notes = can_mutate
+                && ui.is_enabled()
+                && view.selected_version().is_none_or(|v| v.current())
+                && links.any(|(hit, _)| hit.is_note());
+            if edit_notes {
+                ui.label("点击高亮行定位正文，笔记可从该行编辑");
+            } else {
+                ui.small("点击高亮行定位正文");
+            }
         }
     });
     if view.search_results().is_empty() {
