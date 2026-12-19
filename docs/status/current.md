@@ -1,5 +1,11 @@
 # RadishMemory 当前状态
 
+**12 月 19 日，中文资料部分匹配已[排除明确的星期冲突](../implementation/phase1-chinese-recall.md#weekday-conflict)。** [四库离屏重放](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)中，7 个只返回其他星期资料的查询均变为零条。94 条查询共排除 11 条星期不符的结果，保留全部 64 条精确结果和银杏组长句。仅处理查询和候选句中独立写出的单一星期，不推断日历日期。同日异组仍会误匹配。
+
+**12 月 19 日，[榕溪自然课自主搜索](../evaluation/phase1-chinese-retrieval-baseline.md#banyan-native)中，参与者改写后找对藤萝组周六领取地点。** 未确认首次查询是否为空或是否受提示影响。星期冲突修复在关窗后完成，仅有离屏证据。
+
+桌面资料搜索已增加[零结果提示](../implementation/phase1-chinese-recall.md#empty-search-hint)。保留输入和筛选，未分词时建议用空格拆词，已分词时提醒核对必要条件。[离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#empty-search-check)中，松汀风筝节三次查询仍为 0 → 4 → 0，四条结果的顺序、高亮和原文位置不变。
+
 **12 月 19 日，[河湾读书会键盘复验](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-edit-native)未完成编辑。** 参与者改写查询后找到标题，回车后不知道如何编辑。第二次查询仅部分匹配标题，没有可定位的正文行。关窗重开仍只有原始 v1。关窗后已补上键盘编辑提示，修复目录选择后焦点丢失和从标题打开草稿后首次输入丢失的问题。[两个标题入口的对照](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-title-check)限离屏。
 
 **从正文命中行进入编辑已有[明文和合成加密离屏回归](../evaluation/phase1-chinese-retrieval-baseline.md#keyboard-edit-check)。** 输入保留在选中词前，放弃草稿后可继续操作同一版本的编辑按钮。另一实例更正后，旧行不会打开过期草稿，重查仍命中时聚焦新版标题。真人尚未走到这条路径。
@@ -131,10 +137,9 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**下一步改善中文搜索零结果时的提示。** [松汀风筝节对照](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)同时暴露整句漏搜和缺少组名时的误匹配风险。保留现有阈值与排序。
+**下一步优先处理同日异组时有多处文字不匹配的情况。** [组名对照](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)中，42 条有答案查询均把目标排在首位，24 条无答案查询中仍有 14 条返回候选。强制命中范围含组名会漏搜，改查整篇又会把无关段落当作依据。已修正[标题含缺词](../implementation/phase1-chinese-recall.md#partial-title-hint)和[独立词仅差一字](../implementation/phase1-chinese-recall.md#partial-term-hint)时的提示。前文可用「上一段」核对，保留命中行的原文定位。
 
-1. 零结果时提示用空格分开关键词，保留原查询与筛选，不自动删词。先以松汀风筝节三次实际输入做离屏对照，再观察提示是否帮助自主改写。
-2. 另用新合成资料观察没有对应记录却返回多条部分匹配时，用户如何排除候选。按当次授权开窗，只给任务，关窗后先问判断依据，再单问提示的作用。
+[近似名称对照](../evaluation/phase1-chinese-retrieval-candidates.md#near-name-check)中，「请问 黄枫组 风筝材料包 领取地点」匹配到青枫组时只提示缺少「请问」。直接多列一个词又会在其他 21 个样本中追加「请问」。下一步用独立合成样本比较先提示不同名称、不同物品或不同地点的效果，观察词序变化及标题、邻行中的线索是否会造成误导。保留[星期与长句回归](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)，不按特定组名或礼貌用语增删查询词。不再安排单独的相似资料窗口或逐条提示的真人复验，提示效果留待日常使用反馈。
 
 [键盘编辑](../implementation/phase1-chinese-recall.md#keyboard-edit)保留离屏回归，不再单独安排标题入口和正文行定位的真人复验。提示是否容易发现留待日常使用反馈。VoiceOver 仍暂缓。
 

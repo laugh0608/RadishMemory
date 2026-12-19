@@ -1,6 +1,6 @@
 # Phase 1 版本化中文检索落地
 
-首次记录为 2026-10-28，最近复核为 2026-12-13。
+首次记录为 2026-10-28，2026-12-19 补充桌面部分匹配及[星期冲突处理](#weekday-conflict)。
 
 状态：`production dual-entry implemented; synthetic and limited macOS verification recorded; full Q01/Q04 acceptance open`
 
@@ -360,8 +360,44 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 2. [查询编译](../../crates/radishmemory-sqlite/src/recall_codec.rs)对每个连续汉字段取相邻字对，去重后有 4 至 64 对才尝试部分匹配。标点和空白两侧不拼接。沿用 4096 UTF-8 字节、128 项的原限制。复用原有 FTS5 列，以编码后的字对构造 OR 查询。V1 只查正文，V2 同时查标题。没有新索引、模型、凭据请求或后台写入。
 3. [候选排序](../../crates/radishmemory-sqlite/src/derived_index/partial.rs)只读同批合格的 FTS 命中。每个正文片段、标题分别取单句不超过 96 字符的窗口。句号、问号、叹号、分号和换行分隔窗口。至少命中 4 对，且覆盖查询不同字对的三分之二。覆盖数多的优先，同数时跨度短的优先，同片段标题与正文同分时选正文。其余平分沿用 BM25 和稳定 ID 顺序。排序后按来源去重，最后取 top-k。
 4. [结果卡](../../apps/radishmemory-desktop/src/ui/results.rs)区分标题和正文部分匹配。正文只展示最相关行，仍有 400 字符上限。按已提交查询在可见原文中标出真实字对，重叠和相接的底色合并。标题部分匹配不提供正文行链接。点击、查看原文及编辑仍复验现行引用。阅读和编辑不写入匹配信息。
-5. [预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)按实际出现的字对反查已提交的查询，指出最长一段未覆盖的连续汉字。至少两字，超过 12 字以省略号截短。没有合适的片段时提示核对原文。提示仅描述当前预览，不能据此判断整份资料缺少某词。
+5. [预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)按实际出现的字对反查已提交的查询，优先指出最长一段未覆盖的连续汉字。至少两字，超过 12 字以省略号截短。如果只剩单字差异，按[独立查询词规则](#partial-term-hint)处理。没有合适的片段时提示核对原文。提示仅描述当前预览，不能据此判断整份资料缺少某词。
 
 这些阈值来自本批合成样本，短词、跨句分散的线索或改述较多时可能没有结果。相似名称、重复模板仍可能误召回。未加入纠错、同义词表或语义模型。[长句离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search)覆盖明文和合成加密库。macOS 明文真人复验中，[银杏组指定原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)找回南园 v2，[蓝桉组自主查询](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-native)找回北园 v1。后一次参与者依靠组名高亮确认地点，未注意通用核对提示。[相似资料离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#free-search-check)仍有漏召回和无答案误召回，本轮保留原阈值。
 
 [松汀风筝节复验](../evaluation/phase1-chinese-retrieval-baseline.md#kite-native)区分了两次零命中。首句的活动名和发放安排分行，单句覆盖不足，参与者去掉「发放」并分词后精确命中四份。末次查询指定的组在库内没有记录。若直接跨行合并字对，两句都可能达到阈值，详见[字对覆盖对照](../evaluation/phase1-chinese-retrieval-baseline.md#kite-check)。本轮未改变单句边界或自动改写查询。
+
+<a id="empty-search-hint"></a>
+
+### 桌面资料搜索零结果提示
+
+只有非空白查询成功返回零条，且输入框和筛选仍与[已提交的查询](../../apps/radishmemory-desktop/src/controller.rs)一致时，[桌面界面](../../apps/radishmemory-desktop/src/ui.rs)才在筛选栏下方显示[改写建议](../../apps/radishmemory-desktop/src/ui/results.rs)。此时不重复显示结果区的空列表文案。尚未搜索、重新提交、等待返回、读取失败或已有任何结果（含部分匹配）时均不显示这条建议。
+
+默认显示「未找到匹配的资料」，启用筛选时显示「当前筛选下未找到匹配的资料」。按空白分隔后只有一个词时，建议「试试用空格分开关键词，去掉不必要的描述。」已有多个词时，建议「请核对关键词，保留名称、日期等必要条件。」两种提示适用于各检索格式，均保留原输入和筛选，不自动改写或重试。检索阈值、排序和问答行为不变。[离屏对照与验证边界](../evaluation/phase1-chinese-retrieval-baseline.md#empty-search-check)
+
+[榕溪自然课](../evaluation/phase1-chinese-retrieval-baseline.md#banyan-native)中，参与者改写后找到正确地点，是否使用零结果提示未知。早期[离屏对照](../evaluation/phase1-chinese-retrieval-baseline.md#constraint-check)发现日期不符也可能只返回一条部分匹配。
+
+<a id="weekday-conflict"></a>
+
+### 部分匹配中的星期冲突
+
+查询「周六 山茶组 蓝染围裙」时，周日的资料仍能覆盖组名和物品的 5 个字对，超过 6 对中至少 4 对的门槛。[部分匹配计分](../../crates/radishmemory-sqlite/src/derived_index/partial.rs)现先排除星期明确冲突的句子，继续在其余句子、标题与正文候选中选择。保留原有字对门槛、96 字窗口、排序、来源去重与 top-k。单独提高门槛会导致有效长句漏搜，见[候选比较](../evaluation/phase1-chinese-retrieval-candidates.md#weekday-variants)。
+
+- 沿用[查询字面分段](../../crates/radishmemory-sqlite/src/recall_codec.rs)。只有独立汉字段完整写出「周」或「星期」加「一」至「六」、「日」或「天」时才识别。「天」与「日」仅在冲突判断中视为同一天，不增加命中字对或高亮。
+- 只有查询和待选句各自指定一个星期值时才比较，重复同一天仍算一个。两者不一致才跳过该句。缺少星期、包含多个不同星期、连写为「周六上午」或「每周一次」时不据此排除。数值日期、相对时间及跨行、跨字段推断不在本次范围。
+- 查询只解析一次。只有可能成为最佳窗口的句子才需要核对完整句子，每句至多一次。星期出现在匹配字节范围之后仍能排除冲突。换句后重新判断，保留原文 UTF-8 偏移。V1 仍只读正文，V2 独立评估标题和正文。
+
+精确检索（含 V2 组合命中）优先，普通记忆搜索和问答不变。没有新增索引、凭据访问或写入。若排除后没有结果，桌面显示[零结果提示](#empty-search-hint)。没有标明星期的资料仍可作为部分匹配，按原规则提示预览中的缺词。[离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)
+
+<a id="partial-title-hint"></a>
+
+### 正文部分匹配时的标题提示
+
+正文预览缺少的查询文字有时已在标题高亮。[结果卡](../../apps/radishmemory-desktop/src/ui/results.rs)只在 V2 标题的一个高亮范围内完整包含这段文字时显示「正文部分匹配 · 标题含『…』，请核对原文」。标题只覆盖一部分或使用只查正文的 V1 时，沿用缺词提示。尚未提交的改写不会改变原结果的提示。评分、排序、原文定位和命中类型不变。[离屏对照](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)
+
+<a id="partial-term-hint"></a>
+
+### 只差一个字时的独立查询词提示
+
+搜「周六 黄枫组 风筝材料包」时，「青枫组」也含「枫组」。原先只有「黄」没被覆盖，结果卡只能提醒核对原文。现在会提示预览中没有「黄枫组」。原文中的「枫组」仍按实际匹配高亮。
+
+仅当没有连续两字以上的缺口，且查询按现有字面分段得到至少两个各含两字以上的词时，才取首个含单字缺口且不超过 12 字的完整词。若该词在 V2 标题已完整高亮，沿用[标题提示](#partial-title-hint)。不从连写长句猜测词界，不按「组」等后缀识别实体。检索、字对高亮和点击位置沿用原规则。[近似名称对照](../evaluation/phase1-chinese-retrieval-candidates.md#near-name-check)
