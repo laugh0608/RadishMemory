@@ -1,7 +1,7 @@
 mod question;
 mod search_preview;
 pub(crate) use question::{QUESTION_INPUT_LIMIT, QuestionInput, QuestionState, QuestionView};
-pub(crate) use search_preview::SearchPreview;
+pub(crate) use search_preview::{PreviewLine, SearchPreview};
 
 use radishmemory_application::{
     ApplicationRuntime, DeletionEvidence, FileCaptureReceipt, FileExportReceipt, FileExportRequest,
@@ -370,9 +370,13 @@ where
             .iter()
             .position(|result| result.fragment_id() == fragment_id)
             .ok_or_else(selection_invalid)?;
+        let result = &self.view.search_results[index];
+        let start = self.view.result_start(index);
         self.comparison.push(ComparisonSelection {
-            citation: self.view.search_results[index].citation().clone(),
-            start: self.view.result_start(index),
+            citation: result.citation().clone(),
+            last_current_source: result.source_id().clone(),
+            start,
+            partial_line: self.view.search_previews[index].comparison_line(result, start),
         });
         if let Err(error) = self.refresh_comparison() {
             self.comparison.pop();
@@ -408,24 +412,45 @@ where
             .library
             .resolve_source_citations(&citations)
             .map_err(crate::backend::app_error)?;
+        // A v1 card can disprove a cached v2 result when v3 becomes current.
+        // Use the same read snapshot for the details, catalog row and search.
+        let mut current_sources = Vec::new();
+        for (item, entry) in self.comparison.iter_mut().zip(&resolved) {
+            if let Some(entry) = entry {
+                let current = entry
+                    .versions
+                    .iter()
+                    .find(|v| v.current())
+                    .ok_or_else(selection_invalid)?;
+                self.view
+                    .reconcile_current_version(current, &entry.versions)?;
+                item.last_current_source.clone_from(current.source_id());
+                current_sources.push(current.source_id());
+            }
+        }
+        for (item, entry) in self.comparison.iter().zip(&resolved) {
+            if entry.is_some() {
+                continue;
+            }
+            // A different pin can still verify this source, but never this fragment.
+            if self
+                .view
+                .search_results
+                .iter()
+                .any(|hit| hit.fragment_id() == item.citation.fragment_id())
+            {
+                self.view.clear_search_results();
+            }
+            if !current_sources.contains(&&item.last_current_source) {
+                self.view.withdraw_source(&item.last_current_source);
+            }
+        }
         self.view.comparison = self
             .comparison
             .iter()
             .zip(&resolved)
             .map(|(item, evidence)| item.card(evidence.as_ref()))
             .collect();
-        // A refreshed citation can invalidate an older search snapshot from another window.
-        if self.view.search_results.iter().any(|result| {
-            self.view.comparison.iter().any(|card| {
-                &card.fragment_id == result.fragment_id()
-                    && card
-                        .excerpt
-                        .as_ref()
-                        .is_none_or(|excerpt| excerpt.historical)
-            })
-        }) {
-            self.view.clear_search_results();
-        }
         Ok(resolved)
     }
 
@@ -799,6 +824,53 @@ impl LibraryView {
         for card in &mut self.comparison {
             card.excerpt = None;
         }
+    }
+
+    fn reconcile_current_version(
+        &mut self,
+        current: &SourceVersionSummary,
+        versions: &[SourceVersionSummary],
+    ) -> Result<(), DesktopError> {
+        let lineage = current.lineage_id();
+        if self
+            .search_results
+            .iter()
+            .any(|hit| hit.lineage_id() == lineage && hit.source_id() != current.source_id())
+        {
+            self.clear_search_results();
+        }
+        if self.selected_lineage_id() == Some(lineage) && self.current_version() != Some(current) {
+            // Keep an explicitly selected old version selected, now read-only.
+            self.versions = versions.to_vec();
+        }
+        if let Some(row) = self
+            .sources
+            .iter_mut()
+            .find(|row| row.lineage_id() == lineage)
+            && row.current_source_id() != current.source_id()
+        {
+            *row =
+                SourceLineageSummary::from_current_version(current.clone(), versions.len() as u64)
+                    .map_err(|_| selection_invalid())?;
+        }
+        Ok(())
+    }
+
+    fn withdraw_source(&mut self, source: &Identifier) {
+        if self
+            .search_results
+            .iter()
+            .any(|hit| hit.source_id() == source)
+        {
+            self.clear_search_results();
+        }
+        if self
+            .current_version()
+            .is_some_and(|v| v.source_id() == source)
+        {
+            self.clear_selection();
+        }
+        self.sources.retain(|row| row.current_source_id() != source);
     }
 
     pub(crate) fn question(&self) -> Option<&QuestionView> {

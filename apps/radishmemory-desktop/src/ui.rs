@@ -115,18 +115,22 @@ impl RadishMemoryApp {
         self.worker.as_ref().is_some_and(|w| w.busy)
     }
     fn send(&mut self, command: Command) {
-        let reading_original = matches!(
+        // The same bytes can be visible in both the results and a pinned card.
+        let reading_source = matches!(
             &command,
             Command::OpenSearchSource(..)
                 | Command::EditSearchLine(..)
                 | Command::ReadOriginal { .. }
+                | Command::RefreshComparison
+                | Command::AddComparison(_)
+                | Command::OpenComparisonSource(_)
         );
         let changing_encrypted_search =
             self.state.encrypted && matches!(&command, Command::ChangeRecallProfile(_));
         let reauthenticates_view = changing_encrypted_search
             || matches!(&command, Command::OpenEncrypted)
             || (self.state.encrypted && matches!(&command, Command::Refresh));
-        let invalidates_results = reading_original
+        let invalidates_results = reading_source
             || matches!(
                 &command,
                 Command::Import(_)
@@ -145,9 +149,6 @@ impl RadishMemoryApp {
             || matches!(
                 &command,
                 Command::Refresh
-                    | Command::RefreshComparison
-                    | Command::AddComparison(_)
-                    | Command::OpenComparisonSource(_)
                     | Command::PreviewQuestion(..)
                     | Command::StartLibrary
                     | Command::OpenPlain
@@ -163,13 +164,13 @@ impl RadishMemoryApp {
             );
         if let Some(worker) = &mut self.worker {
             let result = worker.send(command);
-            if reauthenticates_view || (reading_original && result.is_err()) {
+            if reauthenticates_view || (reading_source && result.is_err()) {
                 self.controller = None;
                 self.state.recovery_known = false;
                 self.state.abandonment_available = false;
                 self.state.deletion_requests.clear();
             }
-            if result.is_ok() || reauthenticates_view || reading_original {
+            if result.is_ok() || reauthenticates_view || reading_source {
                 self.state.original = None;
                 self.original_offset = 0;
                 self.refresh_notice = None;
@@ -777,6 +778,8 @@ impl RadishMemoryApp {
                         self.state.original.as_ref(), self.original_offset, was_busy && !busy) {
                         action = Some(jump);
                     }
+                } else if !controller.sources().is_empty() || controller.catalog_offset() > 0 || controller.has_next_catalog_page() {
+                    content_ui.heading("Select a source");
                 } else {
                     content_ui.heading("No managed sources");
                     content_ui

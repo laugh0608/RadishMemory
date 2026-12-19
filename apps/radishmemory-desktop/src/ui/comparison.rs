@@ -1,4 +1,4 @@
-use super::{Command, LibraryView, UiAction, egui, source_label};
+use super::{Command, LibraryView, UiAction, egui, highlighted, source_label};
 use radishmemory_application::{SOURCE_COMPARISON_LIMIT, SourceSearchResult};
 
 pub(super) fn panel(
@@ -39,11 +39,25 @@ pub(super) fn panel(
                                 "Current"
                             };
                             ui.strong(source_label(excerpt.title.as_ref()));
-                            ui.small(format!(
-                                "v{} · {status} · bytes {}..{}",
-                                excerpt.version, excerpt.byte_start, excerpt.byte_end
-                            ));
-                            ui.label(&excerpt.text);
+                            let bytes =
+                                format!("bytes {}..{}", excerpt.byte_start, excerpt.byte_end);
+                            if let Some(context) = &excerpt.context {
+                                ui.small(format!(
+                                    "v{} · {status} · 引用从首处高亮开始 · {bytes}",
+                                    excerpt.version
+                                ));
+                                let shown = format!("{}{}", context.prefix, excerpt.text);
+                                ui.label(highlighted(
+                                    ui,
+                                    &shown,
+                                    &context.matches,
+                                    context.before,
+                                    context.after,
+                                ));
+                            } else {
+                                ui.small(format!("v{} · {status} · {bytes}", excerpt.version));
+                                ui.label(&excerpt.text);
+                            }
                         } else {
                             ui.label("Source unavailable");
                         }

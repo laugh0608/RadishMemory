@@ -1,6 +1,6 @@
 # Phase 1 版本化中文检索落地
 
-首次记录为 2026-10-28，2026-12-19 补充桌面部分匹配及[星期冲突处理](#weekday-conflict)。
+首次记录为 2026-10-28，2026-12-19 补充桌面部分匹配、[星期冲突处理](#weekday-conflict)和[对照卡的行首与引用位置](#comparison-line-context)。
 
 状态：`production dual-entry implemented; synthetic and limited macOS verification recorded; full Q01/Q04 acceptance open`
 
@@ -414,3 +414,19 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 - 正文部分匹配逐词核对[标题高亮](#partial-title-hint)。例如「标题含『青云队』，预览中没有『请问』」。标题部分匹配仅说明「标题不含」哪些词，卡片下方的正文可能出现这些词，仍不提供正文命中行链接。
 
 只改结果卡说明。分词、候选资格、排序、字对高亮、原文定位和凭据读取均不变。提示可能把「领取地点吗」列作字面差异，不能据此判断资料是否回答了问题。[离屏对照与限制](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)
+
+<a id="comparison-line-context"></a>
+
+### 对照时看全名称，引用仍从首处高亮开始
+
+搜「黄枫组」时，部分匹配可能只命中「青枫组」中的「枫组」。过去加入对照就看不到「青」。现在[对照卡](../../apps/radishmemory-desktop/src/ui/comparison.rs)把同一行的前文与引用连起来显示，只高亮实际命中的字对。版本旁写明「引用从首处高亮开始」，字节范围只计算引用正文。打开引用仍从「枫」起读，需要前文时可点「上一段」。
+
+- [正文预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)只为正文部分匹配且引用从首处高亮起读的结果保留行范围与高亮位置。加入对照时不另存查询和原文。精确、仅标题、标题加正文等命中的起点仍按 [ADR 0007](../adr/0007-phase1-local-library-host.md#多份资料对照与引用)确定。
+- [摘录](../../apps/radishmemory-desktop/src/comparison.rs)只用本次核验通过的片段重取前文。前文不跨换行，与引用合计最多 400 个字符。片段前后有省略时显示「…」。长行保留命中附近的文字，前文占用的字符会缩短引用末尾，结束字节以实际展示的引用为准。只沿用加入对照时那一行的高亮。
+- 同一行较早的位置也有查询字对时，搜索预览原来会裁到目标字对。现在向前保留紧邻的字母和数字（含汉字），遇到标点、空白或更早的匹配就停，跨边界的字对也检查。点命中行后阅读起点随可见文字前移，编辑光标和引用仍对准首处高亮。对照卡能显示更多同行前文，其中较早的弱匹配不再高亮。[重复词与不同职责的反例](../evaluation/phase1-chinese-retrieval-candidates.md#repeated-line-check)
+
+### 更正后同时核对引用、搜索结果与目录
+
+只固定 v1，另一实例先后更正到 v2、v3 时，仅比对片段 ID 会漏掉搜索结果中的 v2。[桌面控制器](../../apps/radishmemory-desktop/src/controller.rs)现在用同一次引用核验返回的版本列表核对这份资料。若搜索结果仍含旧版，撤下整批旧结果，等用户重新搜索。详情保留明确选中的历史版并按只读显示。目录仅就地更新当前页已有的对应行，重新加载目录时再分页和排序。
+
+添加、打开或刷新对照期间，同时撤下搜索结果、对照正文与已打开的原文。引用不可用时撤下该卡标题和摘录，若同批也没有其他卡片能核实上次的现行来源，则撤下对应的旧显示。不可用本身不能证明已删除。失败不自动重试，不另查历史内容或加载额外凭据。[更正、删除与凭据验证](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-line-check)

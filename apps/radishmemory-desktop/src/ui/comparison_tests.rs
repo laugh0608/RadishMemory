@@ -1,5 +1,5 @@
 use super::{
-    test_support::{Harness, painted_text},
+    test_support::{Harness, highlighted_parts, painted_text, visible_label},
     *,
 };
 use crate::worker::tests::{Fixture, ok, ready};
@@ -9,6 +9,246 @@ fn rendered(harness: &mut Harness) -> String {
     let text = painted_text(&frame);
     frame.drop_without_applying_deltas();
     text
+}
+
+#[test]
+fn partial_comparison_keeps_the_name_but_opens_the_pinned_hit_after_correction() {
+    let query = "请问 黄枫组 风筝材料包 领取地点";
+    let line = "🌱周六，青枫组的风筝材料包领取地点为东楼。";
+    let body = format!("前一条安排。\r\n{line}");
+    let start = body.find("枫组").unwrap();
+    let label = format!("…{line}");
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        let note = ok(engine.execute(Command::SaveNote(NoteFormat::Text, None, body.clone())))
+            .view
+            .unwrap();
+        let lineage = note.selected_lineage_id().unwrap();
+        let original = note.selected_source_id().unwrap();
+        let mut h = Harness::new();
+        h.viewport_size = egui::vec2(760.0, 520.0);
+        h.results
+            .send(ok(engine.execute(Command::Search(query.into()))))
+            .unwrap();
+        h.app.search_query = "东楼".into();
+        h.click("Add to comparison").drop_without_applying_deltas();
+        let added = ok(engine.execute(h.commands.try_recv().unwrap()));
+        let card = added.view.as_ref().unwrap().comparison()[0]
+            .excerpt
+            .as_ref()
+            .unwrap();
+        assert_eq!(card.text, &body[start..]);
+        assert_eq!(card.byte_start, start as u64);
+        assert_eq!(card.byte_end, body.len() as u64);
+        h.results.send(added).unwrap();
+        let frame = h.frame(false, vec![]);
+        visible_label(&frame, &label);
+        visible_label(
+            &frame,
+            &format!(
+                "v1 · Current · 引用从首处高亮开始 · bytes {start}..{}",
+                body.len()
+            ),
+        );
+        assert_eq!(
+            highlighted_parts(&frame, &label),
+            ["枫组", "风筝材料包领取地点"]
+        );
+
+        let mut writer = fixture.engine();
+        ok(writer.execute(if encrypted {
+            Command::OpenEncrypted
+        } else {
+            Command::OpenPlain
+        }));
+        let revised = ok(writer.execute(Command::CorrectNote(
+            lineage.clone(),
+            original.clone(),
+            body.replace("青枫组", "红枫组"),
+        )))
+        .view
+        .unwrap();
+        h.click("Refresh comparison").drop_without_applying_deltas();
+        assert!(!rendered(&mut h).contains("青枫组"));
+        let refreshed = ok(engine.execute(h.commands.try_recv().unwrap()));
+        let view = refreshed.view.as_ref().unwrap();
+        assert!(view.search_results().is_empty());
+        assert_eq!(view.current_version(), revised.current_version());
+        assert_eq!(view.sources(), revised.sources());
+        assert_eq!(view.selected_source_id(), Some(original));
+        assert!(!view.selected_version().unwrap().current());
+        h.results.send(refreshed).unwrap();
+        let frame = h.frame(false, vec![]);
+        assert!(painted_text(&frame).contains("Historical"));
+        assert_eq!(
+            highlighted_parts(&frame, &label),
+            ["枫组", "风筝材料包领取地点"]
+        );
+        h.click("Open citation 1").drop_without_applying_deltas();
+        let opened = ok(engine.execute(h.commands.try_recv().unwrap()));
+        assert_eq!(opened.original_offset, start);
+        let source = opened.original.as_ref().unwrap().params();
+        assert_eq!(&source.source_id, original);
+        assert_eq!(source.content.as_str(), body);
+        let found = ok(engine.execute(Command::Search("红枫组".into())))
+            .view
+            .unwrap();
+        assert_eq!(found.search_results().len(), 1);
+        assert_eq!(
+            Some(found.search_results()[0].source_id()),
+            revised.selected_source_id()
+        );
+        assert!(found.comparison()[0].excerpt.as_ref().unwrap().historical);
+
+        // Only v1 is pinned. A further correction must retire the v2 hit too.
+        let latest = ok(writer.execute(Command::CorrectNote(
+            lineage.clone(),
+            revised.selected_source_id().unwrap().clone(),
+            body.replace("青枫组", "白枫组"),
+        )))
+        .view
+        .unwrap();
+        let loads = fixture.provider.key_loads();
+        let third = ok(engine.execute(Command::RefreshComparison)).view.unwrap();
+        assert_eq!(fixture.provider.key_loads() - loads, usize::from(encrypted));
+        assert!(third.search_results().is_empty());
+        assert_eq!(third.current_version(), latest.current_version());
+        assert_eq!(third.sources(), latest.sources());
+        assert_eq!(third.comparison()[0].excerpt.as_ref().unwrap().version, 1);
+
+        let search = ok(engine.execute(Command::Search(query.into())));
+        assert_eq!(search.view.unwrap().search_results()[0].version().get(), 3);
+        ok(writer.execute(Command::Delete));
+        let removed = ok(engine.execute(Command::RefreshComparison)).view.unwrap();
+        assert!(removed.comparison()[0].excerpt.is_none());
+        assert!(removed.sources().is_empty() && removed.versions().is_empty());
+        assert!(removed.search_results().is_empty() && removed.selected_source_id().is_none());
+    }
+}
+
+#[test]
+fn title_and_exact_comparisons_keep_their_original_offsets_without_partial_context() {
+    use radishmemory_application::SourceMatchKind::{Body, PartialTitle, Title, TitleAndBody};
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    let body = "青云队、松叶队另行安排。";
+    ok(engine.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("周六紫云队在白石馆领取速写本").unwrap()),
+        body.into(),
+    )));
+    for (query, kind, start) in [
+        ("白石馆", Title, 0),
+        ("请问 周六 松叶队 白石馆 速写本 领取", PartialTitle, 0),
+        ("松叶队", Body, "青云队、".len()),
+        ("白石馆 松叶队", TitleAndBody, "青云队、".len()),
+    ] {
+        let found = ok(engine.execute(Command::Search(query.into())))
+            .view
+            .unwrap();
+        let result = &found.search_results()[0];
+        assert_eq!(result.match_kind(), kind);
+        let id = result.fragment_id();
+        let added = ok(engine.execute(Command::AddComparison(id.clone())))
+            .view
+            .unwrap();
+        let card = added.comparison()[0].excerpt.as_ref().unwrap();
+        assert!(card.context.is_none());
+        assert_eq!(card.text, &body[start..]);
+        assert_eq!(card.byte_start, start as u64);
+        let opened = ok(engine.execute(Command::OpenComparisonSource(id.clone())));
+        assert_eq!(opened.original_offset, start);
+        ok(engine.execute(Command::RemoveComparison(id.clone())));
+    }
+}
+
+#[test]
+fn comparison_read_failure_withdraws_the_card_and_matching_search_result() {
+    use radishmemory_source_vault::SourceVaultErrorCode;
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ready(&mut engine);
+    let body = "周六，碧蓝队在翠华馆领取彩沙画，请保留登记凭证。";
+    ok(engine.execute(Command::SaveNote(NoteFormat::Text, None, body.into())));
+    let mut h = Harness::new();
+    let query = "请问 湛蓝队 翠华馆 彩沙画 领取 登记凭证";
+    h.results
+        .send(ok(engine.execute(Command::Search(query.into()))))
+        .unwrap();
+    h.click("Add to comparison").drop_without_applying_deltas();
+    assert!(!rendered(&mut h).contains("碧蓝队"));
+    h.results
+        .send(ok(engine.execute(h.commands.try_recv().unwrap())))
+        .unwrap();
+    assert!(rendered(&mut h).contains(body));
+    let loads = fixture.provider.key_loads();
+    fixture
+        .provider
+        .fail_on_key_load_with(loads + 1, SourceVaultErrorCode::KeyStoreDenied);
+    h.click("Open citation 1").drop_without_applying_deltas();
+    assert!(!rendered(&mut h).contains("碧蓝队"));
+    let failed = engine.execute(h.commands.try_recv().unwrap());
+    assert!(failed.view.is_none() && failed.original.is_none());
+    h.results.send(failed).unwrap();
+    let text = rendered(&mut h);
+    assert!(text.contains("KeyStoreDenied") && !text.contains("碧蓝队"));
+    assert_eq!(fixture.provider.key_loads(), loads + 1);
+    h.no_command();
+}
+
+#[test]
+fn partial_comparison_shares_the_character_limit_and_ignores_earlier_weak_hits() {
+    let query = "请问 黄枫组 风筝材料包 领取地点";
+    let target = "青枫组的风筝材料包领取地点为东楼。";
+    let weak = "风筝材料包已到。🌱周六，";
+    let padding = "🌱备忘".repeat(150);
+    for (prefix, suffix) in [(weak, ""), (&padding[..], &padding[..])] {
+        let body = format!("{prefix}{target}{suffix}");
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        ok(engine.execute(Command::OpenPlain));
+        ok(engine.execute(Command::SaveNote(NoteFormat::Text, None, body.clone())));
+        let found = ok(engine.execute(Command::Search(query.into())));
+        let (result, preview) = found
+            .view
+            .as_ref()
+            .unwrap()
+            .search_previews()
+            .next()
+            .unwrap();
+        let start = body.find("枫组").unwrap();
+        assert_eq!(preview.first_body_match(), Some(start));
+        let expected = if suffix.is_empty() {
+            assert_eq!(&body[preview.body[0].bytes.clone()], target);
+            body.clone()
+        } else {
+            let shown = &body[preview.body[0].bytes.clone()];
+            assert_eq!(shown.chars().count(), 400);
+            assert!(shown.contains(target));
+            format!("…{shown}…")
+        };
+        let added = ok(engine.execute(Command::AddComparison(result.fragment_id().clone())));
+        let card = added.view.as_ref().unwrap().comparison()[0]
+            .excerpt
+            .as_ref()
+            .unwrap();
+        assert_eq!(card.text, &body[start..card.byte_end as usize]);
+        let mut h = Harness::new();
+        h.app.pane = LibraryPane::Comparison;
+        h.results.send(added).unwrap();
+        let frame = h.frame(false, vec![]);
+        assert_eq!(
+            highlighted_parts(&frame, &expected),
+            ["枫组", "风筝材料包领取地点"]
+        );
+    }
 }
 
 #[test]

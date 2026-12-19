@@ -132,28 +132,35 @@ impl SourceLineageSummary {
         source: &SourceArtifact,
         version_count: u64,
     ) -> Result<Self, CoreError> {
-        let params = source.params();
-        if params.origin_kind != SourceOriginKind::ExplicitUserInput
-            || params.governance.deletion_state() != DeletionState::Active
-            || version_count != params.version.get()
-        {
+        Self::from_current_version(
+            SourceVersionSummary::from_source(source, true)?,
+            version_count,
+        )
+    }
+
+    /// Reuse the current row of a verified version history without loading its body again.
+    pub fn from_current_version(
+        version: SourceVersionSummary,
+        version_count: u64,
+    ) -> Result<Self, CoreError> {
+        if !version.current || version_count != version.version.get() {
             return Err(CoreError::invalid_canonical_object(
                 InvalidCanonicalObjectReason::InvalidFieldCombination,
             ));
         }
         Ok(Self {
-            namespace_id: params.namespace_id.clone(),
-            lineage_id: params.lineage_id.clone(),
-            current_source_id: params.source_id.clone(),
-            current_version: params.version,
-            title: params.title.clone(),
-            source_kind: params.source_kind,
-            media_type: params.media_type,
-            content_length: params.content_length,
-            digest_profile: params.content_digest.profile(),
-            observed_at: params.observed_at.clone(),
-            captured_at: params.captured_at.clone(),
-            governance: params.governance.clone(),
+            namespace_id: version.namespace_id,
+            lineage_id: version.lineage_id,
+            current_source_id: version.source_id,
+            current_version: version.version,
+            title: version.title,
+            source_kind: version.source_kind,
+            media_type: version.media_type,
+            content_length: version.content_length,
+            digest_profile: version.digest_profile,
+            observed_at: version.observed_at,
+            captured_at: version.captured_at,
+            governance: version.governance,
             version_count,
         })
     }

@@ -432,6 +432,34 @@ fn shared_values_and_governance_fail_closed() {
 }
 
 #[test]
+fn catalog_projection_requires_an_active_current_version_and_consistent_count() {
+    let mut params = source_artifact_params();
+    let fixture = SourceArtifact::new(params.clone()).unwrap();
+    assert!(SourceLineageSummary::from_current_source(&fixture, 1).is_err());
+    params.origin_kind = SourceOriginKind::ExplicitUserInput;
+    let source = SourceArtifact::new(params).unwrap();
+    let current = SourceVersionSummary::from_source(&source, true).unwrap();
+    let historical = SourceVersionSummary::from_source(&source, false).unwrap();
+    assert!(SourceLineageSummary::from_current_version(historical, 1).is_err());
+    assert!(SourceLineageSummary::from_current_version(current.clone(), 2).is_err());
+    assert_eq!(
+        SourceLineageSummary::from_current_version(current, 1).unwrap(),
+        SourceLineageSummary::from_current_source(&source, 1).unwrap()
+    );
+    let mut pending = source.params().clone();
+    pending.governance = Governance::new(
+        Sensitivity::Personal,
+        EgressPolicy::LocalOnly,
+        pending.governance.retention().clone(),
+        DeletionState::Pending,
+        id("policy-local-only"),
+    )
+    .unwrap();
+    let withdrawn = SourceArtifact::new(pending).unwrap();
+    assert!(SourceLineageSummary::from_current_source(&withdrawn, 1).is_err());
+}
+
+#[test]
 fn source_memory_and_state_conditions_are_enforced() {
     let mut source = source_artifact_params();
     source.media_type = MediaType::TextMarkdown;

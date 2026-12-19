@@ -1,5 +1,9 @@
 # RadishMemory 当前状态
 
+**12 月 19 日，桌面[对照卡可在引用前显示同一行的名称](../implementation/phase1-chinese-recall.md#comparison-line-context)。** [离屏对照](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-line-check)中，能看全名称的从 12/28 增至 28/28，打开引用仍落在原字节。连续更正后刷新对照，历史引用保留原版，已知过期的搜索结果撤下。另有前文重复查询词的样本，结果卡和点击命中行后能看全名称的均从 9/24 增至 24/24。未做新增真人复验。
+
+[同库两份安排的离屏对照](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)发现，带「请问」时，正确安排若分行书写，18 次都只返回了另一组的安排。将「请问」替换成两份资料都未提到的「加急」，候选和排序相同。保持原查询、检索阈值和排序。
+
 **12 月 19 日，桌面资料部分匹配可[同时指出两个查询词的差异](../implementation/phase1-chinese-recall.md#multi-term-hint)。** [同日相似资料离屏对照](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)中，120 条条件不符的候选里，至少指出一个组名、物品或地点差异的从 24 条增至 120 条。21 条无答案查询仍返回候选。检索、排序、高亮与回源不变，提示能否减少真人误选尚未知。
 
 **12 月 19 日，中文资料部分匹配已[排除明确的星期冲突](../implementation/phase1-chinese-recall.md#weekday-conflict)。** [四库离屏重放](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)中，7 个只返回其他星期资料的查询均变为零条。94 条查询共排除 11 条星期不符的结果，保留全部 64 条精确结果和银杏组长句。仅处理查询和候选句中独立写出的单一星期，不推断日历日期。同日异组仍会误匹配。
@@ -139,7 +143,7 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**下一步优先处理加入对照后名称首字被省略的问题。** [对照与回源复核](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-prefix)中，28 条正文部分匹配的结果卡都能看全名称，加入对照后有 16 条从第二个字起读。打开引用再点「上一段」能看全。按[现有引用契约](../adr/0007-phase1-local-library-host.md#多份资料对照与引用)，先离屏比较如何标出前文省略、如何在不改引用起点的情况下看全命中行。覆盖长行、两种窗口尺寸、明文和合成加密库，以及再次更正后历史引用与现行搜索结果的区分。
+**下一步优先评估只返回一条部分匹配、正确资料却被漏掉时，用户如何修改搜索条件。** 沿用[分行资料与无答案的同库对照](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)，离屏比较在查询框手动改词与从结果卡选词回到查询框的操作成本，后者只做实验。核对改写前后哪些条件仍保留、能否找回正确原文、无答案时是否会误导。用[不同职责的反例](../evaluation/phase1-chinese-retrieval-candidates.md#role-variants)检查组名与领取地点同时高亮但分属不同安排的情况。
 
 [更正对照](../evaluation/phase1-chinese-retrieval-candidates.md#revision-variants)中，相同的现行安排可能来自改地点或改组名，固定优先某个字段会选错其中一份。保留[星期与长句](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)、[标题与邻行](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)及[多处差异](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)回归。暂不扩展提示数量，不自动改写查询或扩大历史检索范围。不再安排单独的相似资料窗口或逐条提示的真人复验，提示效果留待日常使用反馈。
 

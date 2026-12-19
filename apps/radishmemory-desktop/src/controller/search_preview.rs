@@ -29,9 +29,39 @@ impl SearchPreview {
         self.body.iter().flat_map(|part| &part.lines)
     }
 
+    fn first_hit(&self) -> Option<(&PreviewLine, usize)> {
+        self.lines().find_map(|line| {
+            let hit = line.matches.first()?;
+            Some((line, line.bytes.start + hit.start))
+        })
+    }
+
     pub(crate) fn first_body_match(&self) -> Option<usize> {
-        self.lines()
-            .find_map(|line| line.matches.first().map(|hit| line.bytes.start + hit.start))
+        self.first_hit().map(|(_, start)| start)
+    }
+
+    pub(super) fn comparison_line(
+        &self,
+        result: &SourceSearchResult,
+        anchor: usize,
+    ) -> Option<PreviewLine> {
+        let SourceMatchKind::PartialBody { start, end } = result.match_kind() else {
+            return None;
+        };
+        let (line, first) = self.first_hit()?;
+        if first != anchor {
+            return None;
+        }
+        // The result link may have clipped an earlier weak match to keep the
+        // editor on target. Restore that context without highlighting it.
+        let bytes = matching_line(result.content().as_str(), &(start..end), EXCERPT_CHARACTERS);
+        let shift = line.bytes.start - bytes.start;
+        let matches = line
+            .matches
+            .iter()
+            .map(|hit| hit.start + shift..hit.end + shift)
+            .collect();
+        Some(PreviewLine { bytes, matches })
     }
 
     pub(super) fn matched_line(&self, start: usize) -> Option<&PreviewLine> {
@@ -223,7 +253,24 @@ fn preview_ranges(text: &str, terms: &[&str], kind: SourceMatchKind) -> Vec<Rang
             .iter()
             .any(|term| text[line.start..start].contains(term))
         {
+            // Restore adjacent letters in a name such as 青枫组 when the
+            // ranked hit starts at 枫组. A pair straddling the cut counts too.
+            let floor = line.start;
             line.start = start;
+            let mut pair_end = start + text[start..end].chars().next().unwrap().len_utf8();
+            for (offset, ch) in text[floor..start].char_indices().rev() {
+                if !ch.is_alphanumeric() {
+                    break;
+                }
+                let from = floor + offset;
+                let pair = &text[from..pair_end];
+                if terms.contains(&pair) {
+                    line.start = pair_end.min(start);
+                    break;
+                }
+                pair_end = line.start;
+                line.start = from;
+            }
         }
         return vec![line];
     }
@@ -510,6 +557,28 @@ mod tests {
         assert_eq!(part.bytes.start, start);
         assert_eq!(part.lines[0].matches.len(), 1);
         assert_eq!(part.lines[0].matches[0], 0..end - start);
+    }
+
+    #[test]
+    fn clipped_partial_names_keep_context_without_restoring_a_competing_pair() {
+        for (prefix, query, retained) in [
+            ("风筝材料包已到。🌱周六，青", "黄枫组 风筝材料包", "青"),
+            ("风筝材料包青", "黄枫组 风筝材料包", "青"),
+            ("风筝材料包，青", "青枫 枫组 风筝材料包", ""),
+            ("风筝材料包。白桦", "红桦 枫组 风筝材料包", "白桦"),
+        ] {
+            let text = format!("{prefix}枫组的风筝材料包");
+            let start = prefix.len();
+            let terms = partial_query_terms(query);
+            let kind = SourceMatchKind::PartialBody {
+                start,
+                end: text.len(),
+            };
+            let range = preview_ranges(&text, &terms, kind).remove(0);
+            assert_eq!(&text[range.start..start], retained);
+            let part = preview_part(&text, range, &terms);
+            assert_eq!(part.lines[0].matches[0].start, retained.len());
+        }
     }
 
     #[test]

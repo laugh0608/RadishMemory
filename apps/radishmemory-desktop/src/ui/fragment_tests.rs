@@ -1,5 +1,5 @@
 use super::{
-    test_support::{Harness, painted_text},
+    test_support::{Harness, highlighted_parts, painted_text},
     *,
 };
 use crate::worker::tests::{Fixture, ok, ready};
@@ -240,24 +240,6 @@ fn search_citation_opens_a_late_fragment_and_withdraws_stale_text_in_both_body_m
     }
 }
 
-fn highlighted_parts<'a>(frame: &'a egui::FullOutput, label: &str) -> Vec<&'a str> {
-    let job = frame
-        .shapes
-        .iter()
-        .find_map(|shape| match &shape.shape {
-            egui::epaint::Shape::Text(text) if text.galley.text() == label => {
-                Some(&text.galley.job)
-            }
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("missing result: {label}"));
-    job.sections
-        .iter()
-        .filter(|section| section.format.background != egui::Color32::TRANSPARENT)
-        .map(|section| &job.text[section.byte_range.start.0..section.byte_range.end.0])
-        .collect()
-}
-
 #[test]
 fn new_libraries_highlight_submitted_terms_and_open_the_verified_late_hit() {
     use radishmemory_application::{RecallProfile, SourceMatchKind};
@@ -316,6 +298,7 @@ fn new_libraries_highlight_submitted_terms_and_open_the_verified_late_hit() {
             .as_ref()
             .unwrap();
         assert_eq!(card.text, "松风廊北门报到。");
+        assert!(card.context.is_none());
         h.results.send(compared).unwrap();
         h.click(&link).drop_without_applying_deltas();
         let selected = ok(engine.execute(h.commands.try_recv().unwrap()));

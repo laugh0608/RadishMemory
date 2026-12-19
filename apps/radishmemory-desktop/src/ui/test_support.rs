@@ -96,6 +96,24 @@ pub(super) fn pointer(position: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
         },
     ]
 }
+pub(super) fn highlighted_parts<'a>(frame: &'a egui::FullOutput, label: &str) -> Vec<&'a str> {
+    let job = frame
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::epaint::Shape::Text(text) if text.galley.text() == label => {
+                Some(&text.galley.job)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("missing result: {label}"));
+    job.sections
+        .iter()
+        .filter(|section| section.format.background != egui::Color32::TRANSPARENT)
+        .map(|section| &job.text[section.byte_range.start.0..section.byte_range.end.0])
+        .collect()
+}
+
 pub(super) fn visible_label(output: &egui::FullOutput, label: &str) {
     let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(760.0, 520.0));
     let shape = output
