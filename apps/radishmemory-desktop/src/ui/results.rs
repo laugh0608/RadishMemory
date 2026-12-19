@@ -26,6 +26,44 @@ pub(super) fn has_line_link(result: &SourceSearchResult, preview: &SearchPreview
     !result.title_only() && preview.first_body_match().is_some()
 }
 
+fn partial_hint(
+    title_only: bool,
+    phrases: &[String],
+    title: &str,
+    title_matches: &[std::ops::Range<usize>],
+) -> String {
+    let Some(first) = phrases.first() else {
+        let field = if title_only { "标题" } else { "正文" };
+        return format!("{field}部分匹配 · 请核对原文");
+    };
+    // A title-only card also displays the start of the body. It can contain
+    // a word that has no support in the title.
+    if title_only {
+        return format!("标题部分匹配 · 标题不含「{}」", phrases.join("」和「"));
+    }
+    let in_title = |word: &str| {
+        title_matches
+            .iter()
+            .any(|range| title[range.clone()].contains(word))
+    };
+    let first_in_title = in_title(first);
+    if let [_, second] = phrases
+        && first_in_title != in_title(second)
+    {
+        return if first_in_title {
+            format!("正文部分匹配 · 标题含「{first}」，预览中没有「{second}」")
+        } else {
+            format!("正文部分匹配 · 预览中没有「{first}」，标题含「{second}」")
+        };
+    }
+    let words = phrases.join("」和「");
+    if first_in_title {
+        format!("正文部分匹配 · 标题含「{words}」，请核对原文")
+    } else {
+        format!("正文部分匹配 · 预览中没有「{words}」")
+    }
+}
+
 pub(super) fn show(
     ui: &mut egui::Ui,
     view: &LibraryView,
@@ -96,26 +134,12 @@ pub(super) fn show(
                             ui.small("Title + text match");
                         }
                         SourceMatchKind::PartialTitle | SourceMatchKind::PartialBody { .. } => {
-                            let field = if result.title_only() {
-                                "标题"
-                            } else {
-                                "正文"
-                            };
-                            let highlighted_in_title = |phrase: &str| {
-                                title_matches
-                                    .iter()
-                                    .any(|range| title_text[range.clone()].contains(phrase))
-                            };
-                            let hint = match preview.unmatched_phrase.as_deref() {
-                                Some(phrase)
-                                    if !result.title_only() && highlighted_in_title(phrase) =>
-                                {
-                                    format!("正文部分匹配 · 标题含「{phrase}」，请核对原文")
-                                }
-                                Some(phrase) => format!("{field}部分匹配 · 预览中没有「{phrase}」"),
-                                None => format!("{field}部分匹配 · 请核对原文"),
-                            };
-                            ui.strong(hint);
+                            ui.strong(partial_hint(
+                                result.title_only(),
+                                &preview.unmatched_phrases,
+                                title_text,
+                                title_matches,
+                            ));
                         }
                         SourceMatchKind::Body => {}
                     }

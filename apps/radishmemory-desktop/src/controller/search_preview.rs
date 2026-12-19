@@ -8,7 +8,7 @@ use std::ops::Range;
 pub(crate) struct SearchPreview {
     pub title_matches: Vec<Range<usize>>,
     pub body: Vec<PreviewPart>,
-    pub unmatched_phrase: Option<String>,
+    pub unmatched_phrases: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -87,7 +87,7 @@ pub(super) fn excerpt_matches(query: &str, text: &str, kind: SourceMatchKind) ->
 
 // Invert the same literal highlighting on the submitted query. A strong
 // template match can still miss the name that distinguishes two records.
-fn unmatched_phrase(query: &str, shown: &str, pairs: &[&str]) -> Option<String> {
+fn unmatched_phrases(query: &str, shown: &str, pairs: &[&str]) -> Vec<String> {
     const LABEL_LIMIT: usize = 12;
     let present: Vec<_> = pairs
         .iter()
@@ -95,7 +95,9 @@ fn unmatched_phrase(query: &str, shown: &str, pairs: &[&str]) -> Option<String> 
         .filter(|p| shown.contains(p))
         .collect();
     let mut longest = "";
-    let mut near_match = None;
+    let mut first_near = None;
+    let mut second_near = None;
+    let mut can_pair = true;
     let mut term_count = 0;
     for run in literal_query_terms(query).filter(|run| run.chars().all(char::is_alphanumeric)) {
         let len = run.chars().count();
@@ -104,30 +106,68 @@ fn unmatched_phrase(query: &str, shown: &str, pairs: &[&str]) -> Option<String> 
         }
         term_count += 1;
         let mut cursor = 0;
+        let mut gap_count = 0;
         for hit in matches(run, &present)
             .into_iter()
             .chain(std::iter::once(run.len()..run.len()))
         {
             let gap = &run[cursor..hit.start];
-            if gap.len() > longest.len() && gap.chars().nth(1).is_some() {
-                longest = gap;
-            } else if !gap.is_empty() && len <= LABEL_LIMIT {
-                near_match.get_or_insert(run);
-            }
             cursor = hit.end;
+            if gap.is_empty() {
+                continue;
+            }
+            gap_count += 1;
+            if gap.chars().nth(1).is_none() {
+                if len > LABEL_LIMIT {
+                    can_pair = false;
+                } else if first_near.is_none() {
+                    first_near = Some(run);
+                } else if first_near != Some(run) {
+                    second_near.get_or_insert(run);
+                }
+            } else {
+                // Only one wholly missing term is unambiguous. Do not
+                // invent a keyword boundary inside a longer phrase.
+                can_pair &= gap == run && longest.is_empty();
+                if gap.len() > longest.len() {
+                    longest = gap;
+                }
+            }
         }
+        can_pair &= gap_count <= 1;
+    }
+    // A missing term can be a requirement (周五) or filler (请问).
+    // Keep it in the label even when several other terms almost match.
+    let companion = (!longest.is_empty()).then_some(longest).or(second_near);
+    if can_pair
+        && let (Some(near), Some(other)) = (first_near, companion)
+        && !near.contains(other)
+        && !other.contains(near)
+        && near.chars().count() + other.chars().count() <= LABEL_LIMIT
+    {
+        // Preserve query order for two near matches. A wholly absent term
+        // keeps priority unless the near match is longer.
+        return if other == longest && other.chars().count() >= near.chars().count() {
+            vec![other.to_owned(), near.to_owned()]
+        } else {
+            vec![near.to_owned(), other.to_owned()]
+        };
     }
     if longest.is_empty() {
         // A shared pair such as 枫组 leaves only 黄 uncovered in 黄枫组.
         // Quote the whole keyword only when the query separates multiple terms.
-        return near_match.filter(|_| term_count > 1).map(str::to_owned);
+        return first_near
+            .filter(|_| term_count > 1)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
     }
     let mut chars = longest.chars();
     let mut label: String = chars.by_ref().take(LABEL_LIMIT).collect();
     if chars.next().is_some() {
         label.push('…');
     }
-    Some(label)
+    vec![label]
 }
 
 pub(super) fn previews(query: &str, results: &[SourceSearchResult]) -> Vec<SearchPreview> {
@@ -154,12 +194,12 @@ pub(super) fn previews(query: &str, results: &[SourceSearchResult]) -> Vec<Searc
                 &terms
             };
             let ranges = preview_ranges(content, body_terms, kind);
-            let unmatched_phrase = match kind {
-                SourceMatchKind::PartialTitle => unmatched_phrase(&query, title, &terms),
+            let unmatched_phrases = match kind {
+                SourceMatchKind::PartialTitle => unmatched_phrases(&query, title, &terms),
                 SourceMatchKind::PartialBody { .. } => {
-                    unmatched_phrase(&query, &content[ranges[0].clone()], &terms)
+                    unmatched_phrases(&query, &content[ranges[0].clone()], &terms)
                 }
-                _ => None,
+                _ => Vec::new(),
             };
             let body = ranges
                 .into_iter()
@@ -168,7 +208,7 @@ pub(super) fn previews(query: &str, results: &[SourceSearchResult]) -> Vec<Searc
             SearchPreview {
                 title_matches: matches(title, &terms),
                 body,
-                unmatched_phrase,
+                unmatched_phrases,
             }
         })
         .collect()
@@ -343,8 +383,8 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                unmatched_phrase(query, shown, &partial_query_terms(query)).as_deref(),
-                expected
+                unmatched_phrases(query, shown, &partial_query_terms(query)),
+                expected.as_slice()
             );
         }
     }
@@ -360,13 +400,102 @@ mod tests {
             ("周六 青枫组 的 风筝材料包", None),
             ("黄枫组的风筝材料包领取地点", None),
             ("风筝材料包，**黄枫组的风筝材料包领取地点**", None),
-            ("周六 黄枫组 风筝材料包 临时通知", Some("临时通知")),
         ] {
             assert_eq!(
-                unmatched_phrase(query, shown, &partial_query_terms(query)).as_deref(),
-                expected,
+                unmatched_phrases(query, shown, &partial_query_terms(query)),
+                expected.as_slice(),
                 "{query}"
             );
+        }
+    }
+
+    #[test]
+    fn two_distinct_terms_can_be_paired_when_at_least_one_has_a_single_character_gap() {
+        let shown = "周六，青枫组的风筝材料包领取地点为东楼。";
+        let warnings = |q: &str| unmatched_phrases(q, shown, &partial_query_terms(q));
+        for q in [
+            "请问 黄枫组 风筝材料包 领取地点",
+            "风筝材料包 **黄枫组** 领取地点 请问",
+        ] {
+            assert_eq!(warnings(q), ["黄枫组", "请问"]);
+        }
+        assert_eq!(
+            warnings("周六 黄枫组 风筝材料包 临时通知"),
+            ["临时通知", "黄枫组"]
+        );
+        assert_eq!(warnings("黄枫组 海棠馆 风筝材料包"), ["海棠馆", "黄枫组"]);
+        assert_eq!(warnings("请问 海棠组 风筝材料包"), ["海棠组"]);
+        assert_eq!(warnings("黄枫 黄枫组 风筝材料包"), ["黄枫"]);
+        assert_eq!(
+            warnings("黄枫组 黄枫组 请问 风筝材料包"),
+            ["黄枫组", "请问"]
+        );
+        assert_eq!(
+            warnings("黄枫组 领取地点吗 风筝材料包"),
+            ["黄枫组", "领取地点吗"]
+        );
+        assert_eq!(warnings("黄枫组 风筝材料箱"), ["黄枫组", "风筝材料箱"]);
+        assert_eq!(warnings("风筝材料箱 黄枫组"), ["风筝材料箱", "黄枫组"]);
+        assert_eq!(warnings("黄枫组 黄枫组 风筝材料包"), ["黄枫组"]);
+        assert_eq!(warnings("请问 黄枫组 风筝材料箱"), ["黄枫组", "请问"]);
+        assert_eq!(warnings("周五 风筝材料箱 黄枫组"), ["风筝材料箱", "周五"]);
+        assert_eq!(
+            warnings("黄枫组 风筝材料箱 领取地点吗"),
+            ["黄枫组", "风筝材料箱"]
+        );
+        assert_eq!(warnings("请问 黄枫组呀 风筝材料包"), ["请问"]);
+        assert_eq!(warnings("请问 黄枫组 风筝材料包 加急"), ["请问"]);
+        assert_eq!(warnings("周六临时通知 黄枫组 风筝材料包"), ["临时通知"]);
+        assert_eq!(
+            warnings("甲乙丙丁戊己庚辛壬 黄枫组"),
+            ["甲乙丙丁戊己庚辛壬", "黄枫组"]
+        );
+        assert_eq!(
+            warnings("甲乙丙丁戊己庚辛壬癸 黄枫组"),
+            ["甲乙丙丁戊己庚辛壬癸"]
+        );
+    }
+
+    #[test]
+    fn a_changed_group_item_or_place_precedes_a_missing_two_character_term_in_any_order() {
+        for [group, item, place] in [
+            [
+                ["紫云队", "青云队", "紫云组", "紫杉队"],
+                ["速写本", "手写本", "速写板", "速记本"],
+                ["白石馆", "青石馆", "白石厅", "白鹭馆"],
+            ],
+            [
+                ["新月组", "明月组", "新月队", "新荷组"],
+                ["防水袋", "储水袋", "防水盒", "防潮袋"],
+                ["南风台", "西风台", "南风亭", "南山台"],
+            ],
+            [
+                ["飞鸟团", "青鸟团", "飞鸟组", "飞燕团"],
+                ["收音机", "录音机", "收音器", "收款机"],
+                ["银杏廊", "金杏廊", "银杏厅", "银松廊"],
+            ],
+        ] {
+            let shown = format!(
+                "周六，{}在{}领取{}，请带好登记凭证。",
+                group[0], place[0], item[0]
+            );
+            for ([_, variants @ ..], a, b) in [
+                (group, item[0], place[0]),
+                (item, group[0], place[0]),
+                (place, group[0], item[0]),
+            ] {
+                for changed in variants {
+                    for query in [
+                        format!("请问 周六 {changed} {a} {b} 领取"),
+                        format!("周六 {a} {b} 领取 {changed} 请问"),
+                        format!("{changed}　查找　{b}　周六　领取　{a}"),
+                        format!("{a} 领取 周六 查找 {b} {changed}"),
+                    ] {
+                        let words = unmatched_phrases(&query, &shown, &partial_query_terms(&query));
+                        assert_eq!(words.first().map(String::as_str), Some(changed), "{query}");
+                    }
+                }
+            }
         }
     }
 
@@ -399,7 +528,7 @@ mod tests {
         let line = "🌉集合";
         let text = format!("前缀{line}\r\n\n空白\r{line}\n{line}");
         let preview = SearchPreview {
-            unmatched_phrase: None,
+            unmatched_phrases: Vec::new(),
             title_matches: vec![],
             body: vec![preview_part(&text, "前缀".len()..text.len(), &["集合"])],
         };

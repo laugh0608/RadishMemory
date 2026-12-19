@@ -61,7 +61,7 @@ fn search_miss_guidance_follows_the_submitted_query_without_rewriting_it() {
             assert_eq!(view.search_results().len(), count, "{query}");
             for (hit, preview) in view.search_previews() {
                 assert_eq!(hit.match_kind().is_partial(), missing.is_some(), "{query}");
-                assert_eq!(preview.unmatched_phrase.as_deref(), missing, "{query}");
+                assert_eq!(preview.unmatched_phrases, missing.as_slice(), "{query}");
             }
             h.results.send(found).unwrap();
             let frame = h.frame(false, vec![]);
@@ -125,6 +125,150 @@ fn a_partial_body_hit_identifies_a_missing_phrase_highlighted_in_the_title() {
         };
         visible_label(&frame, &shown);
         assert!(!painted_text(&frame).contains(&hidden));
+        h.no_command();
+    }
+}
+
+#[test]
+fn close_terms_and_missing_requirements_stay_visible_together() {
+    use radishmemory_application::RecallProfile;
+    for encrypted in [false, true] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        if encrypted {
+            ready(&mut engine);
+        } else {
+            ok(engine.execute(Command::OpenPlain));
+        }
+        ok(engine.execute(Command::SaveNote(
+            NoteFormat::Text,
+            Some(NonEmptyText::new("🌱青云队加急安排").unwrap()),
+            "紫云队在白石馆领取速写本，请带好登记凭条和通行凭证。".into(),
+        )));
+        let mut h = Harness::new();
+        h.viewport_size = egui::vec2(760.0, 520.0);
+        for (profile, query, expected) in [
+            (
+                RecallProfile::HanPhraseV2,
+                "请问 青云队 白石馆 速写本 领取",
+                "正文部分匹配 · 标题含「青云队」，预览中没有「请问」",
+            ),
+            (
+                RecallProfile::HanPhraseV2,
+                "紫云队 白石馆 手写本 领取 周五",
+                "正文部分匹配 · 预览中没有「手写本」和「周五」",
+            ),
+            (
+                RecallProfile::HanPhraseV2,
+                "周五 青石馆 手写本 紫云队 领取 登记凭条",
+                "正文部分匹配 · 预览中没有「青石馆」和「周五」",
+            ),
+            (
+                RecallProfile::HanPhraseV2,
+                "加急 紫云队 青石馆 速写本 领取",
+                "正文部分匹配 · 预览中没有「青石馆」，标题含「加急」",
+            ),
+            // 登记凭证 has literal pairs in two places, but no exact match.
+            (
+                RecallProfile::HanPhraseV2,
+                "加急 青云队 白石馆 速写本 领取 登记凭证",
+                "正文部分匹配 · 标题含「青云队」和「加急」，请核对原文",
+            ),
+            (
+                RecallProfile::HanPhraseV1,
+                "请问 青云队 白石馆 速写本 领取",
+                "正文部分匹配 · 预览中没有「青云队」和「请问」",
+            ),
+        ] {
+            if profile == RecallProfile::HanPhraseV1 {
+                ok(engine.execute(Command::ChangeRecallProfile(profile)));
+            }
+            let found = ok(engine.execute(Command::Search(query.into())));
+            assert_eq!(found.recall_profile, Some(profile));
+            assert_eq!(found.view.as_ref().unwrap().search_results().len(), 1);
+            h.results.send(found).unwrap();
+            h.app.search_query = "未提交的改写".into();
+            let frame = h.frame(false, vec![]);
+            visible_label(&frame, expected);
+            assert_eq!(painted_text(&frame).matches("部分匹配 · ").count(), 1);
+            h.no_command();
+        }
+    }
+}
+
+#[test]
+fn same_day_results_explain_the_difference_for_each_note() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    for body in [
+        "周六，湛蓝队在翠华馆领取彩沙画，请保留登记凭证。",
+        "周六，碧蓝队在翠华馆领取彩沙画，请保留登记凭证。",
+        "周六，湛蓝队在翠华馆领取彩沙盒，请保留登记凭证。",
+        "周六，湛蓝队在翠华楼领取彩沙画，请保留登记凭证。",
+        "周五，蔚蓝队在翠华馆领取彩沙画，请保留登记凭证。",
+    ] {
+        ok(engine.execute(Command::SaveNote(NoteFormat::Text, None, body.into())));
+    }
+    for group in ["湛蓝队", "蔚蓝队"] {
+        let query = format!("请问 周六 {group} 彩沙画 翠华馆 领取 登记凭证");
+        let found = ok(engine.execute(Command::Search(query.as_str().into())));
+        let view = found.view.as_ref().unwrap();
+        assert_eq!(view.search_results().len(), 4);
+        for (rank, (hit, preview)) in view.search_previews().enumerate() {
+            let text = hit.content().as_str();
+            assert!(hit.match_kind().is_partial() && text.starts_with("周六"));
+            let differing = [group, "彩沙画", "翠华馆"]
+                .into_iter()
+                .find(|w| !text.contains(w));
+            if let Some(word) = differing {
+                assert_eq!(preview.unmatched_phrases, [word, "请问"], "{text}");
+            } else {
+                assert_eq!(rank, 0);
+                assert_eq!(preview.unmatched_phrases, ["请问"]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_partial_title_does_not_deny_words_visible_in_the_body() {
+    use radishmemory_application::SourceMatchKind;
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    let body = "青云队、松叶队另行安排。";
+    ok(engine.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("周六紫云队在白石馆领取速写本").unwrap()),
+        body.into(),
+    )));
+    let mut h = Harness::new();
+    h.viewport_size = egui::vec2(760.0, 520.0);
+    for (query, expected) in [
+        (
+            "请问 周六 松叶队 白石馆 速写本 领取",
+            "标题部分匹配 · 标题不含「松叶队」",
+        ),
+        (
+            "请问 青云队 白石馆 速写本 领取",
+            "标题部分匹配 · 标题不含「青云队」和「请问」",
+        ),
+    ] {
+        let found = ok(engine.execute(Command::Search(query.into())));
+        let (hit, preview) = found
+            .view
+            .as_ref()
+            .unwrap()
+            .search_previews()
+            .next()
+            .unwrap();
+        assert_eq!(hit.match_kind(), SourceMatchKind::PartialTitle);
+        assert!(!results::has_line_link(hit, preview));
+        h.results.send(found).unwrap();
+        let frame = h.frame(false, vec![]);
+        visible_label(&frame, body);
+        visible_label(&frame, expected);
         h.no_command();
     }
 }
