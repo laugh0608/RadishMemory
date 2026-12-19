@@ -286,7 +286,7 @@ pub(crate) fn migrate_from(connection: &mut Connection, found: i64) -> Result<()
         .map_err(SqliteError::migration)?;
     apply_pending(&transaction, found, SQLITE_SCHEMA_VERSION)?;
     if found == 0 {
-        crate::recall_profile::replace_schema(&transaction, crate::RecallProfile::HanPhraseV1)?;
+        crate::recall_profile::replace_schema(&transaction, crate::RecallProfile::NEW_LIBRARY)?;
         crate::derived_index::rebuild(&transaction)?;
         upgrade_evidence(&transaction, SQLITE_SCHEMA_VERSION)?;
     }
@@ -407,7 +407,7 @@ fn validate_schema_tables(
         .flat_map(|migration| migration.tables_created.iter().copied())
         .map(str::to_owned)
         .collect::<BTreeSet<_>>();
-    if crate::recall_profile::metadata(connection)? == crate::RecallProfile::HanPhraseV1 {
+    if crate::recall_profile::metadata(connection)? != crate::RecallProfile::LegacyUnicode61 {
         if expected_version < 6 {
             return Err(SqliteError::schema_drift(None));
         }
@@ -446,11 +446,12 @@ fn verify_schema(
             .execute_batch(migration.sql)
             .map_err(SqliteError::migration)?;
     }
-    if crate::recall_profile::metadata(connection)? == crate::RecallProfile::HanPhraseV1 {
+    let profile = crate::recall_profile::metadata(connection)?;
+    if profile != crate::RecallProfile::LegacyUnicode61 {
         if version < 6 {
             return Err(SqliteError::schema_drift(None));
         }
-        crate::recall_profile::replace_schema(&expected, crate::RecallProfile::HanPhraseV1)?;
+        crate::recall_profile::replace_schema(&expected, profile)?;
     }
     if has_evidence_v2 {
         rebuild_evidence_table(&expected)?;

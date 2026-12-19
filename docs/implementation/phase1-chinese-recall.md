@@ -1,14 +1,14 @@
 # Phase 1 版本化中文检索落地
 
-首次记录：2026-10-28；最近复核：2026-11-02。
+首次记录为 2026-10-28，最近复核为 2026-12-13。
 
 状态：`production dual-entry implemented; synthetic and limited macOS verification recorded; full Q01/Q04 acceptance open`
 
 ## 范围与实现
 
-项目所有者在候选评审后确认[ADR 0009](../adr/0009-versioned-chinese-recall.md)的汉字连续短语、旧库显式升级、旧客户端拒绝及显式降级范围。输入为 `dev` / `f2f8e10` 加本任务尚未提交的候选实验；本记录覆盖随后的生产实现。没有新增依赖、改动 lockfile、调用模型或更改 canonical / 正文版本。
+项目所有者在候选评审后确认[ADR 0009](../adr/0009-versioned-chinese-recall.md)的汉字连续短语、旧库显式升级、旧客户端拒绝及显式降级范围。首轮实验基于 `dev` / `f2f8e10`。下文按日期记录实现及验证范围。没有新增依赖、改动 lockfile、调用模型或更改 canonical / 正文版本。
 
-SQLite adapter 使用 `radishmemory.recall.han-basic-a/1` 标记派生格式。新建库默认启用；已有库保持原格式，正常打开不会升级。索引和查询共用冻结字符规则，基本汉字及扩展 A 按相邻有序短语检索，非汉字仍使用锁定 SQLite 的 unicode61。每次查询限制 4096 UTF-8 bytes / 128 个非空项，超限明确返回 `SearchQueryLimit`，没有截断或扩大权限 fallback。
+SQLite 适配器用 `radishmemory.recall.han-basic-a/1` 和 `radishmemory.recall.han-basic-a/2` 标记两种中文检索格式。自 [12 月 13 日的检索变更](#2026-12-13-组合检索与结果高亮)起，新库默认建立第二版。已有库保持原格式，正常打开不会升级。索引和查询共用冻结字符规则，基本汉字及扩展 A 按相邻有序短语检索，非汉字仍使用锁定 SQLite 的 unicode61。每次查询限制 4096 UTF-8 bytes / 128 个非空项，超限明确返回 `SearchQueryLimit`，没有截断或扩大权限 fallback。
 
 健康默认 v6 和正文迁移完成的显式加密入口均提供原子切换。切换前验真 canonical、全部历史正文、派生数据及未完成请求，事务内重建 FTS，commit 后回读真实格式。对象模式沿原独占会话认证密文，commit 前再次验证；不创建 key、不读取外部原件。未知 / 部分 profile、schema 漂移和 pending capture / 删除阻止切换。正文版本、原始 bytes、对象、记忆状态及删除证据保持。
 
@@ -239,3 +239,63 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 `3cde127` 收录两种模式的 760×520 headless 入口 / 完整确认文案边界回归及[macOS 有限原生结果](../evaluation/phase1-recall-native-acceptance.md#2026-11-02-macos-原生局部结果)：明文 / 加密升级、降级 Cancel / Confirm、中文蓝色 / 红色 / 主题找回、关闭重开及四份精确导出已有证据。真实窗口仍未调整到已核实的 760×520 内容尺寸，Han 升级后的旧 ASCII 词未在 GUI 重跑，Windows / Linux、真实 key 首尾取消及独立人工标签仍待完成；不将正常链路、headless 或无可见提示扩成完整 Q01 / P1-S05 通过。
 
 本日完整提交、代码与文档复核及接续建议见[日终记录](../status/2026-11-02-chinese-recall.md)；下一次实际顺位以[当前状态](../status/current.md#后续事项)为准。
+
+## 2026-12-10 标题检索与引用回源
+
+`7fd4487` 将带常驻 `Search sources` 标签的查询框与筛选移到目录上方。`2f8236d` 按 [ADR 0009](../adr/0009-versioned-chinese-recall.md#标题与正文检索扩展)接入可显式启用的 `HanPhraseV2`。SQLite 用 canonical 来源标题重算两列标题词项，与正文分别匹配完整查询。资料入口按相同的权限和版本资格先取正文结果，再用去重后的标题结果填满剩余名额。加密 `LibraryReader` 在同一次认证读取中回源并交付 `title_only`。本地摘录式问答从当前正文命中选证据。
+
+`df55237` 让桌面控制器在点开结果时复验引用、现行版本与标题，并保留已提交查询的命中类型。引用或标题失效时，控制器按原查询和筛选重算结果。回源继续使用版本、片段和正文的精确字节范围。明文及合成加密回归覆盖保留 `Title match` 和更正后的旧结果撤回。macOS 两种正文模式的标题检索启停与回源、旧适配器拒绝及切回、明文原生跨进程更正有各自的[验收记录](../evaluation/phase1-chinese-retrieval-baseline.md#标题匹配基线与兼容评审)。
+
+`5b9e9a3` 增补 100 来源、160 版本的 locked release 对照。两轮仅标题命中的 p95 都在明文 100 ms 与加密 1 秒的本机应用预算内，加密每次记录 3 轮对象认证。[Q04 复测](../evaluation/phase1-local-library-scale.md#2026-12-10-标题检索离线性能复测)记录样本、大小和范围。原生键盘回源、真实凭据下的延迟、更大规模及跨平台验收分别取证，近期顺位见[当前后续事项](../status/current.md#后续事项)。
+
+## 2026-12-13 组合检索与结果高亮
+
+组合检索、结果高亮、键盘焦点和加密库切换分别提交为 `373a1c1`、`7e08211`、`df2ec9a` 和 `5aba021`。各次复验使用的程序及覆盖范围见[日终记录](../status/2026-12-13-desktop-search-closeout.md#验收范围)。
+
+按 [ADR 0009 修订](../adr/0009-versioned-chinese-recall.md#2026-12-13-新库默认与跨字段查询)，普通建库和空库密钥准备共用 `RecallProfile::NEW_LIBRARY`，值为 `HanPhraseV2`。只在新建时写入。已有库按原 profile 读取，已有 V2 复用原列。固定语料仍先验证 V1，再验证 V2。Q04 的 V1 档位显式固定格式。沿用百来源样本的[组合搜索离线复测](../evaluation/phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)记录三类查询的首次与重复延迟。
+
+[查询编译](../../crates/radishmemory-sqlite/src/recall_codec.rs)沿用汉字连续短语和 unicode61。多项查询在 V2 资料入口增加一条 MATCH 表达式，每一项限定在同类的标题列或正文列，所有项在同一条合格的 FTS 行上取交集。[检索](../../crates/radishmemory-sqlite/src/derived_index.rs)依次返回完整正文、仅标题、标题加正文，后两组按来源去重，共享数量上限。`SourceMatchKind` 随已验证的片段通过明文和对象读取路径交付。本地问答仅用 `Body`。
+
+[应用层](../../crates/radishmemory-application/src/lib.rs)的 `SourceSearchResult::title_only()` 只识别 `Title`。组合命中也会返回 `false`，所以[问答预览](../../apps/radishmemory-desktop/src/controller/question.rs)在解析引用前显式要求 `match_kind() == SourceMatchKind::Body`。单独解析引用只复验片段和版本，无法恢复原查询如何匹配。桌面点选结果会在复验现行引用与标题后保留原查询的标记。
+
+桌面控制器的 [`search_preview.rs`](../../apps/radishmemory-desktop/src/controller/search_preview.rs) 模块在后台按已提交查询和原文计算 UTF-8 范围。标题与正文各自标记字面命中，忽略 ASCII 大小写，合并重叠及相邻范围。长文按[命中分布选择预览范围](#separated-hit-preview)。仅由 unicode61 规范化产生且原文找不到相应字面的命中不推算高亮位置。点击结果标题和加入对照共用定位规则。仅标题命中从片段开头起读，其余结果优先定位完整查询，再取正文预览中的第一个字面命中。均无法定位时从片段开头起读。片段引用和完整原文保留原始字节。[双入口回归与 macOS 明文原生结果](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-组合搜索与高亮)
+
+键盘激活标题或高亮行后，桌面在后台复验期间只暂存用于恢复焦点的资料标识。交付新快照后，打开摘录时聚焦原文按钮，读完原文时回到该结果的标题链接。更正触发重查后，只聚焦同一资料现行版本的结果，目标消失时回到查询框。标题入口已有原生键盘证据，高亮行入口见[离屏回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)。[标题键盘回源复验](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-13-q06-原生键盘与刷新焦点)
+
+加密库切换检索格式时，先处理确认，再绘制资料区。确认当帧撤下旧资料。索引维护和提交后的视图刷新分别报告结果。若切换已提交但目录或版本读取失败，显式刷新以核对实际格式，避免重复写入。[合成凭据逐步复核](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)
+
+<a id="reading-position"></a>
+
+### 从搜索摘录继续阅读原文
+
+[搜索结果](../../apps/radishmemory-desktop/src/ui/results.rs)支持从标题打开，也支持[点击高亮行定位正文](#preview-line-jump)。摘录和原文使用同一组翻段按钮。每段最多 400 个字符，起点可以是字面命中位置。进度按当前段的结束字节占片段或原文总字节数的比例向下取整。直接打开最后一段时也会显示「已到末尾 · 100%」，不代表此前的段落都读过。没有前段和后段时隐藏翻段控件。
+
+[阅读区](../../apps/radishmemory-desktop/src/ui/reading.rs)标明已打开摘录或原文及版本号，当前选中的结果卡片有边框。摘录和从该摘录打开的原文按已提交查询标出本段字面匹配。每次只检查当前显示的文字，沿用预览的分词、ASCII 大小写折叠和范围合并规则。搜索框中的草稿不会改变高亮。没有相应字面位置时保留原文字节并说明本段状态。手动切换资料或历史版本后不套用旧搜索提示。[关窗后离屏复核](../evaluation/phase1-long-project-value-review.md#reading-feedback) · [澄江风筝节原生复验](../evaluation/phase1-long-project-value-review.md#2026-12-14-澄江风筝节来源辨认)
+
+翻段只改变当前视图。点击 `View original` 后，[后台](../../apps/radishmemory-desktop/src/worker.rs)接收片段标识和段首在片段内的 UTF-8 字节偏移。[控制器](../../apps/radishmemory-desktop/src/controller.rs)核对当前选择，沿用打开结果时的权限、引用、现行版本和标题复验。校验通过后，从同一次读取的原文中定位到片段起点加段首偏移。该位置只在这次打开时使用，不保存阅读历史，也不恢复段内滚动距离。
+
+引用失效时重新加载目录，沿用已提交的查询和筛选，不把旧位置带到新版本。读取被拒或位置无效时不显示旧内容。手动选择目录和历史版本、编辑笔记仍走原有入口。[明文与合成凭据加密回归](../evaluation/phase1-long-project-value-review.md#long-note-resume)
+
+<a id="separated-hit-preview"></a>
+
+### 搜索结果中的多处命中预览
+
+[后台取段](../../apps/radishmemory-desktop/src/controller/search_preview.rs)对每条结果最多选取 400 个原文字符。短正文完整显示。仅标题命中或无法按字面定位时保留开头。正文与组合命中如果能在开头或首个命中附近的一段中读全，保持连续预览。
+
+相隔较远时优先选取首尾命中所在行，余量允许时再选中间一处，按原文顺序最多显示三段。取行时先保留命中前最多 40 个字符，再取同一行的后文。遇到行尾时，把剩余额度用于同一行更早的文字，尽量保留说明归属的行首。整行过长时仍只取命中附近的上下文。两端的词合计超过预算时保留首处的连续窗口。相接范围合并，有缺口才在段间显示独立的省略号。每段按原文 UTF-8 范围分别标色，省略号不计入引用或回源偏移。预览不保证列全所有命中。
+
+[结果页](../../apps/radishmemory-desktop/src/ui/results.rs)标明多段预览只显示命中片段。点击标题和加入对照仍按完整查询或首处字面位置定位。搜索排序、筛选、版本复验与问答资格保持不变。[澄江风筝节离线复跑](../evaluation/phase1-long-project-value-review.md#separated-hit-review) · [望川观星夜原生复验](../evaluation/phase1-long-project-value-review.md#2026-12-14-望川观星夜等长结果复验) · [行首截断修复与离线复跑](../evaluation/phase1-long-project-value-review.md#preview-line-prefix)
+
+命中行的下一行可能不含任何查询词。[清漪版画节复验](../evaluation/phase1-long-project-value-review.md#2026-12-14-清漪版画节正文补充条件复验)中，该行没有进入预览。用户从第二条结果打开笔记，在后段读到了这项条件。摘录与原文的范围一致。
+
+<a id="preview-line-jump"></a>
+
+### 点击高亮行定位正文
+
+[结果页](../../apps/radishmemory-desktop/src/ui/results.rs)有可定位的正文行时显示「点击高亮行定位正文」。点击有高亮的正文行，或用 Tab 选中该行再按 Enter，阅读区会从该行打开摘录，显示「已定位到命中行」。点击 `View original` 保留这一位置。若一行在界面中折成多行，打开时会将第一个高亮词滚入视野。之后可自由滚动、向前或向后翻段。仅标题命中、没有字面高亮的上下文和段间省略号没有行链接。
+
+[预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)按原文 LF、CRLF 或 CR 分行。可点击位置是该行在片段内的 UTF-8 起点。长行开头被截去时，从预览实际展示的首个原文字符开始。重复行分别保留自己的位置，自动折行和省略号不参与偏移计算。翻离该行时，阅读区改为提示当前段的高亮情况。`Add to comparison` 仍按结果标题的定位规则取摘录，不继承刚点击的行。
+
+[后台](../../apps/radishmemory-desktop/src/controller.rs)按资料、版本来源和片段标识确认结果，行起点必须属于已提交查询的可见命中行。随后沿用原有的权限和现行引用复验。更正或删除触发重新检索，旧位置不带到新版本。无效位置或读取被拒时撤下旧视图。视图仍无效时，[worker](../../apps/radishmemory-desktop/src/worker.rs)会拒绝再次用旧结果选段或打开原文。[离屏验证及三组长度对照](../evaluation/phase1-long-project-value-review.md#preview-line-jump-review) · [桐湖陶艺节原生复验](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)
+
+当前定位适用于阅读。点击 `Edit note…` 会取回完整的现行正文，草稿只携带资料、基准版本和正文。[离屏检查](../evaluation/phase1-long-project-value-review.md#从命中行进入编辑的离屏检查)中，编辑区从开头显示，原来定位的交接行在可见范围下方。

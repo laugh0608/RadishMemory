@@ -82,7 +82,7 @@ fn failed_plain_open_reaches_explicit_recall_repair() {
     let command = harness.commands.try_recv().unwrap();
     assert!(matches!(command, Command::RebuildPlainRecall));
     let repaired = ok(engine.execute(command));
-    assert_eq!(repaired.recall_profile, Some(RecallProfile::HanPhraseV1));
+    assert_eq!(repaired.recall_profile, Some(RecallProfile::HanPhraseV2));
     assert!(!repaired.plain_repair_available);
     assert!(!repaired.plain_repair_checked);
     assert_eq!(

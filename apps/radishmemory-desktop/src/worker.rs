@@ -35,7 +35,8 @@ pub(crate) enum Command {
     CatalogPage(u64),
     SelectLineage(Identifier),
     SelectVersion(Identifier),
-    SelectResult(Identifier, Identifier, Identifier),
+    SelectResult(Identifier, Identifier, Identifier, Option<usize>),
+    OpenSearchSource(Identifier, usize),
     AddComparison(Identifier),
     RemoveComparison(Identifier),
     RefreshComparison,
@@ -402,7 +403,9 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
         }
         if matches!(
             command,
-            Command::AddComparison(_)
+            Command::SelectResult(..)
+                | Command::OpenSearchSource(..)
+                | Command::AddComparison(_)
                 | Command::RemoveComparison(_)
                 | Command::RefreshComparison
                 | Command::OpenComparisonSource(_)
@@ -547,7 +550,8 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
             Command::ChangeRecallProfile(target) => {
                 self.recall_profile = Some(self.controller()?.change_recall_profile(target)?);
                 snapshot.message = Some(match target {
-                    RecallProfile::HanPhraseV1 => "Chinese phrase search enabled. Earlier clients require the legacy search format and a compatible library.".into(),
+                    RecallProfile::HanPhraseV1 => "Chinese phrase search enabled for saved text.".into(),
+                    RecallProfile::HanPhraseV2 => "Search now matches source titles and saved text.".into(),
                     RecallProfile::LegacyUnicode61 => "Legacy search restored. Chinese short-term recall is limited again. Other library formats are unchanged.".into(),
                 });
             }
@@ -642,11 +646,23 @@ impl<P: LibraryProvider, F: Fn() -> P> Engine<P, F> {
             Command::CatalogPage(offset) => self.controller()?.show_catalog_page(offset)?,
             Command::SelectLineage(id) => self.controller()?.select_lineage(&id)?,
             Command::SelectVersion(id) => self.controller()?.select_source_version(&id)?,
-            Command::SelectResult(lineage, source, fragment) => {
-                if !self
-                    .controller()?
-                    .select_search_result(&lineage, &source, &fragment)?
+            Command::SelectResult(lineage, source, fragment, preview_start) => {
+                if !self.controller()?.select_search_result(
+                    &lineage,
+                    &source,
+                    &fragment,
+                    preview_start,
+                )? {
+                    snapshot.message = Some(SOURCE_CHANGED.into());
+                }
+            }
+            Command::OpenSearchSource(id, start) => {
+                if let Some((original, offset)) =
+                    self.controller()?.open_search_source(&id, start)?
                 {
+                    snapshot.original = Some(original);
+                    snapshot.original_offset = offset;
+                } else {
                     snapshot.message = Some(SOURCE_CHANGED.into());
                 }
             }

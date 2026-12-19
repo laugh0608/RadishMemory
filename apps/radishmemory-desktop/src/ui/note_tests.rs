@@ -3,7 +3,7 @@ use super::{
     *,
 };
 use crate::worker::tests::{Fixture, ok, ready};
-use radishmemory_application::{DeletionOverallStatus, FileExportRequest};
+use radishmemory_application::{DeletionOverallStatus, FileExportRequest, SourceMatchKind};
 use std::fs;
 
 fn painted(harness: &mut Harness) -> String {
@@ -183,13 +183,55 @@ fn notes_can_be_written_found_corrected_and_read_from_history_in_both_body_modes
             Command::OpenPlain
         }));
         assert_eq!(reopened.view.unwrap().selected_source_id(), Some(&new_id));
-        ok(engine.execute(Command::SelectVersion(base)));
+        ok(engine.execute(Command::SelectVersion(base.clone())));
         let historical = ok(engine.execute(Command::ReadOriginal { edit: false }));
-        assert_eq!(
-            historical.original.unwrap().params().content.as_str(),
-            previous
-        );
+        let prior = historical.original.as_ref().unwrap().params();
+        assert_eq!(prior.source_id, base);
+        assert_eq!(prior.content.as_str(), previous);
 
+        // A fresh window may be displaying history when the user searches again.
+        // The shared title must never bring back the superseded body.
+        let mut reopened_ui = Harness::new();
+        reopened_ui.results.send(historical).unwrap();
+        assert!(painted(&mut reopened_ui).contains("蓝色主题 cobalt"));
+        reopened_ui.app.search_query = "project cobalt".into();
+        reopened_ui.click("Search").drop_without_applying_deltas();
+        let old = ok(engine.execute(reopened_ui.commands.try_recv().unwrap()));
+        assert!(old.view.as_ref().unwrap().search_results().is_empty());
+        reopened_ui.results.send(old).unwrap();
+        assert!(!painted(&mut reopened_ui).contains("蓝色主题 cobalt"));
+
+        reopened_ui.app.search_query = "project crimson".into();
+        reopened_ui.click("Search").drop_without_applying_deltas();
+        let current = ok(engine.execute(reopened_ui.commands.try_recv().unwrap()));
+        let [hit] = current.view.as_ref().unwrap().search_results() else {
+            panic!("expected only the corrected note");
+        };
+        assert_eq!(hit.match_kind(), SourceMatchKind::TitleAndBody);
+        assert_eq!(hit.source_id(), &new_id);
+        let link = format!("Synthetic project · v2 · bytes 0..{}", corrected.len());
+        reopened_ui.results.send(current).unwrap();
+        reopened_ui.click(&link).drop_without_applying_deltas();
+        let selected = ok(engine.execute(reopened_ui.commands.try_recv().unwrap()));
+        assert_eq!(
+            selected.view.as_ref().unwrap().selected_source_id(),
+            Some(&new_id)
+        );
+        reopened_ui.results.send(selected).unwrap();
+        reopened_ui
+            .click("View original")
+            .drop_without_applying_deltas();
+        let original = ok(engine.execute(reopened_ui.commands.try_recv().unwrap()));
+        let params = original.original.as_ref().unwrap().params();
+        assert_eq!(params.source_id, new_id);
+        assert_eq!(params.content.as_str(), corrected);
+        reopened_ui.results.send(original).unwrap();
+        let text = painted(&mut reopened_ui);
+        assert!(text.contains("Original text") && text.contains(corrected));
+        assert!(!text.contains("蓝色主题 cobalt"));
+
+        // Preserve the historical selection for the lineage deletion check.
+        ok(engine.execute(Command::SelectVersion(base)));
         let deleted = ok(engine.execute(Command::Delete));
         assert_eq!(
             deleted.last_deletion.unwrap().params().overall_status,

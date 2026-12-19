@@ -168,7 +168,7 @@ P1-S03b 不新增持久化明文 staging；目录与对象替换、未知 envelo
 
 当前文本入口采用 whole-file fragment，FTS `content` 保存该片段的完整可读正文。因此这里的“FTS 未加密”可能意味着全文仍可从 SQLite 直接读取，不能简写为“只有少量元数据未加密”。ADR 0008 完成原始对象加密后，也不能从密文对象不可读推导这份派生正文已受保护。
 
-[ADR 0009](adr/0009-versioned-chinese-recall.md)新增的 `han_terms` / `word_terms` 与 profile 标记同样保存在 SQLite，汉字码点 token 可以还原字面信息，不构成加密或脱敏；精确 `content` 仍保留。显式升级 / 降级只重建派生格式，不扩大原始对象加密保证，也不证明历史数据库页、journal、导出或备份已擦除。
+[ADR 0009](adr/0009-versioned-chinese-recall.md#2026-12-13-新库默认与跨字段查询)定义的正文词项 `han_terms` / `word_terms`、V2 标题词项 `title_han_terms` / `title_word_terms` 和 profile 同样存于明文 SQLite。汉字码点 token 可还原字面信息，词项继承来源敏感度。普通建库和在空库中直接准备对象密钥均默认启用 V2，索引资料时会写入标题词项。已有库只有显式切换才改变检索格式。已有 V2 库的组合查询会扩大同一授权范围内的匹配集合，无需新增索引列。对象文件加密不覆盖这些明文派生数据，也不承诺擦除历史页、journal、导出或备份。
 
 保护效果应按攻击者取得对象目录、SQLite、备份或已解锁设备的不同情形分别说明。是否扩大静态加密范围仍需独立威胁模型与技术决策；移除 FTS content 副本也不能自动证明索引词项不泄露语义。
 

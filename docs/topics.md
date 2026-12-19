@@ -36,7 +36,7 @@ current 维护实际能力、跨专题顺位、未关闭问题和停止线；原
 | 资料库与安全存储 | [Keychain 有限诊断](evaluation/phase1-keychain-prompt-diagnostic-plan.md) | D01 / D02 / M01；客户端与原生验证协同 | 原冻结件与日期结果；M01 按 current 暂缓，不沿用旧授权或绕过摘要 |
 | 检索与上下文 | [版本化中文检索](implementation/phase1-chinese-recall.md)、[检索编排](architecture.md#7-retrieval-orchestrator)、[Context Compiler](architecture.md#8-memory-compiler) | ADR 0009、Q01 / Q04 / Q05 / Q06；模型外发协同 | 原 production 修复记录；相关来源标签、规模成本与可见切换独立验收 |
 | 记忆生命周期 | [状态机与确认](memory-model.md#状态机)、[时间与冲突](memory-model.md#时间与冲突)、[遗忘与删除](memory-model.md#遗忘与删除) | M0 / 阶段 2；跨设备传播属于阶段 4 协同 | [M0 场景](evaluation/m0-local-memory-loop.md)与阶段 2 原出口；runner 通过不代表完整控制台 |
-| 客户端体验 | [本地宿主](adr/0007-phase1-local-library-host.md)、[application 加密接入](implementation/phase1-source-vault-application.md)、[桌面加密宿主](implementation/phase1-source-vault-host.md) | P1-H02–H05 / P1-S04 宿主接线；存储主线提供契约 | 原 P1-HF01–HF12、原生宿主记录及 P1-S05；默认 v6 派生维护缺口单列 |
+| 客户端体验 | [本地宿主](adr/0007-phase1-local-library-host.md)、[搜索定位与原文阅读](implementation/phase1-chinese-recall.md#reading-position)、[手输与更正](adr/0010-phase1-desktop-text-entry.md#更正与查看)、[application 加密接入](implementation/phase1-source-vault-application.md)、[桌面加密宿主](implementation/phase1-source-vault-host.md) | P1-H02–H05 / P1-S04 宿主接线；存储主线提供契约 | 原 P1-HF01–HF12、原生宿主记录及 P1-S05；默认 v6 派生维护缺口单列 |
 | 客户端体验 | [中文显示](implementation/phase1-desktop-chinese-display.md) | 固定字体 / 中文窗口；检索不以字形通过代替召回 | [macOS 760×520 原生记录](evaluation/phase1-local-library-quality.md#macos-catalog-and-min-viewport)与[Debian ARM64 无窗口字体回归](implementation/phase1-desktop-chinese-display.md#debian-arm64-font) |
 | 同步与模型集成 | [端点与客户端连接](client-server-connection-plan.md)、[Mind 接入](radishmind-boundary.md) | 阶段 4 与阶段 3；ADR 0003 / 0004 保持原边界 | 原阶段出口与外发策略；零知识、Gateway 与服务选择不是现已交付事实 |
 | 交付、质量与评测 | [M0 合成评测](evaluation/m0-local-memory-loop.md)、[fixture 合同](evaluation/m0-fixture-contract.md) | M0 固定输入、操作与指标 | 原 runner 与 schema 证据，不更改样本 / 评分或用 production 输出反推期望 |
@@ -53,7 +53,7 @@ current 维护实际能力、跨专题顺位、未关闭问题和停止线；原
 | 1. 已迁移库启动引导 | 客户端体验；存储提供只读格式 / 迁移资格 | [有限批次](evaluation/phase1-local-library-quality.md#finite-desktop-closeout)；先区分 v6、未完成迁移、已完成受支持格式与损坏 / 未知，保持显式 key 调用和失败关闭 |
 | 2. 用户路径与必要质量 | 客户端体验；检索、存储与质量协同 | 原 Q01 / Q02 / Q03 / Q05 / Q06、[原生尺寸与旧格式](evaluation/phase1-recall-native-acceptance.md)及[Source Vault 整合清单](evaluation/phase1-local-library-quality.md#source-vault-closeout)；已有结果按原批次复用，必要缺口不因有限范围而免除 |
 | 3. 本批性能边界 | 检索与上下文；质量和存储协同 | [Q04 有限规模评审](evaluation/phase1-local-library-scale.md#finite-scale-review)；代表输入与预算先定，100 来源成本与 201 条功能不互换，后续规模按支持目标启动 |
-| 4. 技术后价值复核 | 交付、质量与评测；客户端与产品协同 | [有限出口](evaluation/phase1-local-library-quality.md#finite-desktop-closeout)、[产品价值场景](product-scope.md#首个价值验证场景)与[海棠观测短间隔找回复核](evaluation/phase1-long-project-value-review.md) |
+| 4. 技术后价值复核 | 交付、质量与评测；客户端与产品协同 | [有限出口](evaluation/phase1-local-library-quality.md#finite-desktop-closeout)、[产品价值场景](product-scope.md#首个价值验证场景)与[长期项目用户复核](evaluation/phase1-long-project-value-review.md) |
 | 5. 平台后置与独立暂停 | 相应平台 / 存储专题；质量协同 | Windows / Linux 原[平台计划](evaluation/phase1-windows-linux-provider-gui-plan.md)、完整 P1-S05 与原合同继续开放；M01 沿[诊断计划](evaluation/phase1-keychain-prompt-diagnostic-plan.md)暂停，恢复需重新核对身份和冻结范围 |
 
 ## 后续能力与维护

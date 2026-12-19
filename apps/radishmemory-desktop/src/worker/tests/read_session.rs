@@ -36,6 +36,180 @@ fn encrypted_capture_refresh_reads_only_the_committed_lineage() {
     assert_eq!(counts, [4, 5, 4, 5]);
 }
 
+#[test]
+fn encrypted_title_search_round_trip_counts_each_authenticated_action() {
+    use RecallProfile::{HanPhraseV1, HanPhraseV2};
+    const BODY: &str = "照片文件名写上区域和方向。现场复核当天按这个约定归档。\n";
+    let fixture = Fixture::new();
+    let mut setup = fixture.engine();
+    ready(&mut setup);
+    let saved = ok(setup.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("霁川信标现场拍照约定").unwrap()),
+        BODY.into(),
+    )));
+    let source = saved.view.unwrap().selected_source_id().unwrap().clone();
+    ok(setup.execute(Command::ChangeRecallProfile(HanPhraseV1)));
+    drop(setup);
+
+    let mut engine = fixture.engine();
+    let mut run = |command, expected| {
+        let before = fixture.provider.key_loads();
+        let result = ok(engine.execute(command));
+        assert!(result.refresh_error.is_none());
+        assert_eq!(fixture.provider.key_loads() - before, expected);
+        result
+    };
+    let search = || Command::Search("信标 文件名".into());
+    assert!(run(Command::StartLibrary, 0).view.is_none());
+    assert_eq!(
+        run(Command::OpenEncrypted, 2).recall_profile,
+        Some(HanPhraseV1)
+    );
+    assert!(run(search(), 1).view.unwrap().search_results().is_empty());
+    let enabled = run(Command::ChangeRecallProfile(HanPhraseV2), 3);
+    assert_eq!(enabled.recall_profile, Some(HanPhraseV2));
+    assert_eq!(enabled.view.unwrap().selected_source_id(), Some(&source));
+    let results = run(search(), 1).view.unwrap();
+    let [hit] = results.search_results() else {
+        panic!("expected a single combined hit");
+    };
+    assert_eq!(hit.match_kind(), SourceMatchKind::TitleAndBody);
+    assert_eq!(hit.source_id(), &source);
+    let selected = run(
+        Command::SelectResult(
+            hit.lineage_id().clone(),
+            source.clone(),
+            hit.fragment_id().clone(),
+            None,
+        ),
+        1,
+    )
+    .view
+    .unwrap();
+    let excerpt = selected.selected_excerpt().unwrap();
+    assert_eq!(excerpt.result.source_id(), &source);
+    assert_eq!(excerpt.byte_start as usize, BODY.find("文件名").unwrap());
+    assert_eq!(excerpt.text, &BODY[excerpt.byte_start as usize..]);
+    let opened = run(
+        Command::OpenSearchSource(hit.fragment_id().clone(), excerpt.start),
+        1,
+    );
+    assert_eq!(opened.original_offset, BODY.find("文件名").unwrap());
+    let original = opened.original.unwrap();
+    assert_eq!(original.params().source_id, source);
+    assert_eq!(original.params().content.as_str(), BODY);
+    let restored = run(Command::ChangeRecallProfile(HanPhraseV1), 3);
+    assert_eq!(restored.recall_profile, Some(HanPhraseV1));
+    assert!(restored.view.unwrap().search_results().is_empty());
+    assert!(run(search(), 1).view.unwrap().search_results().is_empty());
+    assert_eq!(fixture.provider.key_creations(), 1);
+}
+
+#[test]
+fn preview_line_requires_a_visible_hit_and_revalidates_it_before_delivery() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ready(&mut engine);
+    let prefix = "普通行\r\n";
+    let text = format!("{prefix}🌉东门集合");
+    ok(engine.execute(Command::SaveNote(
+        NoteFormat::Text,
+        Some(NonEmptyText::new("值班表").unwrap()),
+        text.clone(),
+    )));
+    for (query, start) in [
+        ("集合", 0),                          // visible, but not a hit
+        ("集合", prefix.len() + 1),           // inside a UTF-8 character
+        ("集合", text.find("集合").unwrap()), // inside the line
+        ("集合", usize::MAX),
+        ("值班表", 0), // title only
+    ] {
+        ok(engine.execute(Command::Refresh));
+        let view = ok(engine.execute(Command::Search(query.into())))
+            .view
+            .unwrap();
+        let hit = &view.search_results()[0];
+        let loads = fixture.provider.key_loads();
+        let failed = engine.execute(Command::SelectResult(
+            hit.lineage_id().clone(),
+            hit.source_id().clone(),
+            hit.fragment_id().clone(),
+            Some(start),
+        ));
+        assert_eq!(
+            failed.error.unwrap().reason(),
+            DesktopErrorReason::SelectionInvalid
+        );
+        assert!(failed.view.is_none() && failed.original.is_none());
+        assert_eq!(fixture.provider.key_loads(), loads);
+    }
+    ok(engine.execute(Command::Refresh));
+    let view = ok(engine.execute(Command::Search("集合".into())))
+        .view
+        .unwrap();
+    let hit = &view.search_results()[0];
+    let loads = fixture.provider.key_loads();
+    fixture
+        .provider
+        .fail_on_key_load_with(loads + 1, SourceVaultErrorCode::KeyStoreDenied);
+    let select = || {
+        Command::SelectResult(
+            hit.lineage_id().clone(),
+            hit.source_id().clone(),
+            hit.fragment_id().clone(),
+            Some(prefix.len()),
+        )
+    };
+    let denied = engine.execute(select());
+    assert_eq!(
+        denied
+            .error
+            .unwrap()
+            .application_failure()
+            .unwrap()
+            .vault_code(),
+        Some(SourceVaultErrorCode::KeyStoreDenied)
+    );
+    assert!(denied.original.is_none() && denied.view.is_none() && denied.recall_profile.is_none());
+    let stale = engine.execute(select());
+    assert!(stale.error.is_some() && stale.view.is_none());
+    assert_eq!(fixture.provider.key_loads(), loads + 1);
+}
+
+#[test]
+fn search_source_rejects_another_fragment_and_invalid_utf8_positions() {
+    let fixture = Fixture::new();
+    let mut engine = fixture.engine();
+    ok(engine.execute(Command::OpenPlain));
+    for text in ["东门集合", "西门集合"] {
+        ok(engine.execute(Command::SaveNote(NoteFormat::Text, None, text.into())));
+    }
+    for start in [0, 1, "东门集合".len(), usize::MAX] {
+        ok(engine.execute(Command::Refresh));
+        let results = ok(engine.execute(Command::Search("集合".into())))
+            .view
+            .unwrap();
+        let [first, other] = results.search_results() else {
+            panic!("expected two distinct sources");
+        };
+        ok(engine.execute(Command::SelectResult(
+            first.lineage_id().clone(),
+            first.source_id().clone(),
+            first.fragment_id().clone(),
+            None,
+        )));
+        let hit = if start == 0 { other } else { first };
+        let result = engine.execute(Command::OpenSearchSource(hit.fragment_id().clone(), start));
+        assert_eq!(
+            result.error.unwrap().reason(),
+            DesktopErrorReason::SelectionInvalid
+        );
+        assert!(result.view.is_none() && result.original.is_none());
+        assert_eq!(result.original_offset, 0);
+    }
+}
+
 fn assert_rejected(snapshot: Snapshot, code: SourceVaultErrorCode) {
     assert_eq!(
         snapshot

@@ -20,6 +20,7 @@ type Result<T> = std::result::Result<T, VaultMaintenanceError>;
 pub struct ResolvedSourceSearchHit {
     pub fragment: Box<SourceFragment>,
     pub source: SourceArtifact,
+    pub match_kind: radishmemory_sqlite::SourceMatchKind,
 }
 
 /// Holds the existing key and an exclusive database session until dropped.
@@ -201,22 +202,24 @@ impl LibraryReader<'_> {
         self.read_with_check(
             namespace,
             |view| {
-                let hits = view.search(request)?;
+                let hits = view.search_source_matches(request)?;
                 let _cost = radishmemory_sqlite::read_cost::span(
                     radishmemory_sqlite::read_cost::Stage::ResultResolution,
                 );
                 let mut resolved = Vec::with_capacity(hits.len());
                 for hit in hits {
-                    let LocalSearchHit::SourceFragment(fragment) = hit else {
-                        continue;
-                    };
+                    let fragment = hit.fragment;
                     let Some(source) =
                         view.load_source_artifact(namespace, &fragment.params().source_id)?
                     else {
                         // Preserve the release check before reporting a missing hit.
                         return Ok(None);
                     };
-                    resolved.push(ResolvedSourceSearchHit { fragment, source });
+                    resolved.push(ResolvedSourceSearchHit {
+                        fragment,
+                        source,
+                        match_kind: hit.match_kind,
+                    });
                 }
                 Ok(Some(resolved))
             },

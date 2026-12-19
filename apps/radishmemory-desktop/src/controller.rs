@@ -1,5 +1,7 @@
 mod question;
+mod search_preview;
 pub(crate) use question::{QUESTION_INPUT_LIMIT, QuestionInput, QuestionState, QuestionView};
+pub(crate) use search_preview::SearchPreview;
 
 use radishmemory_application::{
     ApplicationRuntime, DeletionEvidence, FileCaptureReceipt, FileExportReceipt, FileExportRequest,
@@ -39,6 +41,7 @@ pub struct LibraryView {
     versions: Vec<SourceVersionSummary>,
     selected_source_id: Option<Identifier>,
     search_results: Vec<SourceSearchResult>,
+    search_previews: Vec<SearchPreview>,
     submitted_query: String,
     submitted_filters: SourceSearchFilters,
     selected_fragment: Option<SelectedFragment>,
@@ -50,15 +53,25 @@ pub struct LibraryView {
 struct SelectedFragment {
     result_index: usize,
     start: usize,
+    preview_start: Option<usize>,
 }
 
 pub(crate) struct FragmentExcerpt<'a> {
+    query: &'a str,
     pub(crate) result: &'a SourceSearchResult,
     pub(crate) text: &'a str,
+    pub(crate) start: usize,
+    pub(crate) at_preview_line: bool,
     pub(crate) byte_start: u64,
     pub(crate) byte_end: u64,
     pub(crate) previous: Option<usize>,
     pub(crate) next: Option<usize>,
+}
+
+impl FragmentExcerpt<'_> {
+    pub(crate) fn matches(&self, text: &str) -> Vec<std::ops::Range<usize>> {
+        search_preview::excerpt_matches(self.query, text)
+    }
 }
 
 impl<R, P: radishmemory_source_vault::LibraryProvider> LibraryController<R, P>
@@ -206,6 +219,7 @@ where
         lineage_id: &Identifier,
         source_id: &Identifier,
         fragment_id: &Identifier,
+        preview_start: Option<usize>,
     ) -> Result<bool, DesktopError> {
         self.require_no_original()?;
         let result_index = self
@@ -217,6 +231,57 @@ where
                     && result.fragment_id() == fragment_id
             })
             .ok_or_else(selection_invalid)?;
+        // A preview link may only name a displayed hit from this submitted search.
+        // Never treat a UI offset as an arbitrary range in a newer source.
+        let start = match preview_start {
+            None => self.view.result_start(result_index),
+            Some(start)
+                if !self.search_results[result_index].title_only()
+                    && self.search_previews[result_index].has_hit_line(start) =>
+            {
+                start
+            }
+            Some(_) => return Err(selection_invalid()),
+        };
+        let Some(evidence) = self.resolve_search_result(result_index)? else {
+            return Ok(false);
+        };
+        self.apply_selection(lineage_id, Some(source_id), evidence.versions)?;
+        self.view.selected_fragment = Some(SelectedFragment {
+            result_index,
+            start,
+            preview_start,
+        });
+        Ok(true)
+    }
+
+    pub(crate) fn open_search_source(
+        &mut self,
+        fragment_id: &Identifier,
+        start: usize,
+    ) -> Result<Option<(SourceArtifact, usize)>, DesktopError> {
+        self.require_no_original()?;
+        // Paging only changes the UI's snapshot. Bind its offset to the worker's selection.
+        let selected = self.view.selected_fragment.ok_or_else(selection_invalid)?;
+        let result = &self.view.search_results[selected.result_index];
+        if result.fragment_id() != fragment_id
+            || Some(result.source_id()) != self.view.selected_source_id()
+        {
+            return Err(selection_invalid());
+        }
+        let Some(evidence) = self.resolve_search_result(selected.result_index)? else {
+            return Ok(None);
+        };
+        let opened = self.select_citation_evidence(evidence, start)?;
+        // Only this entry point carries the verified search context into the reader.
+        self.view.selected_fragment = Some(SelectedFragment { start, ..selected });
+        Ok(Some(opened))
+    }
+
+    fn resolve_search_result(
+        &mut self,
+        result_index: usize,
+    ) -> Result<Option<SourceCitationEvidence>, DesktopError> {
         let result = &self.view.search_results[result_index];
         let evidence = self
             .library
@@ -225,25 +290,14 @@ where
             .into_iter()
             .next()
             .flatten();
-        let Some(evidence) = evidence.filter(citation_is_current) else {
-            self.refresh_changed_sources(Some(lineage_id))?;
-            return Ok(false);
-        };
-        // Literal positioning is a navigation aid. MATCH may find text by
-        // normalization or separate query terms, so the whole fragment stays browsable.
-        let start = evidence
-            .result
-            .content()
-            .as_str()
-            .find(self.view.submitted_query.trim())
-            .unwrap_or(0);
-        self.apply_selection(lineage_id, Some(source_id), evidence.versions)?;
-        self.view.search_results[result_index] = evidence.result;
-        self.view.selected_fragment = Some(SelectedFragment {
-            result_index,
-            start,
-        });
-        Ok(true)
+        // Preserve the query's match kind once the citation and its title are revalidated.
+        let evidence = evidence
+            .filter(|entry| citation_is_current(entry) && entry.result.title() == result.title());
+        if evidence.is_none() {
+            let lineage = result.lineage_id().clone();
+            self.refresh_changed_sources(Some(&lineage))?;
+        }
+        Ok(evidence)
     }
 
     pub(crate) fn add_to_comparison(
@@ -259,19 +313,15 @@ where
         {
             return Err(selection_invalid());
         }
-        let result = self
+        let index = self
             .view
             .search_results
             .iter()
-            .find(|result| result.fragment_id() == fragment_id)
+            .position(|result| result.fragment_id() == fragment_id)
             .ok_or_else(selection_invalid)?;
         self.comparison.push(ComparisonSelection {
-            citation: result.citation().clone(),
-            start: result
-                .content()
-                .as_str()
-                .find(self.view.submitted_query.trim())
-                .unwrap_or(0),
+            citation: self.view.search_results[index].citation().clone(),
+            start: self.view.result_start(index),
         });
         if let Err(error) = self.refresh_comparison() {
             self.comparison.pop();
@@ -350,8 +400,14 @@ where
         evidence: SourceCitationEvidence,
         start: usize,
     ) -> Result<(SourceArtifact, usize), DesktopError> {
-        let offset =
-            usize::try_from(evidence.result.byte_start()).map_err(|_| selection_invalid())? + start;
+        let fragment = evidence.result.content().as_str();
+        if start >= fragment.len() || !fragment.is_char_boundary(start) {
+            return Err(selection_invalid());
+        }
+        let offset = usize::try_from(evidence.result.byte_start())
+            .ok()
+            .and_then(|base| base.checked_add(start))
+            .ok_or_else(selection_invalid)?;
         self.view.selected_lineage_id = Some(evidence.result.lineage_id().clone());
         self.view.selected_source_id = Some(evidence.result.source_id().clone());
         self.view.versions = evidence.versions;
@@ -528,6 +584,7 @@ where
                 filters,
             )
             .map_err(|source| DesktopError::application(&source))?;
+        self.view.search_previews = search_preview::previews(query, &self.view.search_results);
         self.view.submitted_query.push_str(query);
         self.view.submitted_filters = filters;
         Ok(())
@@ -637,8 +694,31 @@ impl LibraryView {
         &self.search_results
     }
 
+    pub(crate) fn search_previews(
+        &self,
+    ) -> impl Iterator<Item = (&SourceSearchResult, &SearchPreview)> {
+        self.search_results.iter().zip(&self.search_previews)
+    }
+
+    // Literal positioning is only a navigation aid. A normalized match may
+    // have no literal byte position, so the whole fragment stays browsable.
+    fn result_start(&self, index: usize) -> usize {
+        let result = &self.search_results[index];
+        if result.title_only() {
+            return 0;
+        }
+        let preview = &self.search_previews[index];
+        result
+            .content()
+            .as_str()
+            .find(self.submitted_query.trim())
+            .or_else(|| preview.first_body_match())
+            .unwrap_or(0)
+    }
+
     pub(crate) fn clear_search_results(&mut self) {
         self.search_results.clear();
+        self.search_previews.clear();
         self.submitted_query.clear();
         self.submitted_filters = SourceSearchFilters::default();
         self.selected_fragment = None;
@@ -679,13 +759,17 @@ impl LibraryView {
         let SelectedFragment {
             result_index,
             start,
+            preview_start,
         } = self.selected_fragment?;
         let result = &self.search_results[result_index];
         let content = result.content().as_str();
         let (text, previous, next) = text_excerpt(content, start);
         Some(FragmentExcerpt {
+            query: &self.submitted_query,
             result,
             text,
+            start,
+            at_preview_line: preview_start == Some(start),
             byte_start: result.byte_start() + start as u64,
             byte_end: result.byte_start() + (start + text.len()) as u64,
             previous,
@@ -726,12 +810,7 @@ impl LibraryView {
 }
 
 pub(crate) fn text_excerpt(content: &str, start: usize) -> (&str, Option<usize>, Option<usize>) {
-    let remaining = &content[start..];
-    let len = remaining
-        .char_indices()
-        .nth(EXCERPT_CHARACTERS)
-        .map_or(remaining.len(), |(offset, _)| offset);
-    let end = start + len;
+    let end = search_preview::window(content, start).end;
     let previous = (start > 0).then(|| {
         content[..start]
             .char_indices()

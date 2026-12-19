@@ -38,8 +38,9 @@
 23. [ADR 0008：阶段 1 加密内容寻址 Source Vault](adr/0008-phase1-encrypted-source-vault.md)：原始对象认证加密、内容地址、密钥边界、SQLite 协调、迁移、删除与合成验收。
 24. [ADR 0009：版本化中文检索](adr/0009-versioned-chinese-recall.md)：冻结字符规则、显式派生索引升级、旧客户端拒绝与降级边界。
 25. [ADR 0010：阶段 1 桌面手输资料](adr/0010-phase1-desktop-text-entry.md)：应用内保存、来源绑定、正文更正和历史查阅。
-25. [Phase 1 加密 Source Vault 依赖与密码套件评审](implementation/phase1-encrypted-source-vault-dependency-review.md)：XChaCha20-Poly1305 / STREAM、DEK wrap、系统随机、secret memory、三平台 key provider 与实现前供应链门禁。
-26. [Phase 1 Source Vault portable crypto 落地记录](implementation/phase1-source-vault-portable-crypto.md)：P1-S03a package、向量、负向测试、三目标依赖图、许可证 / notices 与 advisory 证据。
+    - [桌面检索与长文阅读](implementation/phase1-chinese-recall.md#reading-position)说明如何从搜索结果定位到正文、核对原文和处理失效引用。实际使用反馈见[长期项目用户复核](evaluation/phase1-long-project-value-review.md)。
+26. [Phase 1 加密 Source Vault 依赖与密码套件评审](implementation/phase1-encrypted-source-vault-dependency-review.md)：XChaCha20-Poly1305 / STREAM、DEK wrap、系统随机、secret memory、三平台 key provider 与实现前供应链门禁。
+27. [Phase 1 Source Vault portable crypto 落地记录](implementation/phase1-source-vault-portable-crypto.md)：P1-S03a package、向量、负向测试、三目标依赖图、许可证 / notices 与 advisory 证据。
     - [Phase 1 Source Vault filesystem adapter 落地记录](implementation/phase1-source-vault-filesystem.md)：P1-S03b envelope、目录 capability、不可覆盖发布、认证回读、attempt 状态与平台证据限制。
     - [Phase 1 Source Vault key provider 落地记录](implementation/phase1-source-vault-key-provider.md)：精确平台依赖、严格读取、私有 bootstrap 编排与真实密钥库分批验收边界。
     - [Phase 1 Source Vault 密钥初始化协调](implementation/phase1-source-vault-key-bootstrap.md)：P1-S04a SQLite 事务资格、v7 维护 checkpoint、并发、提交失败与恢复限制。
@@ -53,9 +54,15 @@
     - [加密资料库读取切片](implementation/phase1-source-vault-reader.md)：认证读取会话、目录 / 检索复用、精确导出衔接与宿主接入限制。
     - [Phase 1 Source Vault inventory reconciliation](implementation/phase1-source-vault-reconciliation.md)：独立 inventory 核对、pending 状态报告、committed staging link 清理与失败关闭边界。
     - [Phase 1 Source Vault 加密 capture 协调](implementation/phase1-source-vault-capture.md)：v9 请求绑定、原子提交、认证回读、幂等恢复与剩余协调范围。
-27. [参考系统与研究问题](references.md)：可借鉴的公开实现和需要自行验证的问题。
+28. [参考系统与研究问题](references.md)：可借鉴的公开实现和需要自行验证的问题。
 
 ## 质量与历史记录
+
+- [2026-12-14 桌面长文找回与定位日终记录](status/2026-12-14-desktop-search-closeout.md)对照五组提交和七轮原生复验，区分结果预览、正文定位、打开原文和进入编辑的行为。
+
+- [2026-12-13 桌面检索与用户复核日终记录](status/2026-12-13-desktop-search-closeout.md)对照四笔代码提交与各次测试构建，汇总组合检索、键盘回源、加密库切换及自行保存与更正的证据。
+
+- [2026-12-10 桌面检索日终记录](status/2026-12-10-desktop-search-closeout.md)汇总隔夜找回、标题检索、Q04 性能复测、Q06 回源及代码与文档核对。
 
 - [2026-12-05 桌面资料库验收与平台复核](status/2026-12-05-desktop-closeout.md)记录近期代码审阅、macOS 有限技术验收、海棠观测用户复核和 Debian 中文字体证据。
 

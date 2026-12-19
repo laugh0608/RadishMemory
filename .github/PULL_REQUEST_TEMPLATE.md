@@ -66,6 +66,8 @@
 只填写实际执行过的命令及结果；未执行的验证放在“未验证、风险与回滚”。
 
 ```text
+python3 -B scripts/check-repo.py --docs-only
+python3 -B scripts/check-repo.py
 ./scripts/check-repo.sh
 pwsh ./scripts/check-repo.ps1
 ```

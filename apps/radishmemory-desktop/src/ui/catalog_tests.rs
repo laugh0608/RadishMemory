@@ -156,7 +156,7 @@ fn exercise_catalog(encrypted: bool) {
         .fragment_id()
         .clone();
     let select_old =
-        || Command::SelectResult(lineage.clone(), source.clone(), old_fragment.clone());
+        || Command::SelectResult(lineage.clone(), source.clone(), old_fragment.clone(), None);
     let other_selected = ok(other.execute(select_old())).view.unwrap();
     assert!(other_selected.selected_lineage().is_none());
     assert_eq!(
@@ -209,6 +209,7 @@ fn exercise_catalog(encrypted: bool) {
         lineage.clone(),
         revised_source.clone(),
         results[0].fragment_id().clone(),
+        None,
     )));
     let view = selected.view.as_ref().unwrap();
     assert_eq!(view.catalog_offset(), 200);

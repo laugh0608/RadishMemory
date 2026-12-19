@@ -30,7 +30,7 @@
 
 **2026-12-05 macOS 文本资料库有限技术验收通过。** 12 月 3 日逐项复核所余的刷新拒绝场景已取得原生证据。完整 Q 跨平台范围、P1-S05 和阶段 1 扩展验收仍开放。[逐项复核](phase1-encrypted-refresh-native.md#macos-finite-exit-review) · [最后一项原生结果](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)
 
-[海棠观测用户复核](phase1-long-project-value-review.md)已完成一次短间隔的实际找回与更正。删除前后的旧词查询、历史 v1 和独立重开后的归档对照已核实。参与者暂未提出下一项使用缺口，暂缓选择新能力。使用合成或有明确授权的材料，不自动开放真实资料、外部试用或模型。摘录式 mock 的成功只支撑证据链，不证明自然语言回答或完整长期记忆。
+[海棠观测用户复核](phase1-long-project-value-review.md#2026-12-05-隔时找回更正与删除结果)已完成一次短间隔的实际找回与更正。删除前后的旧词查询、历史 v1 和独立重开后的归档对照已核实。[云帆剧社隔日复核](phase1-long-project-value-review.md#2026-12-14-云帆剧社隔日找回)中，参与者从两条短结果读出更正后的决定和独立清单，未误用历史安排。[栖湾自然馆长文复核](phase1-long-project-value-review.md#2026-12-14-栖湾自然馆长文找回)中，参与者经提示翻到下一段后读出正确安排。旧版[从后段摘录打开原文](phase1-long-project-value-review.md#long-note-position)会回到开头。新版的[双入口离屏回归](phase1-long-project-value-review.md#long-note-resume)已验证保留段首位置及更正或读取被拒时撤下旧内容。[棠溪手作节复验](phase1-long-project-value-review.md#2026-12-14-棠溪手作节长文复验)中，参与者自行找到后段，观察者确认原文保留段首位置。[澄江风筝节](phase1-long-project-value-review.md#2026-12-14-澄江风筝节来源辨认)中，参与者从两个营地的记录中选对来源，注意到正文高亮，未留意打开提示。[望川观星夜](phase1-long-project-value-review.md#2026-12-14-望川观星夜等长结果复验)中，参与者根据高亮词的上下文区分两份等长记录，从结果页读出三项安排，随后报对所选记录的标题和版本。[行首截断修复](phase1-long-project-value-review.md#preview-line-prefix)的单站名查询仅有离线证据。[清漪版画节](phase1-long-project-value-review.md#2026-12-14-清漪版画节正文补充条件复验)复验中，参与者从第二条结果找到现行 v2 的补充条件。观察者重试后打开同一段原文。随后加入的[命中行定位](phase1-long-project-value-review.md#preview-line-jump-review)已通过三组长度的离屏复验。[桐湖陶艺节](phase1-long-project-value-review.md#preview-line-jump-native)在 macOS 合成明文库中验证了直接定位后段、核对相邻条件和原文位置。使用合成或有明确授权的材料，不自动开放真实资料、外部试用或模型。摘录式 mock 的成功只支撑证据链，不证明自然语言回答或完整长期记忆。
 
 <a id="desktop-startup-guide"></a>
 
@@ -122,7 +122,7 @@ A 无 Keychain 操作。B 仅对绑定合成账户执行一次属性预检、一
 
 随后通过工具栏的 `Refresh` 按钮检查松开鼠标的当帧。修复前，该帧仍画出旧原文，若 worker 恰在命令派发时断开，报错后仍能看到旧原文。修复后，从按钮激活帧起，原文、搜索摘录、资料标题和来源标识均已撤下。命令未送达时，界面显示 `WorkerStopped`，保持资料视图关闭，凭据读取增量为零。此项使用无窗口生产界面与合成凭据。
 
-日常开发与故障回归使用合成凭据。真实 Keychain 只留给必须观察 macOS 行为的验收。A 单临时包装已在回源后的一次刷新定位真实钥匙串读取。所有者允许后刷新成功。另一次独立复验中，所有者拒绝后窗口返回 `ListSources … KeyStoreCancelled`，旧正文和资料视图保持关闭。[拒绝结果](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [A 单窗口证据](phase1-encrypted-refresh-native.md#bundled-a-refresh-result)。以上次数统计应用调用，此前在一次系统调用中已观察到连续两次提示。[归因与复验条件](phase1-encrypted-refresh-native.md#refresh-prompt-retest-gate) · [原生提示诊断记录](phase1-keychain-prompt-diagnostic-plan.md#2026-10-18-d02-首对同区间与拒绝收尾)
+日常开发与故障回归使用合成凭据。真实 Keychain 只留给必须观察 macOS 行为的验收。A 单临时包装已在回源后的一次刷新定位真实钥匙串读取。所有者允许后刷新成功。另一次独立复验中，所有者拒绝后窗口返回 `ListSources … KeyStoreCancelled`，旧正文和资料视图保持关闭。[拒绝结果](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [A 单窗口证据](phase1-encrypted-refresh-native.md#bundled-a-refresh-result)。以上次数统计应用调用，此前在一次系统调用中已观察到连续两次提示。[归因与复验条件](phase1-encrypted-refresh-native.md#refresh-prompt-retest-gate) · [原生提示诊断记录](phase1-keychain-prompt-diagnostic-plan.md#2026-10-18-d02-首对同区间与拒绝收尾)。12 月 13 日的[加密库检索切换](phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)另行验证确认当帧撤下旧资料、分步加载次数及提交前后的失败恢复。
 
 当日首次单窗未取得打开动作记录。随后用同一原生按钮在两个独立副本上对照。持锁时返回 SQLite 错误码 5，凭据读取为零。无锁时所有者报告选择「允许」，入口与交付前各两次凭据查询全部成功，界面显示原活动来源。两份副本关闭后均与封存件一致。[首次观察与合成回归](../implementation/phase1-source-vault-host.md#populated-open-observation)、[持锁对照](../implementation/phase1-source-vault-host.md#populated-open-lock-control)、[无锁打开结果](../implementation/phase1-source-vault-host.md#populated-open-unlocked) 12 月 2 日分步复验中，有资料库打开时取消钥匙串提示后显示 `KeyStoreCancelled`，资料未显示。同日用新合成凭据完成了原生回源和单次正常刷新，原文收起且来源保留。12 月 3 日独立重开读回同一 66 字节原文，关窗后库文件摘要保持。12 月 5 日另用 A 单 v11 副本验证了回源后拒绝单次刷新的资料撤回。[刷新拒绝](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [打开取消](phase1-encrypted-refresh-native.md#native-open-cancelled) · [原生正常刷新](phase1-encrypted-refresh-native.md#fresh-slot-native-result) · [独立重开](phase1-encrypted-refresh-native.md#fresh-slot-reopen-result)
 
@@ -230,7 +230,7 @@ Q01 至 Q06 优先作为现有文本产品的质量闭环；Q07 必须等待对�
 ## 2026-10-01 局部进展（未关闭 Q03 / Q06 / Q07）
 
 - Q03：application 的 location 已支持加密库因派生漂移打不开后的显式核对 / 重建，并有损坏注入合成测试；desktop worker 在打开失败后保留同一目录 / profile 的维护通道，当前宿主定向测试使用 key 访问失败验证可到达性。两层证据不能替代真实 GUI 上“损坏库重启 → 明确维护 → 修复 → 重开”的完整验收；默认 v6 打开失败后的对应入口仍未修复。
-- Q06：`6a413f8` 将提交结果与后续目录 / 恢复检查错误分开；目录刷新清空旧搜索结果，读取失败隐藏旧 UI 快照，原请求重试不重新读取原件。正文第 400 字符后的实际命中定位、跨页结果选择及完整 GUI 错误交互仍待验证，不据此关闭 R06。
+- Q06：`6a413f8` 将提交结果与后续目录 / 恢复检查错误分开；目录刷新清空旧搜索结果，读取失败隐藏旧 UI 快照，原请求重试不重新读取原件。该批未验证第 400 字符后的命中定位、跨页选择及完整 GUI 错误交互。后续定位与页外选择见[验收范围](#finite-desktop-closeout)。
 - Q07：显式加密桌面入口已接线，FTS 的完整正文仍为明文；缺 key、错误分类、原快照恢复等具备合成覆盖。真实系统凭据、取消 / 锁定、原生诊断及 GUI 仍未验收。实现与证据见[宿主记录](../implementation/phase1-source-vault-host.md)。
 
 Q01 / Q02 / Q04 / Q05 / Q08 不因这批接线而关闭。后续按当前状态安排原生验收与产品质量闭环，保留既有指标和关闭条件。
@@ -349,9 +349,9 @@ macOS ARM64 的两项 headless 回归各由正式 application API 写入 201 个
 
 ## 2026-11-08 Q06 正文后段回源与旧结果撤回
 
-基于 `e06d3ba` 的正式桌面入口，已复现搜索命中正文第 400 个字符后的查询词，点击结果可以选中正确版本，但界面只能看到正文开头。现在搜索链接按 lineage、source 和 fragment ID 打开已返回的原文片段，显示对应版本及当前摘录的 UTF-8 字节范围。摘录每次最多 400 个 Unicode 字符，可向前、向后浏览。存在已提交查询的字面文本时从该处开始；Unicode61 等价匹配或多项查询没有字面文本时从片段开头开始。字面导航与索引分词独立，正文、canonical citation 和召回规则沿用既有契约。
+基于 `e06d3ba` 的正式桌面入口，已复现搜索命中正文第 400 个字符后的查询词，点击结果可以选中正确版本，但界面只能看到正文开头。当时修复后的搜索链接按 lineage、source 和 fragment ID 打开已返回的原文片段，显示对应版本及当前摘录的 UTF-8 字节范围。摘录每次最多 400 个 Unicode 字符，可向前、向后浏览。存在已提交查询的字面文本时从该处开始；Unicode61 等价匹配或多项查询没有字面文本时从片段开头开始。字面导航与索引分词独立，正文、canonical citation 和召回规则沿用既有契约。
 
-桌面接收更新或删除等写入命令后立即撤下已展示的搜索结果与片段。成功后使用 worker 返回的刷新视图，保留搜索框供用户重新检索。已失效的 citation 无法重新选中，界面提示 Refresh 后重新搜索。
+当时的桌面收到更新或删除命令即撤下搜索结果和片段，成功后保留搜索框。旧引用失效时提示刷新。后续实现已支持[自动重查和撤回旧结果](phase1-chinese-retrieval-baseline.md#2026-12-10-q06-标题命中回源与旧结果撤回)。12 月 14 日起，点击命中行可直接定位，打开原文保留当前段首。点击结果标题和加入对照仍共用默认定位规则。[现行 Q06 验证范围](phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)
 
 macOS ARM64 无窗口回归各覆盖默认 v6 和显式加密入口。用含 BOM / CRLF 的两版本合成 Markdown 核对第 400 字符后的中文命中、原文与 UTF-8 字节范围、编辑未提交搜索词时仍按已提交词定位、前后翻阅，以及 `CAFE` 命中 `café` 后翻页看到原文。通过正式 worker 更新与删除，核对等待期间和结果交付后旧正文均撤下、旧词从普通召回消失、新查询指向 v2、完成删除后新词也不再命中，以及失效 citation 的提示与显式刷新。加密入口使用 synthetic provider，更新使用测试构造的授权文件选择结果。
 
@@ -470,7 +470,7 @@ SQLite 合成回归以 top-k 为 1，核对较早的命中先被日期条件排�
 
 扩展明文与合成加密的双 worker 回归。另一 worker 更正问答引用的 Markdown 笔记后，旧预览阻止生成，右侧详情更新到 v2 并保留 v1 历史，全文搜索按已提交的格式筛选重算。另一 worker 删除证据后，未受影响的命中仍可使用。再次删除已打开的问答来源时，点击引用会在同次操作撤下旧回答、原文、资料详情和搜索命中，保留问题与检索词。
 
-201 来源分页回归从目录首页通过搜索选中页外文件。在另一 worker 更新后，点击旧搜索结果会拒绝旧片段、保留当前目录页并重新找到 v2。另一 worker 删除该 lineage 后，直接打开原文会撤下旧详情与搜索结果。双入口合成回归的更新与删除使用正式 application 路径。
+201 来源分页回归从目录首页通过搜索选中页外文件。在另一 worker 更新后，点击旧搜索结果会拒绝旧片段、保留当前目录页并重新找到 v2。另一 worker 删除该 lineage 后，直接打开原文会撤下旧详情与搜索结果。双入口合成回归的更新与删除使用正式 application 路径。仅标题命中见[回源标记与旧结果撤回](phase1-chinese-retrieval-baseline.md#2026-12-10-q06-标题命中回源与旧结果撤回)。
 
 #### macOS 原生页外资料与跨窗口刷新
 

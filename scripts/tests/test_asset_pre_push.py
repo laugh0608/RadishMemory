@@ -35,7 +35,7 @@ class AssetPrePushTests(unittest.TestCase):
         assets = self.repo / ".radish-assets"
         assets.mkdir()
         shutil.copy2(ROOT / ".radish-assets/check.sh", assets)
-        (assets / "policy.tsv").write_bytes(f"version\t1.0.0\nbaseline\t{baseline}\n".encode())
+        (assets / "policy.tsv").write_bytes(f"version\t1.0.1\nbaseline\t{baseline}\n".encode())
         hooks = self.repo / ".githooks"
         hooks.mkdir()
         shutil.copy2(ROOT / ".githooks/pre-push", hooks)

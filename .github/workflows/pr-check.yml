@@ -65,6 +65,9 @@ jobs:
             os: ubuntu-24.04
           - platform: Windows
             os: windows-latest
+          - platform: Windows
+            test_scope: desktop
+            os: windows-latest
 
     steps:
       - name: Checkout
@@ -94,10 +97,17 @@ jobs:
         run: |
           case "${TEST_SCOPE}" in
             remaining-workspace)
-              cargo test --workspace --exclude radishmemory-application --exclude radishmemory-source-vault --all-targets --all-features --locked
+              exclude_args=(--exclude radishmemory-application --exclude radishmemory-source-vault)
+              if [[ "${RUNNER_OS}" == "Windows" ]]; then
+                exclude_args+=(--exclude radishmemory-desktop)
+              fi
+              cargo test --workspace "${exclude_args[@]}" --all-targets --all-features --locked
               ;;
             application-and-vault)
               cargo test --package radishmemory-application --package radishmemory-source-vault --all-targets --all-features --locked
+              ;;
+            desktop)
+              cargo test --package radishmemory-desktop --all-targets --all-features --locked
               ;;
             *)
               echo "Unknown Rust test scope: ${TEST_SCOPE}" >&2

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly version=1.0.0
+readonly version=1.0.1
 readonly file_limit=5242880
 readonly batch_limit=10485760
 

@@ -88,7 +88,7 @@ fn recall_transition_reauthenticates_objects_and_excludes_another_writer() {
         assert!(check(&dir, false).is_err());
         fs::write(path, original_bytes).unwrap();
         let expected = if stop == Step::BeforeCommit {
-            RecallProfile::HanPhraseV1
+            RecallProfile::HanPhraseV2
         } else {
             RecallProfile::LegacyUnicode61
         };

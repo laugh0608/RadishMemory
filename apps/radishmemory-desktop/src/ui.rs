@@ -1,4 +1,4 @@
-use crate::controller::{CATALOG_PAGE_SIZE, LibraryView, QuestionInput, text_excerpt};
+use crate::controller::{CATALOG_PAGE_SIZE, LibraryView, QuestionInput};
 use crate::worker::{Command, SearchQuery, Snapshot, StartupState, Worker};
 use crate::{DesktopError, NativeFilePicker, PickerOutcome};
 use eframe::egui;
@@ -15,6 +15,7 @@ pub struct RadishMemoryApp {
     original_offset: usize,
     search_query: String,
     search_filters: SourceSearchFilters,
+    pending_result_focus: Option<Identifier>,
     pane: LibraryPane,
     question_input: QuestionInput,
     notice: Option<Notice>,
@@ -41,6 +42,8 @@ enum Confirmation {
     Migrate,
     UpgradeRecall,
     DowngradeRecall,
+    EnableTitleSearch,
+    DisableTitleSearch,
     UpgradeDeletionEvidence,
     RebuildPlainRecall,
     Abandon,
@@ -75,6 +78,7 @@ impl RadishMemoryApp {
             original_offset: 0,
             search_query: String::new(),
             search_filters: SourceSearchFilters::default(),
+            pending_result_focus: None,
             pane: LibraryPane::default(),
             question_input: QuestionInput::default(),
             notice: None,
@@ -109,23 +113,30 @@ impl RadishMemoryApp {
         self.worker.as_ref().is_some_and(|w| w.busy)
     }
     fn send(&mut self, command: Command) {
-        let reauthenticates_view = matches!(&command, Command::OpenEncrypted)
-            || (self.state.encrypted && matches!(&command, Command::Refresh));
-        let invalidates_results = matches!(
+        let reading_original = matches!(
             &command,
-            Command::Import(_)
-                | Command::Update(_)
-                | Command::SaveNote(..)
-                | Command::CorrectNote(..)
-                | Command::Delete
-                | Command::RetryOriginal
-                | Command::ResumeDelete(_)
-                | Command::Search(_)
-                | Command::SelectResult(..)
-                | Command::RunLocalAnswer
-                | Command::OpenQuestionSource(_)
-                | Command::ReadOriginal { .. }
+            Command::OpenSearchSource(..) | Command::ReadOriginal { .. }
         );
+        let changing_encrypted_search =
+            self.state.encrypted && matches!(&command, Command::ChangeRecallProfile(_));
+        let reauthenticates_view = changing_encrypted_search
+            || matches!(&command, Command::OpenEncrypted)
+            || (self.state.encrypted && matches!(&command, Command::Refresh));
+        let invalidates_results = reading_original
+            || matches!(
+                &command,
+                Command::Import(_)
+                    | Command::Update(_)
+                    | Command::SaveNote(..)
+                    | Command::CorrectNote(..)
+                    | Command::Delete
+                    | Command::RetryOriginal
+                    | Command::ResumeDelete(_)
+                    | Command::Search(_)
+                    | Command::SelectResult(..)
+                    | Command::RunLocalAnswer
+                    | Command::OpenQuestionSource(_)
+            );
         let invalidates_comparison = invalidates_results
             || matches!(
                 &command,
@@ -148,18 +159,19 @@ impl RadishMemoryApp {
             );
         if let Some(worker) = &mut self.worker {
             let result = worker.send(command);
-            if reauthenticates_view {
+            if reauthenticates_view || (reading_original && result.is_err()) {
                 self.controller = None;
                 self.state.recovery_known = false;
                 self.state.abandonment_available = false;
                 self.state.deletion_requests.clear();
             }
-            if result.is_ok() || reauthenticates_view {
+            if result.is_ok() || reauthenticates_view || reading_original {
                 self.state.original = None;
                 self.original_offset = 0;
                 self.refresh_notice = None;
             }
             if let Err(error) = result {
+                self.pending_result_focus = None;
                 self.notice = Some(Notice::error(&error));
                 return;
             }
@@ -175,13 +187,15 @@ impl RadishMemoryApp {
                     view.clear_question();
                 }
             }
-            self.notice = Some(Notice::neutral("Working…"));
+            self.notice = Some(Notice::neutral(if changing_encrypted_search {
+                "Updating search and refreshing the library. The system may ask for key access more than once."
+            } else {
+                "Working…"
+            }));
         }
     }
-    fn poll(&mut self) {
-        let Some(mut state) = self.worker.as_mut().and_then(Worker::poll) else {
-            return;
-        };
+    fn poll(&mut self) -> Option<Identifier> {
+        let mut state = self.worker.as_mut()?.poll()?;
         self.controller = state.view.take();
         self.original_offset = state.original_offset;
         if state.capture_completed {
@@ -210,6 +224,7 @@ impl RadishMemoryApp {
             self.last_deletion = Some(evidence);
         }
         self.state = state;
+        self.pending_result_focus.take()
     }
     fn execute(&mut self, action: UiAction) {
         match action {
@@ -293,7 +308,19 @@ impl RadishMemoryApp {
                 lineage_id,
                 source_id,
                 fragment_id,
-            } => self.send(Command::SelectResult(lineage_id, source_id, fragment_id)),
+                preview_start,
+                keyboard,
+            } => {
+                if keyboard {
+                    self.pending_result_focus = Some(lineage_id.clone());
+                }
+                self.send(Command::SelectResult(
+                    lineage_id,
+                    source_id,
+                    fragment_id,
+                    preview_start,
+                ));
+            }
             UiAction::ShowFragmentExcerpt(offset) => {
                 if let Some(view) = &mut self.controller {
                     view.show_fragment_excerpt(offset);
@@ -317,7 +344,7 @@ impl RadishMemoryApp {
             return;
         }
         let was_busy = self.busy();
-        self.poll();
+        let focus_lineage = self.poll();
         let context = ui.ctx().clone();
         if self.note_draft.is_none() {
             context.data_mut(|data| {
@@ -353,10 +380,20 @@ impl RadishMemoryApp {
                 return;
             }
         }
+        // Handle the modal before painting any data behind it. Keep the panel
+        // disabled on the release frame even if the user cancels.
+        let confirming = self.confirmation.is_some();
+        let mut action = match self.confirmation_command(&context) {
+            Some(command @ Command::ChangeRecallProfile(_)) if self.state.encrypted => {
+                self.send(command);
+                context.request_repaint();
+                None
+            }
+            command => command.map(UiAction::Command),
+        };
         let can_mutate = self.can_mutate();
-        let mut action = None;
         egui::CentralPanel::default().show(ui, |ui| {
-            if self.confirmation.is_some() || self.confirm_delete || (self.note_draft.is_some() && !self.state.holds_original) { ui.disable(); }
+            if confirming || self.confirm_delete || (self.note_draft.is_some() && !self.state.holds_original) { ui.disable(); }
             if self.busy() { ui.spinner(); ui.label("Library worker is busy; repeated actions are disabled."); ui.disable(); }
             if self.worker.as_ref().is_none_or(|w| w.stopped) { ui.label("Worker unavailable. Restart the app; no success is assumed."); ui.disable(); }
             ui.horizontal_wrapped(|ui| {
@@ -408,7 +445,16 @@ impl RadishMemoryApp {
                             ui.label("Search: Chinese phrases (last refreshed)");
                             if ui.add_enabled(can_mutate, egui::Button::new("Use legacy search…")).clicked() { action = Some(UiAction::Confirm(Confirmation::DowngradeRecall)); }
                         }
+                        Some(radishmemory_application::RecallProfile::HanPhraseV2) => {
+                            ui.label("Search: titles and text (last refreshed)");
+                            if ui.add_enabled(can_mutate, egui::Button::new("Use text-only search…")).clicked() { action = Some(UiAction::Confirm(Confirmation::DisableTitleSearch)); }
+                        }
                         None => { ui.label("Search format unavailable. Refresh before changing it."); }
+                    }
+                    if self.state.recall_profile.is_some_and(|profile| profile != radishmemory_application::RecallProfile::HanPhraseV2)
+                        && ui.add_enabled(can_mutate, egui::Button::new("Enable title search…")).clicked()
+                    {
+                        action = Some(UiAction::Confirm(Confirmation::EnableTitleSearch));
                     }
                 });
             }
@@ -490,6 +536,52 @@ impl RadishMemoryApp {
                 return;
             };
 
+            let focus = focus_lineage.as_ref().map(|lineage| {
+                result_focus(controller, lineage, self.state.original.is_some())
+            });
+            ui.horizontal(|ui| {
+                let label = ui.strong("Search sources");
+                let hint = if self.state.recall_profile == Some(radishmemory_application::RecallProfile::HanPhraseV2) {
+                    "Search titles and text"
+                } else {
+                    "Search saved text"
+                };
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut self.search_query)
+                        .hint_text(hint)
+                        .desired_width(340.0),
+                ).labelled_by(label.id);
+                if matches!(focus, Some(ResultFocus::Query)) && response.enabled() {
+                    response.request_focus();
+                }
+                if ui.button("Search").clicked()
+                    || (response.lost_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter)))
+                {
+                    action = Some(UiAction::Search);
+                }
+            });
+            let previous_filters = self.search_filters;
+            ui.horizontal_wrapped(|ui| {
+                search_filter(ui, "All sources", &mut self.search_filters.entry, &[
+                    (SourceEntry::Note, "In-app notes"),
+                    (SourceEntry::FileImport, "Imported files"),
+                ]);
+                search_filter(ui, "All formats", &mut self.search_filters.media_type, &[
+                    (MediaType::TextPlain, "Plain text"),
+                    (MediaType::TextMarkdown, "Markdown"),
+                ]);
+                search_filter(ui, "Any save time", &mut self.search_filters.saved_within, &[
+                    (SourceSavedWithin::Day, "Last 24 hours"),
+                    (SourceSavedWithin::Week, "Last 7 days"),
+                    (SourceSavedWithin::ThirtyDays, "Last 30 days"),
+                ]);
+            });
+            if self.search_filters != previous_filters {
+                action = Some(UiAction::Search);
+            }
+            ui.separator();
+
             let selected_is_note = controller.current_version().is_some_and(|version| is_note_producer(version.producer()));
             let busy = self.busy();
             ui.columns(2, |columns| {
@@ -533,44 +625,6 @@ impl RadishMemoryApp {
                 }
 
                 let content_ui = &mut content_columns[0];
-                content_ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // Reserve the button before allowing the editor to fill the remaining row.
-                        let search_clicked = ui.button("Search").clicked();
-                        let response = ui.add(
-                            egui::TextEdit::singleline(&mut self.search_query)
-                                .hint_text("Search managed text locally")
-                                .desired_width(ui.available_width()),
-                        );
-                        if search_clicked
-                            || (response.lost_focus()
-                                && ui.input(|input| input.key_pressed(egui::Key::Enter)))
-                        {
-                            action = Some(UiAction::Search);
-                        }
-                    });
-                });
-                let previous_filters = self.search_filters;
-                content_ui.horizontal_wrapped(|ui| {
-                    search_filter(ui, "All sources", &mut self.search_filters.entry, &[
-                        (SourceEntry::Note, "In-app notes"),
-                        (SourceEntry::FileImport, "Imported files"),
-                    ]);
-                    search_filter(ui, "All formats", &mut self.search_filters.media_type, &[
-                        (MediaType::TextPlain, "Plain text"),
-                        (MediaType::TextMarkdown, "Markdown"),
-                    ]);
-                    search_filter(ui, "Any save time", &mut self.search_filters.saved_within, &[
-                        (SourceSavedWithin::Day, "Last 24 hours"),
-                        (SourceSavedWithin::Week, "Last 7 days"),
-                        (SourceSavedWithin::ThirtyDays, "Last 30 days"),
-                    ]);
-                });
-                if self.search_filters != previous_filters {
-                    action = Some(UiAction::Search);
-                }
-                content_ui.separator();
-
                 if let Some(source) = controller.current_version() {
                     content_ui.heading(source_label(source.title()));
                     if controller.selected_lineage().is_none() {
@@ -596,8 +650,20 @@ impl RadishMemoryApp {
                         } else if ui.add_enabled(can_mutate, egui::Button::new("Update from file…")).clicked() {
                                 action = Some(UiAction::Update);
                         }
-                        if ui.add_enabled(!self.state.holds_original, egui::Button::new("View original")).clicked() {
-                            action = Some(UiAction::Command(Command::ReadOriginal { edit: false }));
+                        let original = ui.add_enabled(!self.state.holds_original, egui::Button::new("View original"));
+                        if matches!(focus, Some(ResultFocus::Original)) && original.enabled() {
+                            original.request_focus();
+                        }
+                        if original.clicked() {
+                            let command = if let Some(excerpt) = controller.selected_excerpt() {
+                                if keyboard_activation(&original) {
+                                    self.pending_result_focus = controller.selected_lineage_id().cloned();
+                                }
+                                Command::OpenSearchSource(excerpt.result.fragment_id().clone(), excerpt.start)
+                            } else {
+                                Command::ReadOriginal { edit: false }
+                            };
+                            action = Some(UiAction::Command(command));
                         }
                         if ui.button("Export selected version…").clicked() {
                             action = Some(UiAction::Export);
@@ -632,56 +698,9 @@ impl RadishMemoryApp {
                             version.media_type()
                         ));
                     }
-                    if let Some(original) = &self.state.original {
-                        let original = original.params();
-                        let start = self.original_offset;
-                        let (text, previous, next) = text_excerpt(original.content.as_str(), start);
-                        content_ui.add_space(8.0);
-                        content_ui.strong("Original text");
-                        content_ui.small(format!("v{} · bytes {}..{} of {}", original.version.get(),
-                            start, start + text.len(), original.content_length));
-                        content_ui.horizontal_wrapped(|ui| {
-                            for (label, offset) in [("Previous page of text", previous), ("Next page of text", next)] {
-                                if ui.add_enabled(offset.is_some(), egui::Button::new(label)).clicked()
-                                    && let Some(offset) = offset
-                                {
-                                    action = Some(UiAction::ShowOriginalExcerpt(offset));
-                                }
-                            }
-                        });
-                        egui::ScrollArea::vertical()
-                            .id_salt(("source-original", original.source_id.as_str(), start))
-                            .max_height(110.0)
-                            .show(content_ui, |ui| { ui.label(text); });
-                    } else if let Some(excerpt) = controller.selected_excerpt() {
-                        content_ui.add_space(8.0);
-                        content_ui.strong("Source fragment").on_hover_text(
-                            "Opens at the literal query text when present. Use the buttons to browse the original fragment.",
-                        );
-                        content_ui.small(format!(
-                            "v{} · excerpt bytes {}..{}",
-                            excerpt.result.version().get(),
-                            excerpt.byte_start,
-                            excerpt.byte_end
-                        ));
-                        content_ui.horizontal_wrapped(|ui| {
-                            for (label, offset) in [
-                                ("Previous excerpt", excerpt.previous),
-                                ("Next excerpt", excerpt.next),
-                            ] {
-                                if ui.add_enabled(offset.is_some(), egui::Button::new(label)).clicked()
-                                    && let Some(offset) = offset
-                                {
-                                    action = Some(UiAction::ShowFragmentExcerpt(offset));
-                                }
-                            }
-                        });
-                        egui::ScrollArea::vertical()
-                            .id_salt(("source-fragment", excerpt.result.fragment_id().as_str(), excerpt.byte_start))
-                            .max_height(110.0)
-                            .show(content_ui, |ui| {
-                                ui.label(excerpt.text);
-                            });
+                    if let Some(jump) = reading::show(content_ui, controller,
+                        self.state.original.as_ref(), self.original_offset, was_busy && !busy) {
+                        action = Some(jump);
                     }
                 } else {
                     content_ui.heading("No managed sources");
@@ -691,43 +710,7 @@ impl RadishMemoryApp {
 
                 content_ui.add_space(16.0);
                 content_ui.separator();
-                content_ui.heading("Search results");
-                if controller.search_results().is_empty() {
-                    content_ui.label("No local search results to show.");
-                } else {
-                    egui::ScrollArea::vertical().id_salt("search-results").show(content_ui, |ui| {
-                        for result in controller.search_results() {
-                            ui.group(|ui| {
-                                let title = result
-                                    .title()
-                                    .map_or("Untitled source", |title| title.as_str());
-                                if ui
-                                    .link(format!(
-                                        "{title} · v{} · bytes {}..{}",
-                                        result.version().get(),
-                                        result.byte_start(),
-                                        result.byte_end()
-                                    ))
-                                    .clicked()
-                                {
-                                    action = Some(UiAction::SelectSearchResult {
-                                        lineage_id: result.lineage_id().clone(),
-                                        source_id: result.source_id().clone(),
-                                        fragment_id: result.fragment_id().clone(),
-                                    });
-                                }
-                                comparison::add_button(ui, controller, result, self.state.holds_original, &mut action);
-                                ui.label(content_preview(result.content().as_str()));
-                                ui.small(format!(
-                                    "source {} · fragment {}",
-                                    result.source_id().as_str(),
-                                    result.fragment_id().as_str()
-                                ));
-                            });
-                            ui.add_space(6.0);
-                        }
-                    });
-                }
+                results::show(content_ui, controller, &self.state, focus, &mut action);
 
                 if let Some(evidence) = &self.last_deletion {
                     content_ui.add_space(16.0);
@@ -791,37 +774,6 @@ impl RadishMemoryApp {
             }
         });
 
-        if let Some(confirmation) = self.confirmation {
-            egui::Window::new("Confirm explicit action").collapsible(false).resizable(false).show(&context, |ui| {
-                ui.label(match confirmation {
-                    Confirmation::Initialize => "Prepare a device-local key checkpoint for this library. This may write the system credential store. An existing missing key is never replaced. Continue with explicit body migration afterward.",
-                    Confirmation::Migrate => "Close the current library and migrate or resume its source bodies using the existing key. FTS remains plaintext. Do not delete the key afterward; it is required to reopen encrypted objects.",
-                    Confirmation::UpgradeRecall => "Enable contiguous Chinese phrase matching and rebuild the search index. Earlier clients require legacy search and compatible library formats. Source bodies and their encryption mode are unchanged. Encrypted mode reads the existing system key.",
-                    Confirmation::DowngradeRecall => "Rebuild the legacy search index. Chinese short words may be missed again. This does not restore an old backup or change source bodies, encryption mode, or deletion receipt format. Encrypted mode reads the existing system key.",
-                    Confirmation::UpgradeDeletionEvidence => "Close other apps using this library and keep a restorable backup before upgrading. Earlier versions cannot reopen the upgraded library. Existing deletion requests and receipts are preserved. Encrypted libraries use the existing system key.",
-                    Confirmation::RebuildPlainRecall => "Recheck the existing plaintext library and rebuild its search index, source tips and memory projection. The library will reopen only after verification.",
-                    Confirmation::Abandon => "Permanently abandon exactly the inspected uncommitted capture. Its original request cannot be replayed afterward. Existing committed sources and unknown files are not targets.",
-                    Confirmation::Close => "Closing loses the original request held in memory. An unfinished capture then requires explicit abandonment or the exact original request from elsewhere. Persisted deletion authority can be discovered after restart.",
-                    Confirmation::CloseWithDraft => "Close and discard the unsaved note draft?",
-                });
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() { self.confirmation = None; }
-                    if ui.button("Confirm").clicked() {
-                        self.confirmation = None;
-                        match confirmation {
-                            Confirmation::Initialize => action = Some(UiAction::Command(Command::InitializeKey)),
-                            Confirmation::Migrate => action = Some(UiAction::Command(Command::Migrate)),
-                            Confirmation::UpgradeRecall => action = Some(UiAction::Command(Command::ChangeRecallProfile(radishmemory_application::RecallProfile::HanPhraseV1))),
-                            Confirmation::DowngradeRecall => action = Some(UiAction::Command(Command::ChangeRecallProfile(radishmemory_application::RecallProfile::LegacyUnicode61))),
-                            Confirmation::UpgradeDeletionEvidence => action = Some(UiAction::Command(Command::UpgradeDeletionEvidence)),
-                            Confirmation::RebuildPlainRecall => action = Some(UiAction::Command(Command::RebuildPlainRecall)),
-                            Confirmation::Abandon => action = Some(UiAction::Command(Command::Abandon)),
-                            Confirmation::Close | Confirmation::CloseWithDraft => { self.allow_close = true; context.send_viewport_cmd(egui::ViewportCommand::Close); }
-                        }
-                    }
-                });
-            });
-        }
         if self.confirmation.is_none() && !self.state.holds_original {
             let worker_available = self.worker.as_ref().is_some_and(|worker| !worker.stopped);
             let save_enabled = worker_available && can_mutate && self.controller.is_some();
@@ -841,12 +793,91 @@ impl RadishMemoryApp {
             self.execute(action);
         }
     }
+
+    fn confirmation_command(&mut self, context: &egui::Context) -> Option<Command> {
+        let confirmation = self.confirmation?;
+        let mut command = None;
+        egui::Window::new("Confirm explicit action").collapsible(false).resizable(false).show(context, |ui| {
+            ui.label(match confirmation {
+                Confirmation::Initialize => "Prepare a device-local key checkpoint for this library. This may write the system credential store. An existing missing key is never replaced. Continue with explicit body migration afterward.",
+                Confirmation::Migrate => "Close the current library and migrate or resume its source bodies using the existing key. FTS remains plaintext. Do not delete the key afterward; it is required to reopen encrypted objects.",
+                Confirmation::UpgradeRecall => "Enable contiguous Chinese phrase matching and rebuild the search index. Earlier clients require legacy search and compatible library formats. Source bodies and their encryption mode are unchanged. Encrypted mode reads the existing system key.",
+                Confirmation::DowngradeRecall => "Rebuild the legacy search index. Chinese short words may be missed again. This does not restore an old backup or change source bodies, encryption mode, or deletion receipt format. Encrypted mode reads the existing system key.",
+                Confirmation::EnableTitleSearch => "Rebuild the local search index to match titles and saved text. Earlier clients require a compatible library format and text-only search. Encrypted mode reads the existing system key.",
+                Confirmation::DisableTitleSearch => "Rebuild the Chinese phrase index for saved text. Encrypted mode reads the existing system key.",
+                Confirmation::UpgradeDeletionEvidence => "Close other apps using this library and keep a restorable backup before upgrading. Earlier versions cannot reopen the upgraded library. Existing deletion requests and receipts are preserved. Encrypted libraries use the existing system key.",
+                Confirmation::RebuildPlainRecall => "Recheck the existing plaintext library and rebuild its search index, source tips and memory projection. The library will reopen only after verification.",
+                Confirmation::Abandon => "Permanently abandon exactly the inspected uncommitted capture. Its original request cannot be replayed afterward. Existing committed sources and unknown files are not targets.",
+                Confirmation::Close => "Closing loses the original request held in memory. An unfinished capture then requires explicit abandonment or the exact original request from elsewhere. Persisted deletion authority can be discovered after restart.",
+                Confirmation::CloseWithDraft => "Close and discard the unsaved note draft?",
+            });
+            ui.horizontal(|ui| {
+                if ui.button("Cancel").clicked() { self.confirmation = None; }
+                if ui.button("Confirm").clicked() {
+                    self.confirmation = None;
+                    use radishmemory_application::RecallProfile;
+                    command = Some(match confirmation {
+                        Confirmation::Initialize => Command::InitializeKey,
+                        Confirmation::Migrate => Command::Migrate,
+                        Confirmation::UpgradeRecall | Confirmation::DisableTitleSearch => Command::ChangeRecallProfile(RecallProfile::HanPhraseV1),
+                        Confirmation::DowngradeRecall => Command::ChangeRecallProfile(RecallProfile::LegacyUnicode61),
+                        Confirmation::EnableTitleSearch => Command::ChangeRecallProfile(RecallProfile::HanPhraseV2),
+                        Confirmation::UpgradeDeletionEvidence => Command::UpgradeDeletionEvidence,
+                        Confirmation::RebuildPlainRecall => Command::RebuildPlainRecall,
+                        Confirmation::Abandon => Command::Abandon,
+                        Confirmation::Close | Confirmation::CloseWithDraft => {
+                            self.allow_close = true;
+                            context.send_viewport_cmd(egui::ViewportCommand::Close);
+                            return;
+                        }
+                    });
+                }
+            });
+        });
+        command
+    }
 }
 
 impl eframe::App for RadishMemoryApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.render(ui);
     }
+}
+
+fn keyboard_activation(response: &egui::Response) -> bool {
+    response.has_focus() && !response.clicked_by(egui::PointerButton::Primary)
+}
+
+enum ResultFocus<'a> {
+    Query,
+    Original,
+    Link(&'a Identifier),
+}
+
+// The worker withdraws the old rows while resolving a citation. Only the returned
+// view can identify a safe focus target, since even identical titles can reorder.
+fn result_focus<'a>(
+    view: &'a LibraryView,
+    lineage: &Identifier,
+    original_open: bool,
+) -> ResultFocus<'a> {
+    if let Some(excerpt) = view.selected_excerpt()
+        && excerpt.result.lineage_id() == lineage
+    {
+        return if original_open {
+            ResultFocus::Link(excerpt.result.fragment_id())
+        } else {
+            ResultFocus::Original
+        };
+    }
+    view.search_results()
+        .iter()
+        .find(|hit| {
+            hit.lineage_id() == lineage && Some(hit.source_id()) == view.selected_source_id()
+        })
+        .map_or(ResultFocus::Query, |hit| {
+            ResultFocus::Link(hit.fragment_id())
+        })
 }
 
 const NOTE_TITLE_ID: &str = "application-note-title";
@@ -949,6 +980,8 @@ fn render_note_editor(
 
 mod comparison;
 mod question;
+mod reading;
+mod results;
 
 #[cfg(test)]
 mod catalog_tests;
@@ -1029,13 +1062,47 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
-fn content_preview(content: &str) -> String {
-    const MAX_CHARACTERS: usize = 400;
-    let mut preview = content.chars().take(MAX_CHARACTERS).collect::<String>();
-    if content.chars().count() > MAX_CHARACTERS {
-        preview.push('…');
+// Keep each result as one selectable label or link. Ranges only address
+// verified source text, never the ellipses or version and byte annotations.
+fn highlighted(
+    ui: &egui::Ui,
+    text: &str,
+    ranges: &[std::ops::Range<usize>],
+    before: bool,
+    after: bool,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let mut append = |part: &str, matched: bool| {
+        if part.is_empty() {
+            return;
+        }
+        let mut run = egui::RichText::new(part);
+        if matched {
+            run = run
+                .color(egui::Color32::from_rgb(40, 30, 8))
+                .background_color(egui::Color32::from_rgb(255, 220, 105));
+        }
+        run.append_to(
+            &mut job,
+            ui.style(),
+            egui::FontSelection::Default,
+            egui::Align::Center,
+        );
+    };
+    if before {
+        append("…", false);
     }
-    preview
+    let mut cursor = 0;
+    for range in ranges {
+        append(&text[cursor..range.start], false);
+        append(&text[range.clone()], true);
+        cursor = range.end;
+    }
+    append(&text[cursor..], false);
+    if after {
+        append("…", false);
+    }
+    job
 }
 
 fn redacted_error(error: &DesktopError) -> String {
@@ -1086,6 +1153,8 @@ enum UiAction {
         lineage_id: Identifier,
         source_id: Identifier,
         fragment_id: Identifier,
+        preview_start: Option<usize>,
+        keyboard: bool,
     },
     ShowFragmentExcerpt(usize),
     ShowOriginalExcerpt(usize),
@@ -1146,14 +1215,6 @@ impl Notice {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn content_preview_respects_unicode_boundaries() {
-        let content = "萝".repeat(401);
-        let preview = content_preview(&content);
-        assert_eq!(preview.chars().count(), 401);
-        assert!(preview.ends_with('…'));
-    }
 
     #[test]
     fn redacted_error_contains_only_stable_failure_facts() {

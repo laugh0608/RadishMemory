@@ -36,7 +36,7 @@ pub use encrypted::{EncryptedLibrary, EncryptedLibraryLocation};
 pub use error::{
     ApplicationError, ApplicationErrorCode, ApplicationErrorReason, ApplicationOperation,
 };
-pub use radishmemory_sqlite::{LibraryFormat, RecallProfile};
+pub use radishmemory_sqlite::{LibraryFormat, RecallProfile, SourceMatchKind, literal_query_terms};
 pub use read::{SOURCE_COMPARISON_LIMIT, SourceCitationEvidence};
 pub use read::{SourceEntry, SourceSavedWithin, SourceSearchFilters};
 
@@ -222,10 +222,15 @@ pub struct SourceSearchResult {
     version: Version,
     title: Option<NonEmptyText>,
     content: NonEmptyText,
+    match_kind: SourceMatchKind,
 }
 
 impl SourceSearchResult {
-    fn from_resolved(fragment: &SourceFragment, source: &SourceArtifact) -> Self {
+    fn from_resolved(
+        fragment: &SourceFragment,
+        source: &SourceArtifact,
+        match_kind: SourceMatchKind,
+    ) -> Self {
         let citation = Citation::for_fragment(fragment);
         let fragment = fragment.params();
         let source = source.params();
@@ -235,6 +240,7 @@ impl SourceSearchResult {
             version: source.version,
             title: source.title.clone(),
             content: fragment.content.clone(),
+            match_kind,
         }
     }
 
@@ -276,6 +282,16 @@ impl SourceSearchResult {
     #[must_use]
     pub fn title(&self) -> Option<&NonEmptyText> {
         self.title.as_ref()
+    }
+
+    #[must_use]
+    pub const fn title_only(&self) -> bool {
+        matches!(self.match_kind, SourceMatchKind::Title)
+    }
+
+    #[must_use]
+    pub const fn match_kind(&self) -> SourceMatchKind {
+        self.match_kind
     }
 
     #[must_use]

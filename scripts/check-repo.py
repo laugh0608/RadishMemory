@@ -945,6 +945,61 @@ def check_agent_contract(repo_root: Path, errors: list[str]) -> None:
                 errors.append(f"{name} is missing startup contract fragment: {fragment}")
 
 
+def check_current_status(repo_root: Path, errors: list[str]) -> None:
+    """Check live references and privacy boundaries independently of history."""
+    name = "docs/status/current.md"
+    path = repo_root / name
+    if not path.is_file():
+        errors.append(f"missing required file: {name}")
+        return
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"<!--.*?-->|```.*?```", "", text, flags=re.DOTALL)
+    targets = {link.split("#", 1)[0] for link in MARKDOWN_LINK.findall(text)}
+    for target in (
+        "2026-09-03-baseline.md",
+        "../adr/0002-m0-local-memory-loop.md",
+        "../adr/0003-zero-knowledge-sync-first.md",
+        "../adr/0004-radishmind-optional-gateway-entry.md",
+        "../adr/0005-m0-implementation-stack.md",
+        "../adr/0006-phase1-text-markdown-file-entry.md",
+        "../adr/0007-phase1-local-library-host.md",
+        "../adr/0008-phase1-encrypted-source-vault.md",
+        "../schema/m0-canonical-schema.md",
+        "../evaluation/m0-fixture-contract.md",
+    ):
+        if target not in targets:
+            errors.append(f"{name} is missing evidence link: {target}")
+
+    sections: dict[str, list[str]] = {}
+    for section in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
+        heading, _, body = section.partition("\n")
+        sections.setdefault(heading.strip(), []).append(body.strip())
+    for heading in ("当前阶段", "已接受的边界", "当前停止线", "当前验证入口", "后续事项"):
+        bodies = sections.get(heading, [])
+        if len(bodies) != 1 or not bodies[0]:
+            errors.append(f"{name} requires one populated section: {heading}")
+
+    # Compare complete cells so a negated or duplicate disclosure cannot pass.
+    rows: dict[str, list[str]] = {}
+    for body in sections.get("已接受的边界", []):
+        for line in body.splitlines():
+            cells = line.strip().strip("|").split("|")
+            if len(cells) == 2:
+                rows.setdefault(cells[0].strip(), []).append(cells[1].strip())
+    for label, value in (
+        ("默认桌面正文", "`SQLite v6 inline plaintext body`"),
+        ("显式对象加密范围", "受管原始正文，不覆盖 SQLite metadata、FTS、派生数据"),
+        ("FTS", "保存完整可读正文"),
+        ("跨 provenance 物理去重", "禁止"),
+        ("零知识同步", "未实现"),
+        ("可信计算节点", "后置，显式可选"),
+        ("RadishMind 首次接入", "仅可关闭的 Model Gateway"),
+        ("首次接入排除项", "Workflow、Tooling、RAG 数据 owner、Session owner、业务写回"),
+    ):
+        if rows.get(label) != [value]:
+            errors.append(f"{name} requires one privacy disclosure: {label} = {value}")
+
+
 def check_m0_contract(repo_root: Path, errors: list[str]) -> None:
     contracts = {
         "docs/adr/0002-m0-local-memory-loop.md": (
@@ -962,7 +1017,7 @@ def check_m0_contract(repo_root: Path, errors: list[str]) -> None:
             "策略违规或网络外发",
             "错误声明完全删除",
         ),
-        "docs/status/current.md": (
+        "docs/status/2026-09-03-baseline.md": (
             "ADR 0002",
             "M0 字段级 canonical schema",
             "M0 Fixture 与指标契约",
@@ -1030,7 +1085,7 @@ def check_m0_schema_contract(repo_root: Path, errors: list[str]) -> None:
             "previous_evidence_id",
             "未知版本必须返回显式 unsupported schema 错误",
         ),
-        "docs/status/current.md": (
+        "docs/status/2026-09-03-baseline.md": (
             "M0 Canonical Schema",
             "九种顶层对象",
             "不绑定数据库、生产 ID 编码或语言类型",
@@ -1082,7 +1137,7 @@ def check_m0_fixture_contract(repo_root: Path, errors: list[str]) -> None:
             "目标闭包未冻结",
             "runner 不得用默认成功",
         ),
-        "docs/status/current.md": (
+        "docs/status/2026-09-03-baseline.md": (
             "12 个场景的 86 个有序操作",
             "12 个指标 gate",
             "真实 M0 runner 已经建立",
@@ -1127,7 +1182,7 @@ def check_sync_trust_contract(repo_root: Path, errors: list[str]) -> None:
             "可选可信计算节点",
             "已接受的目标信任模式",
         ),
-        "docs/status/current.md": (
+        "docs/status/2026-09-03-baseline.md": (
             "ADR 0003",
             "可信计算节点后置为显式可选能力",
             "不代表零知识同步已经实现",
@@ -1167,7 +1222,7 @@ def check_radishmind_entry_contract(repo_root: Path, errors: list[str]) -> None:
             "不直接复制 RadishMind 的 Copilot、Application、Workflow 或 Session schema",
             "只能声明“RadishMind 可选 Gateway 接入阶段已规划或正在验证”",
         ),
-        "docs/status/current.md": (
+        "docs/status/2026-09-03-baseline.md": (
             "ADR 0004",
             "显式可关闭的 Model Gateway",
             "首次不接 Workflow、Tooling、RAG 数据 owner、Session owner 或业务写回",
@@ -1216,13 +1271,10 @@ def check_implementation_stack_contract(repo_root: Path, errors: list[str]) -> N
             "M0 不实现静态加密",
             "不引入 `tokio`",
         ),
-        "docs/status/current.md": (
-            "Phase 1 encrypted desktop integration; macOS minimal native loop verified; extended acceptance pending",
-            "ADR 0005",
-            "首个工具链固定为 Rust `1.96.0`",
-        ),
         # Completed batch evidence belongs to the dated record, not current policy.
         "docs/status/2026-09-03-baseline.md": (
+            "ADR 0005",
+            "首个工具链固定为 Rust `1.96.0`",
             "`M0-I01` 已建立且仅建立上述三个可编译 package",
             "`M0-I02` 的第一个独立评审单元已实现稳定 core 错误",
             "`M0-I02` 的第二个独立评审单元已实现九种 canonical 顶层对象",
@@ -1314,14 +1366,6 @@ def check_phase1_file_entry_contract(repo_root: Path, errors: list[str]) -> None
             "[ADR 0006]",
         ),
         "docs/status/2026-09-03-baseline.md": (
-            "`P1-F01` 至 `P1-F18`",
-            "workflow run 33302423840",
-            "run `33751048480`",
-        ),
-        "docs/README.md": (
-            "ADR 0006：阶段 1 文本 / Markdown 文件入口",
-        ),
-        "docs/status/current.md": (
             "ADR 0006",
             "P1-I01 file snapshot contract",
             "P1-I02 atomic source capture",
@@ -1329,9 +1373,14 @@ def check_phase1_file_entry_contract(repo_root: Path, errors: list[str]) -> None
             "P1-I04 lineage deletion",
             "radishmemory-file-entry",
             "SourceCaptureStore",
-            "`P1-F01` 至 `P1-F18`",
             "acceptance-test-support",
             "不代表完整 importer / exporter 已实现",
+            "`P1-F01` 至 `P1-F18`",
+            "workflow run 33302423840",
+            "run `33751048480`",
+        ),
+        "docs/README.md": (
+            "ADR 0006：阶段 1 文本 / Markdown 文件入口",
         ),
         "docs/architecture.md": (
             "阶段 1 文本 / Markdown 文件入口边界",
@@ -1430,15 +1479,13 @@ def check_phase1_local_host_contract(repo_root: Path, errors: list[str]) -> None
             "Phase 1 Linux 桌面宿主交互验收",
             "Phase 1 第三方 notices 与条件平台依赖复核",
         ),
-        "docs/status/current.md": (
+        "docs/status/2026-09-03-baseline.md": (
             "ADR 0007",
             "P1-H02 application service",
             "P1-H03 source catalog",
             "P1-H04 desktop UI",
             "P1-H05 host acceptance",
             "`P1-HF01` 至 `P1-HF12`",
-        ),
-        "docs/status/2026-09-03-baseline.md": (
             "333 个目标可达 crate",
         ),
         "docs/architecture.md": (
@@ -1666,14 +1713,13 @@ def check_phase1_encrypted_source_vault_contract(
         "docs/README.md": (
             "ADR 0008：阶段 1 加密内容寻址 Source Vault",
         ),
-        "docs/status/current.md": (
+        "docs/status/2026-09-03-baseline.md": (
             "ADR 0008",
             "P1-S01 storage contract",
             "P1-S02 dependency and cipher review",
             "`P1-SF01` 至 `P1-SF18`",
             "SQLite metadata、FTS、派生数据",
             "不跨 provenance 物理去重",
-            "默认桌面产品入口仍是 SQLite v6 inline plaintext body",
         ),
         "docs/architecture.md": (
             "阶段 1 加密内容寻址 Source Vault 边界",
@@ -1752,7 +1798,7 @@ def check_phase1_encrypted_source_vault_dependency_review(
         "docs/README.md": (
             "Phase 1 加密 Source Vault 依赖与密码套件评审",
         ),
-        "docs/status/current.md": (
+        "docs/status/2026-09-03-baseline.md": (
             "P1-S02 dependency and cipher review",
             "P1-S03a portable crypto dependency landing",
             "radishmemory.xchacha20poly1305-stream-be32/1",
@@ -1825,11 +1871,9 @@ def check_phase1_source_vault_portable_crypto(
             "扩大到 344 项",
             "独立 platform provider 已实现；macOS 最小真实密钥库与宿主加密闭环已通过，恢复 / 失败扩展与跨平台仍待验收",
         ),
-        "docs/status/current.md": (
+        "docs/status/2026-09-03-baseline.md": (
             "P1-S03a portable crypto dependency landing",
             "P1-S03b immutable object filesystem adapter",
-        ),
-        "docs/status/2026-09-03-baseline.md": (
             "7 个第一方和 423 个 crates.io 第三方 package",
             "macOS / Linux / Windows 分别为 215 / 285 / 209 项",
         ),
@@ -2092,6 +2136,7 @@ def check_workflow_contract(repo_root: Path, errors: list[str]) -> None:
         "        test_scope: [remaining-workspace, application-and-vault]",
         "          - platform: Linux\n            os: ubuntu-24.04",
         "          - platform: Windows\n            os: windows-latest",
+        "          - platform: Windows\n            test_scope: desktop\n            os: windows-latest",
         "rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt",
         "cargo fmt --all --check",
         "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
@@ -2099,8 +2144,14 @@ def check_workflow_contract(repo_root: Path, errors: list[str]) -> None:
         "name: Lint Rust workspace\n        if: matrix.test_scope == 'remaining-workspace'",
         "TEST_SCOPE: ${{ matrix.test_scope }}",
         'case "${TEST_SCOPE}" in',
-        "remaining-workspace)\n              cargo test --workspace --exclude radishmemory-application --exclude radishmemory-source-vault --all-targets --all-features --locked",
+        'remaining-workspace)\n'
+        '              exclude_args=(--exclude radishmemory-application --exclude radishmemory-source-vault)\n'
+        '              if [[ "${RUNNER_OS}" == "Windows" ]]; then\n'
+        '                exclude_args+=(--exclude radishmemory-desktop)\n'
+        '              fi\n'
+        '              cargo test --workspace "${exclude_args[@]}" --all-targets --all-features --locked',
         "application-and-vault)\n              cargo test --package radishmemory-application --package radishmemory-source-vault --all-targets --all-features --locked",
+        "desktop)\n              cargo test --package radishmemory-desktop --all-targets --all-features --locked",
         'echo "Unknown Rust test scope: ${TEST_SCOPE}" >&2\n              exit 1',
         "name: Candidate Quality",
         "RUST_QUALITY_RESULT: ${{ needs.rust-quality.result }}",
@@ -2187,7 +2238,13 @@ def run_checker_tests(repo_root: Path, errors: list[str]) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--docs-only",
+        action="store_true",
+        help="local documentation checks only, excluding governance and Rust tests",
+    )
+    mode.add_argument(
         "--base-ref",
         help="optional base commit/ref for PR diff and commit-message checks",
     )
@@ -2203,43 +2260,53 @@ def main() -> int:
         print(f"RadishMemory repository baseline failed: {exc}", file=sys.stderr)
         return 1
 
-    check_required_files(REPO_ROOT, errors)
-    check_rust_workspace_contract(REPO_ROOT, errors, paths)
-    check_paths_sizes_and_safety(REPO_ROOT, paths, errors)
+    if args.docs_only:
+        paths = [path for path in paths if path.suffix.lower() in {".md", ".html"}]
+        for name in REQUIRED_FILES:
+            if name.endswith((".md", ".html")) and not (REPO_ROOT / name).is_file():
+                errors.append(f"missing required file: {name}")
+    else:
+        check_required_files(REPO_ROOT, errors)
+        check_rust_workspace_contract(REPO_ROOT, errors, paths)
+        check_paths_sizes_and_safety(REPO_ROOT, paths, errors)
+        check_json_files(REPO_ROOT, paths, errors)
+
     check_text_files(REPO_ROOT, paths, errors)
-    check_json_files(REPO_ROOT, paths, errors)
     check_markdown_links(REPO_ROOT, paths, errors)
     check_architecture_map(REPO_ROOT, errors)
     check_document_budgets(REPO_ROOT, errors)
     check_agent_contract(REPO_ROOT, errors)
-    check_m0_contract(REPO_ROOT, errors)
-    check_m0_schema_contract(REPO_ROOT, errors)
-    check_m0_fixture_contract(REPO_ROOT, errors)
-    check_sync_trust_contract(REPO_ROOT, errors)
-    check_radishmind_entry_contract(REPO_ROOT, errors)
-    check_implementation_stack_contract(REPO_ROOT, errors)
-    check_phase1_file_entry_contract(REPO_ROOT, errors)
-    check_key_read_observation_policy(REPO_ROOT, errors)
-    check_phase1_local_host_contract(REPO_ROOT, errors)
-    check_phase1_encrypted_source_vault_contract(REPO_ROOT, errors)
-    check_phase1_encrypted_source_vault_dependency_review(REPO_ROOT, errors)
-    check_phase1_source_vault_portable_crypto(REPO_ROOT, errors)
-    check_issue_and_pr_contracts(REPO_ROOT, errors)
-    check_ruleset_contract(REPO_ROOT, errors)
-    check_workflow_contract(REPO_ROOT, errors)
+    check_current_status(REPO_ROOT, errors)
     check_diff(REPO_ROOT, args.base_ref, errors)
-    check_commit_messages(REPO_ROOT, args.base_ref, errors)
-    run_m0_fixture_check(REPO_ROOT, errors)
-    run_third_party_notice_check(REPO_ROOT, errors)
-    run_checker_tests(REPO_ROOT, errors)
+    if not args.docs_only:
+        check_m0_contract(REPO_ROOT, errors)
+        check_m0_schema_contract(REPO_ROOT, errors)
+        check_m0_fixture_contract(REPO_ROOT, errors)
+        check_sync_trust_contract(REPO_ROOT, errors)
+        check_radishmind_entry_contract(REPO_ROOT, errors)
+        check_implementation_stack_contract(REPO_ROOT, errors)
+        check_phase1_file_entry_contract(REPO_ROOT, errors)
+        check_key_read_observation_policy(REPO_ROOT, errors)
+        check_phase1_local_host_contract(REPO_ROOT, errors)
+        check_phase1_encrypted_source_vault_contract(REPO_ROOT, errors)
+        check_phase1_encrypted_source_vault_dependency_review(REPO_ROOT, errors)
+        check_phase1_source_vault_portable_crypto(REPO_ROOT, errors)
+        check_issue_and_pr_contracts(REPO_ROOT, errors)
+        check_ruleset_contract(REPO_ROOT, errors)
+        check_workflow_contract(REPO_ROOT, errors)
+        check_commit_messages(REPO_ROOT, args.base_ref, errors)
+        run_m0_fixture_check(REPO_ROOT, errors)
+        run_third_party_notice_check(REPO_ROOT, errors)
+        run_checker_tests(REPO_ROOT, errors)
 
+    scope = "documentation only" if args.docs_only else "repository baseline"
     if errors:
-        print("RadishMemory repository baseline failed:", file=sys.stderr)
+        print(f"RadishMemory {scope} failed:", file=sys.stderr)
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         return 1
 
-    print(f"RadishMemory repository baseline passed ({len(paths)} files checked).")
+    print(f"RadishMemory {scope} passed ({len(paths)} files checked).")
     return 0
 
 
