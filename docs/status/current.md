@@ -1,5 +1,7 @@
 # RadishMemory 当前状态
 
+**12 月 19 日，[中文长句部分匹配](../implementation/phase1-chinese-recall.md#partial-search)通过[临溪木作展原句真人复验](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)。** 在 macOS 合成明文库中，带「临时调整安排」的原句只返回南园 v2，预览可读到银杏组的领取地点「月桂厅北门」。参与者只试了这一句。蓝桉组和其他说法仅有[离屏证据](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search)。普通检索和问答保持精确模式。
+
 **12 月 19 日，[临溪木作展复验](../evaluation/phase1-long-project-value-review.md#edit-highlights-native)中，参与者确认[编辑框高亮](../implementation/phase1-chinese-recall.md#edit-highlights)帮助其一眼认出目标句。** 在 macOS 合成明文库中，参与者从搜索结果目标行进入编辑，保存后南园 v2 只改了领取地点，历史 v1 和北园 v1 未变。明文与合成凭据加密库另有[离屏对照](../evaluation/phase1-long-project-value-review.md#edit-highlights-check)。参与者已熟悉入口，首次发现性未验。
 
 **[云杉合唱周复验](../evaluation/phase1-long-project-value-review.md#edit-hint-native)中，参与者自行点了关键词行，打开编辑框后无需滚动就能看到领取地点，仍需目视找词。** 当时的编辑框没有高亮。小剧场更正为 v2，历史 v1 和音乐厅笔记未变。参与者此前用过该入口，未说明是否受[编辑位置提示](../implementation/phase1-chinese-recall.md#edit-hint)影响。原生复验限 macOS 合成明文库，另有[提示离屏对照](../evaluation/phase1-long-project-value-review.md#edit-hint-check)。
@@ -121,7 +123,9 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**补验普通键盘从搜索结果命中行进入编辑的路径。** 现有[离屏键盘回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)覆盖打开命中行、查看原文与撤下过期结果。接下来核对用户从该行进入编辑时能否保留位置和高亮。
+**下一次真人复验观察自由表达与相似资料辨认。** [银杏组原句](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)无需重做。按当次授权使用独立合成明文副本，只给查找蓝桉组领取地点的任务，不指定搜索词。记录实际输入、零命中和误选，再询问如何判断结果是否对应目标组。提示是否有帮助单独记录。
+
+随后补验普通键盘从搜索结果命中行进入编辑的路径。现有[离屏键盘回归](../evaluation/phase1-chinese-retrieval-baseline.md#2026-12-14-q06-命中行和原文位置)覆盖打开命中行、查看原文与撤下过期结果。接下来核对用户从该行进入编辑时能否保留位置和高亮。
 
 1. 先用重复词长笔记做离屏对照。通过 Tab、Shift+Tab 和 Enter 选择后段命中行，记录焦点去向和到达编辑框的按键数。核对首次显示的高亮、光标位置和键入结果。
 2. 验证取消后焦点可继续操作、另一实例更正后旧结果不能打开过期草稿。若发现焦点丢失或误改，先修复并回归。

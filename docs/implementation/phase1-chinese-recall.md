@@ -337,3 +337,17 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 高亮只随当前草稿保存在内存里，保存和丢弃时随草稿清除。并发更正导致保存失败时保留本地正文，撤下失效的高亮。写入的正文不含样式。[明文和合成加密离屏对照](../evaluation/phase1-long-project-value-review.md#edit-highlights-check)
 
 [临溪木作展 macOS 明文复验](../evaluation/phase1-long-project-value-review.md#edit-highlights-native)中，参与者从目标行进入编辑，反馈高亮帮助其快速定位关键词。南园 v2 的编辑截图可见交接行三个词的黄色底色。关窗后复核仅领取地点发生变化。普通键盘和加密库中的编辑高亮尚未原生复验。
+
+<a id="partial-search"></a>
+
+## 2026-12-19 中文长句部分匹配
+
+用户在临溪木作展复验后反馈，查询「临溪木作展临时调整安排，银杏组的拼花板领取地点」没有结果。原文没有「临时调整安排」，精确检索要求的第一个连续短语无法命中。按 [ADR 0009](../adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)增加桌面资料搜索选项。输入方式不变，用户可直接粘贴整句。
+
+1. [资料搜索](../../apps/radishmemory-desktop/src/controller.rs)选择 `PartialIfEmpty`。精确命中、失败和越限均直接结束。旧 unicode61 格式、通用检索、默认应用接口与本地问答保持原行为。数字、英文等经 unicode61 产生词项的查询只走精确检索。
+2. [查询编译](../../crates/radishmemory-sqlite/src/recall_codec.rs)对每个连续汉字段取相邻字对，去重后有 4 至 64 对才尝试部分匹配。标点和空白两侧不拼接。沿用 4096 UTF-8 字节、128 项的原限制。复用原有 FTS5 列，以编码后的字对构造 OR 查询。V1 只查正文，V2 同时查标题。没有新索引、模型、凭据请求或后台写入。
+3. [候选排序](../../crates/radishmemory-sqlite/src/derived_index/partial.rs)只读同批合格的 FTS 命中。每个正文片段、标题分别取单句不超过 96 字符的窗口。句号、问号、叹号、分号和换行分隔窗口。至少命中 4 对，且覆盖查询不同字对的三分之二。覆盖数多的优先，同数时跨度短的优先，同片段标题与正文同分时选正文。其余平分沿用 BM25 和稳定 ID 顺序。排序后按来源去重，最后取 top-k。
+4. [结果卡](../../apps/radishmemory-desktop/src/ui/results.rs)区分标题和正文部分匹配。正文只展示最相关行，仍有 400 字符上限。按已提交查询在可见原文中标出真实字对，重叠和相接的底色合并。标题部分匹配不提供正文行链接。点击、查看原文及编辑仍复验现行引用。阅读和编辑不写入匹配信息。
+5. [预览](../../apps/radishmemory-desktop/src/controller/search_preview.rs)按实际出现的字对反查已提交的查询，指出最长一段未覆盖的连续汉字。至少两字，超过 12 字以省略号截短。没有合适的片段时提示核对原文。提示仅描述当前预览，不能据此判断整份资料缺少某词。
+
+这些阈值来自本批合成样本，短词、跨句分散的线索或改述较多时可能没有结果。相似名称、重复模板仍可能误召回。未加入纠错、同义词表或语义模型。[长句离屏复核](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search)覆盖明文和合成加密库。[macOS 明文真人复验](../evaluation/phase1-chinese-retrieval-baseline.md#partial-search-native)确认给定原句找回南园 v2，参与者只试了这一句。
