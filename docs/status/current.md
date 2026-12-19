@@ -1,8 +1,8 @@
 # RadishMemory 当前状态
 
-**12 月 14 日，桌面搜索结果已支持[点击高亮行定位正文](../implementation/phase1-chinese-recall.md#preview-line-jump)。** [桐湖陶艺节复验](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)中，参与者只搜一次，从两份等长笔记中选对第二份。点交接行后直接读到预览未显示的封条规定。观察者打开原文后仍为现行 v2 的 `3895..4134`。同一查询在离屏界面通过标题打开需要翻三段。参与者事先知道此功能。
+**12 月 19 日，macOS 明文长笔记更正和找回通过，编辑定位在提示后通过。** [青岚灯会复验](../evaluation/phase1-long-project-value-review.md#edit-hit-native)中，参与者选对笔记，从标题进入编辑，手动滚到末尾更正了地点。提示改点交接行后，编辑器第一屏直接显示目标句。独立副本重开后，旧地点只留在历史版本，另一份笔记未变。下一步[让用户在编辑前看清两种入口的区别](#下次建议)。
 
-**阅读定位已在 macOS 合成明文库复验。** 键盘操作和加密库中的命中行定位仅有离屏证据。另一次离屏检查发现，进入编辑后仍会回到开头，处理计划见[下次建议](#下次建议)。[12 月 14 日提交与七轮复验](2026-12-14-desktop-search-closeout.md)列出各轮所用程序、用户反馈及未验证项。
+**阅读定位已在 macOS 合成明文库复验。** [桐湖陶艺节复验](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)中，参与者一次查询选对第二份长笔记，点交接行读到预览未显示的封条规定，打开原文后仍为现行 v2 的 `3895..4134`。从标题打开同一结果需要翻三段。参与者事先知道定位功能。命中行键盘操作和加密库定位仅有离屏证据。[12 月 14 日提交与七轮复验](2026-12-14-desktop-search-closeout.md) · [明文与合成加密编辑回归](../evaluation/phase1-long-project-value-review.md#edit-hit-regression)
 
 **macOS 文本资料库有限技术验收已于 2026-12-05 通过。** 在已显示原文的加密库中，所有者拒绝一次工具栏刷新触发的钥匙串提示，窗口返回 `ListSources … KeyStoreCancelled`，旧正文、标题和来源列表持续撤下。关窗后库文件与封存件一致。海棠观测已完成一轮短间隔用户复核。参与者用同一查询读回更正后的安排，删除并重开后目标零命中，归档对照仍可回源。[用户复核记录](../evaluation/phase1-long-project-value-review.md) · [刷新拒绝记录](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) · [有限批次清单](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout)
 
@@ -117,11 +117,11 @@ pwsh ./scripts/check-repo.ps1
 
 ### 下次建议
 
-**优先让长笔记从命中行进入编辑时保留位置。** [离屏复现](../evaluation/phase1-long-project-value-review.md#从命中行进入编辑的离屏检查)中，从第二条结果点交接行，阅读区已显示目标。再点 `Edit note…`，草稿正文完整，但要从开头重新找这一行。此项待实现。
+**优先让使用者在编辑前看清将从哪里开始。** [青岚灯会复验](../evaluation/phase1-long-project-value-review.md#edit-hit-native)中，参与者选择标题和顶部编辑按钮，仍需在长文里重新找地点。当前提示只说明点击高亮行能定位正文，未说明这个选择也会影响编辑位置。
 
-1. 在[更正现行手输笔记](../adr/0010-phase1-desktop-text-entry.md#更正与查看)时核对来源和基准版本。首次显示完整草稿时让目标行进入可见区域，随后允许自由滚动。位置只在本次打开时使用，保留普通编辑入口的行为。
-2. 先用明文和合成凭据加密库做离屏回归。覆盖中文、混合换行、长行折行、切换资料、并发更正、拒绝读取和取消。旧位置不得带到另一份资料或新版本，读取失败时不展示旧正文。
-3. 在独立合成副本中只改目标行，核对新版本、其余正文逐字节不变、历史版可读和旧词退出当前搜索。再按当次授权复验 macOS 窗口，记录是否还需手动寻找目标行。
+1. 在搜索结果和顶部编辑入口说明如何[从命中行更正](../implementation/phase1-chinese-recall.md#edit-hit)。从标题进入时也能看出普通编辑从开头显示。多行命中时由用户选定具体位置。
+2. 用同一查询对照标题、不同高亮行及翻离所选行后的编辑位置。核对提示与实际首屏一致，保留现行版本、读取权限和并发更正检查。历史版本和导入资料不显示手输笔记的编辑指引。
+3. 按当次授权换用新的独立合成资料，只给出更正目标，记录首次选择、是否需要滚动及保存后的找回结果。已接受提示的参与者与首次接触者分开记录。
 
 加密库切换检索格式的等待与失败恢复已完成[合成凭据回归](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)。后续原生复验需能区分维护、提交后目录与版本读取，再针对指定位置观察系统授权和资料撤回。跨平台与完整 P1-S05 各按原判据处理。
 

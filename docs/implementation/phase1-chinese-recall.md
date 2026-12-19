@@ -298,4 +298,14 @@ legacy 路径不调用新派生字段编码，其观测快慢不能计入本优�
 
 [后台](../../apps/radishmemory-desktop/src/controller.rs)按资料、版本来源和片段标识确认结果，行起点必须属于已提交查询的可见命中行。随后沿用原有的权限和现行引用复验。更正或删除触发重新检索，旧位置不带到新版本。无效位置或读取被拒时撤下旧视图。视图仍无效时，[worker](../../apps/radishmemory-desktop/src/worker.rs)会拒绝再次用旧结果选段或打开原文。[离屏验证及三组长度对照](../evaluation/phase1-long-project-value-review.md#preview-line-jump-review) · [桐湖陶艺节原生复验](../evaluation/phase1-long-project-value-review.md#preview-line-jump-native)
 
-当前定位适用于阅读。点击 `Edit note…` 会取回完整的现行正文，草稿只携带资料、基准版本和正文。[离屏检查](../evaluation/phase1-long-project-value-review.md#从命中行进入编辑的离屏检查)中，编辑区从开头显示，原来定位的交接行在可见范围下方。
+<a id="edit-hit"></a>
+
+### 从命中行更正长笔记
+
+选中现行手输笔记的高亮行，在该行的摘录或原文中点 `Edit note…`，[编辑器](../../apps/radishmemory-desktop/src/ui.rs)首次显示完整草稿时将该行的第一个高亮词滚入视野。编辑器按实际折行位置定位一次，之后用户可自由滚动。通过目录、结果标题进入或已翻离该行时，普通编辑从正文开头显示。仅更正现行手输笔记，历史版只读，导入资料沿用文件更新入口。
+
+界面提交片段标识和行首偏移。[控制器](../../apps/radishmemory-desktop/src/controller.rs)核对已选命中行，从本次预览取该行首个字面命中，复用打开原文的现行引用复验。以同一次读取的完整正文把 UTF-8 字节位置换成编辑光标的字符位置，避免多次出现相同词时跳到第一处。位置不写入资料库。草稿仍绑定来源和基准版本，保存遵守 [ADR 0010](../adr/0010-phase1-desktop-text-entry.md#更正与查看)。
+
+打开前已更正的来源会触发重查，不创建旧草稿。读取被拒时撤下正文，拒绝复用失效视图。打开后发生并发更正时，保存仍校验基准版本。[原问题](../evaluation/phase1-long-project-value-review.md#从命中行进入编辑的离屏检查) · [明文和合成加密离屏复验](../evaluation/phase1-long-project-value-review.md#edit-hit-regression)
+
+[青岚灯会 macOS 明文复验](../evaluation/phase1-long-project-value-review.md#edit-hit-native)中，参与者自行选择标题后需要滚到末尾。提示点击交接行再编辑，第一屏就能看到地点。两条路径的首屏差异已用同一查询在更正前后分别复现。
