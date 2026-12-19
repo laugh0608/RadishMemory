@@ -66,7 +66,7 @@ RadishMemory 不是“无限聊天记录”，也不只是向量数据库或传�
 
 2026-09-05 审阅发现的中文短语找回、目录只取前 200 条和启动失败后无法进入派生重建，已有版本化中文检索、目录分页与页外回源，以及默认 v6 的显式派生修复入口。各项实际验证范围见[资料库质量验收](docs/evaluation/phase1-local-library-quality.md)。
 
-桌面可以手输或粘贴文本与 Markdown、按来源和保存时间等条件搜索、比较精确引用，并用本地 mock 查看带出处的原文摘录。长文搜索结果可同时预览多处命中。点击[高亮行](docs/implementation/phase1-chinese-recall.md#preview-line-jump)可定位到正文，打开原文时保留当前段首。从该行[编辑手输笔记](docs/implementation/phase1-chinese-recall.md#edit-hit)时，编辑器会显示目标词。更正后可查看历史版本。已验范围和平台进度见[用户复核记录](docs/evaluation/phase1-long-project-value-review.md)和[当前状态](docs/status/current.md)。
+桌面可以手输或粘贴文本与 Markdown、按来源和保存时间等条件搜索、比较精确引用，并用本地 mock 查看带出处的原文摘录。长文搜索结果可同时预览多处命中。点击[高亮行](docs/implementation/phase1-chinese-recall.md#preview-line-jump)可定位到正文，打开原文时保留当前段首。要[更正手输笔记](docs/implementation/phase1-chinese-recall.md#edit-hit)中的某一处，先点搜索结果中要改的正文高亮行，再点 `Edit note…`。笔记标题旁会提示从所选行或正文开头编辑。更正后可查看历史版本。已验范围和平台进度见[用户复核记录](docs/evaluation/phase1-long-project-value-review.md)和[当前状态](docs/status/current.md)。
 
 首个重点验证场景是围绕一个长期项目保存资料、找回依据、确认和更正事实，再提供受控上下文。完整记忆控制台、真实模型问答、PDF / 图片、向量、多模型、同步、恢复和个人伴侣的阶段依赖见[MVP 路线图](docs/mvp-roadmap.md)。历史 CI 与批次证据见[阶段基线归档](docs/status/2026-09-03-baseline.md)。
 
