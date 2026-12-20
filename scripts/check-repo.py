@@ -18,8 +18,10 @@ from urllib.parse import unquote
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MAX_PATH_LENGTH = 180
 MAX_FILE_BYTES = 10 * 1024 * 1024
-MAX_AGENT_LINES = 180
+MAX_AGENT_LINES = 300
+MAX_AGENT_BYTES = 20480
 MAX_ACTIVE_DOC_LINES = 500
+CLAUDE_POINTER = "# Claude Code Entry\n\nSee @AGENTS.md\n"
 ARCHITECTURE_MAP = "docs/architecture/architecture-map.html"
 # Reviewed sink-free logger + panic-payload suppression and isolated regression.
 HOST_LOGGING_POLICY_SHA256 = "22230b4a43bf5637a0522d75b5a2f1ed676b721a15834c9ecb519f95c2922a57"
@@ -904,10 +906,13 @@ def check_architecture_map(repo_root: Path, errors: list[str]) -> None:
 
 
 def check_document_budgets(repo_root: Path, errors: list[str]) -> None:
-    for name in ("AGENTS.md", "CLAUDE.md"):
-        path = repo_root / name
-        if path.is_file() and line_count(path.read_text(encoding="utf-8")) > MAX_AGENT_LINES:
-            errors.append(f"{name} exceeds {MAX_AGENT_LINES} line startup-entry limit")
+    path = repo_root / "AGENTS.md"
+    if path.is_file():
+        raw = path.read_bytes()
+        if line_count(raw.decode("utf-8")) > MAX_AGENT_LINES:
+            errors.append(f"AGENTS.md exceeds {MAX_AGENT_LINES} line startup-entry limit")
+        if len(raw) > MAX_AGENT_BYTES:
+            errors.append(f"AGENTS.md exceeds {MAX_AGENT_BYTES} byte startup-entry limit")
 
     docs_root = repo_root / "docs"
     if not docs_root.is_dir():
@@ -923,8 +928,8 @@ def check_document_budgets(repo_root: Path, errors: list[str]) -> None:
 def check_agent_contract(repo_root: Path, errors: list[str]) -> None:
     agents = repo_root / "AGENTS.md"
     claude = repo_root / "CLAUDE.md"
-    if agents.is_file() and claude.is_file() and agents.read_bytes() != claude.read_bytes():
-        errors.append("AGENTS.md and CLAUDE.md must remain identical")
+    if claude.is_file() and claude.read_bytes() != CLAUDE_POINTER.encode("utf-8"):
+        errors.append("CLAUDE.md must match the standard 3-line pointer to AGENTS.md")
 
     required_fragments = (
         "docs/status/current.md",
@@ -935,14 +940,11 @@ def check_agent_contract(repo_root: Path, errors: list[str]) -> None:
         "./scripts/check-repo.sh",
         "pwsh ./scripts/check-repo.ps1",
     )
-    for name in ("AGENTS.md", "CLAUDE.md"):
-        path = repo_root / name
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8")
+    if agents.is_file():
+        text = agents.read_text(encoding="utf-8")
         for fragment in required_fragments:
             if fragment not in text:
-                errors.append(f"{name} is missing startup contract fragment: {fragment}")
+                errors.append(f"AGENTS.md is missing startup contract fragment: {fragment}")
 
 
 def check_current_status(repo_root: Path, errors: list[str]) -> None:

@@ -334,7 +334,7 @@ class GovernanceContractChecks(unittest.TestCase):
                 errors,
             )
 
-    def test_agent_mirrors_must_match(self) -> None:
+    def test_claude_entry_must_be_standard_pointer(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
             (root / "AGENTS.md").write_text("one\n", encoding="utf-8")
@@ -343,7 +343,41 @@ class GovernanceContractChecks(unittest.TestCase):
 
             CHECK_REPO.check_agent_contract(root, errors)
 
-            self.assertIn("AGENTS.md and CLAUDE.md must remain identical", errors)
+            self.assertIn(
+                "CLAUDE.md must match the standard 3-line pointer to AGENTS.md",
+                errors,
+            )
+            self.assertTrue(
+                all(
+                    not error.startswith("CLAUDE.md is missing startup contract")
+                    for error in errors
+                )
+            )
+
+    def test_agent_entry_budget_enforces_lines_and_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            agents = root / "AGENTS.md"
+            agents.write_text("line\n" * CHECK_REPO.MAX_AGENT_LINES, encoding="utf-8")
+            errors: list[str] = []
+            CHECK_REPO.check_document_budgets(root, errors)
+            self.assertEqual([], errors)
+
+            agents.write_text("line\n" * (CHECK_REPO.MAX_AGENT_LINES + 1), encoding="utf-8")
+            errors = []
+            CHECK_REPO.check_document_budgets(root, errors)
+            self.assertIn(
+                f"AGENTS.md exceeds {CHECK_REPO.MAX_AGENT_LINES} line startup-entry limit",
+                errors,
+            )
+
+            agents.write_text(("a" * 2049 + "\n") * 10, encoding="utf-8")
+            errors = []
+            CHECK_REPO.check_document_budgets(root, errors)
+            self.assertIn(
+                f"AGENTS.md exceeds {CHECK_REPO.MAX_AGENT_BYTES} byte startup-entry limit",
+                errors,
+            )
 
     def test_ruleset_requires_extra_approval_for_unattributed_changes(self) -> None:
         source = CHECK_REPO.REPO_ROOT / ".github/rulesets/master-protection.json"
