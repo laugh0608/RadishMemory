@@ -1,10 +1,5 @@
 //! Isolated FTS experiment. None of these transforms is used by production.
 //! The small fixed corpus is a design aid, not a quality or migration gate.
-#[path = "q01/corpus.rs"]
-mod corpus;
-#[path = "q01/metrics.rs"]
-mod metrics;
-
 use radishmemory_application as _;
 use radishmemory_core as _;
 use radishmemory_file_entry as _;
@@ -12,8 +7,8 @@ use radishmemory_source_vault as _;
 use radishmemory_sqlite as _;
 use rusqlite::{Connection, params};
 
-use corpus::{CORPUS_VERSION, DOCUMENTS, QUERIES, TOP_K};
-use metrics::Metrics;
+use crate::q01_corpus::{CORPUS_VERSION, DOCUMENTS, QUERIES, TOP_K};
+use crate::q01_metrics::Metrics;
 
 const BOUNDARY: &str = "q01hanboundary";
 

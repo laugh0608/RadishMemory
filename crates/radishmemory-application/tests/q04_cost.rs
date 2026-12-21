@@ -1,13 +1,7 @@
 //! Explicit 100-lineage mixed-size/multi-version release baseline, not a CI time gate.
-#[path = "q04/corpus.rs"]
-mod corpus;
-#[path = "cost/mod.rs"]
-mod cost;
-#[path = "q01/support.rs"]
-mod support;
-
-use corpus::{COMMON_QUERY, CORPUS, SOURCES, body, marker, versions};
-use cost::{Library, percentiles, sample};
+use crate::cost::{Library, percentiles, sample};
+use crate::q04_corpus::{COMMON_QUERY, CORPUS, SOURCES, body, marker, versions};
+use crate::support::{Directory, Runtime, config};
 use radishmemory_application::{
     EncryptedLibraryLocation, LocalLibrary, RecallProfile, SourceSearchResult,
 };
@@ -17,7 +11,6 @@ use radishmemory_source_vault::{VerificationReport, acceptance::SyntheticLibrary
 use radishmemory_sqlite::read_cost::{self, Observation};
 use rusqlite::Connection;
 use std::{collections::BTreeSet, fs};
-use support::{Directory, Runtime, config};
 
 const REPEATS: usize = 11;
 const PAGE_SIZE: usize = 200;

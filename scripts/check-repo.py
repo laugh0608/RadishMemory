@@ -346,6 +346,13 @@ zeroize = { version = \"=1.9.0\", default-features = false, features = [\"alloc\
 [workspace.lints.rust]
 unsafe_code = \"forbid\"
 unused_crate_dependencies = \"deny\"
+
+[profile.dev]
+# Keep file:line backtraces while cutting macOS unpacked .rcgu.o DWARF bloat.
+debug = \"line-tables-only\"
+
+[profile.dev.package.\"*\"]
+debug = false
 """,
     "apps/radishmemory-desktop/Cargo.toml": """[package]
 name = \"radishmemory-desktop\"
@@ -394,6 +401,7 @@ edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -407,6 +415,10 @@ radishmemory-sqlite.workspace = true
 [dev-dependencies]
 radishmemory-source-vault = { workspace = true, features = [\"acceptance-test-support\"] }
 rusqlite.workspace = true
+
+[[test]]
+name = \"integration\"
+path = \"tests/integration.rs\"
 """,
     "crates/radishmemory-core/Cargo.toml": """[package]
 name = \"radishmemory-core\"
@@ -415,6 +427,7 @@ edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -424,6 +437,10 @@ serde_json.workspace = true
 sha2.workspace = true
 time.workspace = true
 unicode-normalization.workspace = true
+
+[[test]]
+name = \"integration\"
+path = \"tests/integration.rs\"
 """,
     "crates/radishmemory-file-entry/Cargo.toml": """[package]
 name = \"radishmemory-file-entry\"
@@ -449,6 +466,7 @@ edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -481,6 +499,10 @@ zbus-secret-service-keyring-store.workspace = true
 [dev-dependencies]
 radishmemory-file-entry.workspace = true
 rusqlite.workspace = true
+
+[[test]]
+name = \"integration\"
+path = \"tests/integration.rs\"
 """,
     "crates/radishmemory-sqlite/Cargo.toml": """[package]
 name = \"radishmemory-sqlite\"
@@ -489,6 +511,7 @@ edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -503,6 +526,10 @@ rusqlite.workspace = true
 
 [dev-dependencies]
 radishmemory-file-entry = { workspace = true, features = ["acceptance-test-support"] }
+
+[[test]]
+name = \"integration\"
+path = \"tests/integration.rs\"
 """,
     "crates/radishmemory-windows-filesystem/Cargo.toml": """[package]
 name = \"radishmemory-windows-filesystem\"

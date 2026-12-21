@@ -13,9 +13,7 @@ use radishmemory_file_entry as _;
 use radishmemory_sqlite::{SqliteDatabase, SqliteErrorCode, SqliteStorageReason};
 use rusqlite::{Connection, params};
 
-mod support;
-
-use support::SyntheticDatabase;
+use crate::support::SyntheticDatabase;
 
 fn id(value: &str) -> Identifier {
     Identifier::new(value).expect("synthetic identifier must be valid")

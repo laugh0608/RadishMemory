@@ -5,9 +5,7 @@ use radishmemory_sqlite::{
 };
 use rusqlite::Connection;
 
-mod support;
-
-use support::SyntheticDatabase;
+use crate::support::SyntheticDatabase;
 
 #[test]
 fn new_database_initializes_capabilities_and_reopens_current_schema() {

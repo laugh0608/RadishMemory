@@ -1,7 +1,5 @@
 //! Real application transitions using synthetic sources and the existing test key.
-#[path = "q01/support.rs"]
-mod support;
-
+use crate::support::{Directory, Runtime, config};
 use radishmemory_application::{EncryptedLibraryLocation, LocalLibrary, RecallProfile};
 use radishmemory_core::{DeletionOverallStatus, NonEmptyText, Sensitivity};
 use radishmemory_file_entry::{FileExportRequest, FileReadRequest};
@@ -9,7 +7,6 @@ use radishmemory_source_vault::acceptance::SyntheticLibraryProvider;
 use radishmemory_sqlite as _;
 use rusqlite::Connection;
 use std::fs;
-use support::{Directory, Runtime, config};
 
 fn input(root: &Directory, name: &str, body: &str) -> FileReadRequest {
     let path = root.0.join(name);

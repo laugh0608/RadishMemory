@@ -1,10 +1,6 @@
 //! Bounded manual measurement; no unreviewed performance threshold or CI timing gate.
-#[path = "cost/mod.rs"]
-mod cost;
-#[path = "q01/support.rs"]
-mod support;
-
-use cost::{Library, percentiles, sample};
+use crate::cost::{Library, percentiles, sample};
+use crate::support::{Directory, Runtime, config};
 use radishmemory_application::{EncryptedLibraryLocation, LocalLibrary, RecallProfile};
 use radishmemory_core::Sensitivity;
 use radishmemory_file_entry::FileReadRequest;
@@ -12,7 +8,6 @@ use radishmemory_source_vault::acceptance::SyntheticLibraryProvider;
 use radishmemory_sqlite::read_cost::{self, Stage};
 use rusqlite::Connection;
 use std::fs;
-use support::{Directory, Runtime, config};
 
 const DOCUMENTS: usize = 32;
 const SAMPLES: usize = 11;

@@ -20,9 +20,7 @@ use radishmemory_file_entry::{
 use radishmemory_sqlite::{SqliteDatabase, SqliteErrorCode, SqliteStorageReason};
 use rusqlite::{Connection, params};
 
-mod support;
-
-use support::SyntheticDatabase;
+use crate::support::SyntheticDatabase;
 
 static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 

@@ -53,3 +53,10 @@ zeroize = { version = "=1.9.0", default-features = false, features = ["alloc"] }
 [workspace.lints.rust]
 unsafe_code = "forbid"
 unused_crate_dependencies = "deny"
+
+[profile.dev]
+# Keep file:line backtraces while cutting macOS unpacked .rcgu.o DWARF bloat.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

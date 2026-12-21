@@ -16,9 +16,7 @@ use radishmemory_file_entry as _;
 use radishmemory_sqlite::{SqliteDatabase, SqliteStorageReason};
 use rusqlite::Connection;
 
-mod support;
-
-use support::SyntheticDatabase;
+use crate::support::SyntheticDatabase;
 
 const PROFILE: [(&str, DeletionComponentType, RequiredAction); 10] = [
     (

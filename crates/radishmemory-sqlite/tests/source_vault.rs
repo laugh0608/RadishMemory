@@ -10,9 +10,7 @@ use radishmemory_sqlite::{
 };
 use rusqlite::{Connection, params};
 
-mod support;
-
-use support::SyntheticDatabase;
+use crate::support::SyntheticDatabase;
 
 fn id(value: &str) -> Identifier {
     Identifier::new(value).expect("synthetic identifier must be valid")
@@ -664,7 +662,11 @@ fn another_process_cannot_acquire_key_eligibility_until_the_first_writer_commits
         .unwrap();
     let ready = synthetic.path().with_extension("child-ready");
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "key_writer_child_process", "--ignored"])
+        .args([
+            "--exact",
+            "source_vault::key_writer_child_process",
+            "--ignored",
+        ])
         .env(
             "RADISHMEMORY_KEY_TEST_DATABASE",
             std::fs::canonicalize(synthetic.path()).unwrap(),

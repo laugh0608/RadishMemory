@@ -1,12 +1,5 @@
 //! Fixed synthetic Q01 quality regression for the new default recall profile.
 //! Passing this corpus does not replace independent labels or full Q01 acceptance.
-#[path = "q01/corpus.rs"]
-mod corpus;
-#[path = "q01/metrics.rs"]
-mod metrics;
-#[path = "q01/support.rs"]
-mod support;
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -22,9 +15,9 @@ use radishmemory_source_vault::acceptance::SyntheticLibraryProvider;
 use radishmemory_sqlite as _;
 use rusqlite::{Connection, OpenFlags};
 
-use corpus::{CORPUS_VERSION, DOCUMENTS, QUERIES, TOP_K};
-use metrics::Metrics;
-use support::{Directory, Runtime, config};
+use crate::q01_corpus::{CORPUS_VERSION, DOCUMENTS, QUERIES, TOP_K};
+use crate::q01_metrics::Metrics;
+use crate::support::{Directory, Runtime, config};
 
 type SourceLabels = BTreeMap<Identifier, &'static str>;
 type Observation = Vec<Vec<&'static str>>;
