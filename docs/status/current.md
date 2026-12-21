@@ -8,6 +8,18 @@
 
 [专题地图](../topics.md#当前五项后续的任务与验收链)列出职责与证据。此前记录见[12 月 14 日长文定位](2026-12-14-desktop-search-closeout.md)、[12 月 13 日组合检索](2026-12-13-desktop-search-closeout.md#代码与文档对照)、[12 月 10 日标题检索](2026-12-10-desktop-search-closeout.md)和[11 月 10 日归档](2026-11-10-planning-history.md)。
 
+## 下次建议
+
+**下一步先离屏比较只有一条部分匹配时，怎样让用户自行修改搜索条件。** 从[同库的分行资料与另一组安排](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)开始，用「请问」和「加急」分别覆盖有答案和无答案的情况。
+
+1. 用独立合成明文库重放原查询。对照在现有查询框手动选词修改，以及在结果卡选中差异词后回到查询框修改。后者只做离屏实验，由用户选择改动并主动提交。核对重复词和已改写但尚未提交的输入，不能用旧卡片覆盖新输入。
+2. 比较所需按键或点击次数、焦点、保留的词和筛选。逐条核对正确来源能否找回、打开的原文与版本、无答案时是否误导。用[组名和职责分离](../evaluation/phase1-chinese-retrieval-candidates.md#role-variants)及[改组名或改地点](../evaluation/phase1-chinese-retrieval-candidates.md#revision-variants)复核，两者都不能仅凭高亮或排名判断。
+3. 保留[星期与长句](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)、[标题与邻行](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)、[多处差异](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)和[对照回源](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-line-check)回归。先根据成本与误用风险决定是否改动产品。不自动删词或重搜，不扩展提示数量或历史检索范围。不再单独开相似资料窗口或逐条真人复验，提示效果留待日常使用反馈。
+
+[键盘编辑](../implementation/phase1-chinese-recall.md#keyboard-edit)保留离屏回归，不再单独安排标题入口和正文行定位的真人复验。提示是否容易发现留待日常使用反馈。VoiceOver 仍暂缓。
+
+加密库切换检索格式的等待与失败恢复已完成[合成凭据回归](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)。后续原生复验需能区分维护、提交后目录与版本读取，再针对指定位置观察系统授权和资料撤回。跨平台与完整 P1-S05 各按原判据处理。
+
 ## 当前阶段
 
 `Phase 1 encrypted desktop integration; macOS minimal native loop verified; extended acceptance pending`
@@ -105,19 +117,7 @@ pwsh ./scripts/check-repo.ps1
 
 ## 后续事项
 
-近期执行顺序在本节维护。原生窗口和系统操作按当次范围授权。
-
-### 下次建议
-
-**下一步先离屏比较只有一条部分匹配时，怎样让用户自行修改搜索条件。** 从[同库的分行资料与另一组安排](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)开始，用「请问」和「加急」分别覆盖有答案和无答案的情况。
-
-1. 用独立合成明文库重放原查询。对照在现有查询框手动选词修改，以及在结果卡选中差异词后回到查询框修改。后者只做离屏实验，由用户选择改动并主动提交。核对重复词和已改写但尚未提交的输入，不能用旧卡片覆盖新输入。
-2. 比较所需按键或点击次数、焦点、保留的词和筛选。逐条核对正确来源能否找回、打开的原文与版本、无答案时是否误导。用[组名和职责分离](../evaluation/phase1-chinese-retrieval-candidates.md#role-variants)及[改组名或改地点](../evaluation/phase1-chinese-retrieval-candidates.md#revision-variants)复核，两者都不能仅凭高亮或排名判断。
-3. 保留[星期与长句](../evaluation/phase1-chinese-retrieval-baseline.md#weekday-check)、[标题与邻行](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)、[多处差异](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)和[对照回源](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-line-check)回归。先根据成本与误用风险决定是否改动产品。不自动删词或重搜，不扩展提示数量或历史检索范围。不再单独开相似资料窗口或逐条真人复验，提示效果留待日常使用反馈。
-
-[键盘编辑](../implementation/phase1-chinese-recall.md#keyboard-edit)保留离屏回归，不再单独安排标题入口和正文行定位的真人复验。提示是否容易发现留待日常使用反馈。VoiceOver 仍暂缓。
-
-加密库切换检索格式的等待与失败恢复已完成[合成凭据回归](../evaluation/phase1-chinese-retrieval-baseline.md#encrypted-search-credential-loads)。后续原生复验需能区分维护、提交后目录与版本读取，再针对指定位置观察系统授权和资料撤回。跨平台与完整 P1-S05 各按原判据处理。
+近期执行顺序与下一步动作见前文[下次建议](#下次建议)；原生窗口和系统操作按当次范围授权。
 
 ### 已验证事项与阶段边界
 
