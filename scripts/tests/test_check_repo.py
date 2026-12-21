@@ -32,11 +32,17 @@ class DocumentationModeTests(unittest.TestCase):
             patch.object(CHECK_REPO, "run_m0_fixture_check") as fixtures,
             patch.object(CHECK_REPO, "check_diff") as diff,
             patch.object(CHECK_REPO, "check_agent_contract") as guides,
+            patch.object(
+                CHECK_REPO,
+                "check_doc_frontmatter",
+                wraps=CHECK_REPO.check_doc_frontmatter,
+            ) as frontmatter,
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
             self.assertEqual(0, CHECK_REPO.main())
             self.assertIn("documentation only", output.getvalue())
             guides.assert_called_once()
+            frontmatter.assert_called_once()
             diff.assert_called_once()
             full.assert_not_called()
             fixtures.assert_not_called()
@@ -217,6 +223,7 @@ class GovernanceContractChecks(unittest.TestCase):
             CHECK_REPO.check_required_files(Path(temp_dir), errors)
 
             self.assertIn("missing required file: SECURITY.md", errors)
+            self.assertIn("missing required file: docs/STANDARDS.md", errors)
 
     def test_rust_workspace_contract_rejects_an_unreviewed_package(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -658,6 +665,46 @@ class KeyReadObservationPolicyChecks(unittest.TestCase):
                         CHECK_REPO.check_key_read_observation_policy(root, errors)
                         self.assertEqual(len(errors), 1)
                         self.assertIn(changed, errors[0])
+
+
+class DocFrontmatterChecks(unittest.TestCase):
+    def test_validates_controlled_frontmatter_and_ignores_unrelated_docs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            docs_dir = root / "docs"
+            docs_dir.mkdir(parents=True)
+
+            valid_files = {
+                docs_dir / "standards.md": "---\nmaintenance: normative\n---\n\n# Standards\n",
+                docs_dir / "plan.md": "---\nmaintenance: living\nstatus: partial\nstatusNote: 等待上游确认\nauthority: reference\n---\n\n# Plan\n",
+                docs_dir / "vitepress.md": "---\nlayout: home\ntitle: Demo\n---\n\n# Home\n",
+                docs_dir / "plain.md": "# Plain\n",
+                root / "README.md": "---\nmaintenance: invalid-outside-docs\n---\n\n# Root\n",
+            }
+            for path, content in valid_files.items():
+                path.write_text(content, encoding="utf-8")
+
+            errors: list[str] = []
+            CHECK_REPO.check_doc_frontmatter(root, list(valid_files.keys()), errors)
+            self.assertEqual([], errors)
+
+            sample = docs_dir / "sample.md"
+            for content, expected in (
+                ("---\nmaintenance: active\n---\n", "invalid frontmatter maintenance"),
+                ("---\nstatus: wip\n---\n", "invalid frontmatter status"),
+                ("---\nstatus: partial\n---\n", "requires non-empty statusNote"),
+                ("---\nstatus: blocked\nstatusNote: \"\"\n---\n", "requires non-empty statusNote"),
+                ("---\nstatusNote: 缺少状态\n---\n", "statusNote requires status"),
+                ("---\nauthority: canonical\n---\n", "invalid frontmatter authority"),
+            ):
+                with self.subTest(expected=expected):
+                    sample.write_text(content, encoding="utf-8")
+                    errors = []
+                    CHECK_REPO.check_doc_frontmatter(root, [sample], errors)
+                    self.assertTrue(
+                        any(expected in error for error in errors),
+                        errors,
+                    )
 
 
 if __name__ == "__main__":

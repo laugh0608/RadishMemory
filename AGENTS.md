@@ -26,6 +26,7 @@
 | 阶段顺序、验收和评测指标 | [MVP 路线图](docs/mvp-roadmap.md) |
 | Agent 协作、工作区、验证和交接 | [Agent 协作与执行规则](docs/governance/agent-collaboration.md) |
 | 分支、PR、CI 和 Ruleset | [仓库治理](docs/governance/repository-governance.md)、[ADR 0001](docs/adr/0001-branch-and-pr-governance.md) |
+| 文档编写标准、元数据与 A/B/C 同步 | [文档编写标准](docs/STANDARDS.md) |
 
 完整入口见[文档索引](docs/README.md)。
 

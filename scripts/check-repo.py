@@ -181,6 +181,7 @@ REQUIRED_FILES = (
     "crates/radishmemory-sqlite/tests/sqlite_entry.rs",
     "crates/radishmemory-sqlite/tests/support/mod.rs",
     "docs/README.md",
+    "docs/STANDARDS.md",
     "docs/adr/0001-branch-and-pr-governance.md",
     "docs/adr/0002-m0-local-memory-loop.md",
     "docs/adr/0003-zero-knowledge-sync-first.md",
@@ -592,6 +593,11 @@ ALLOWED_MERGE_COMMIT = re.compile(
 MARKDOWN_LINK = re.compile(
     r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+['\"][^'\"]*['\"])?\)"
 )
+VALID_FRONTMATTER_MAINTENANCE = frozenset({"frozen", "living", "normative"})
+VALID_FRONTMATTER_STATUS = frozenset({"open", "partial", "done", "blocked", "closed"})
+FRONTMATTER_STATUS_REQUIRING_NOTE = frozenset({"partial", "blocked"})
+VALID_FRONTMATTER_AUTHORITY = frozenset({"reference"})
+FRONTMATTER_KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(.*)$")
 
 
 def git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -840,6 +846,76 @@ def check_markdown_links(
                 errors.append(
                     f"broken relative link: {relative(repo_root, path)} -> {target}"
                 )
+
+
+def parse_doc_frontmatter(text: str) -> dict[str, str] | None:
+    if not text.startswith("---\n"):
+        return None
+    lines = text.split("\n")
+    closing_index: int | None = None
+    for index in range(1, len(lines)):
+        if lines[index] == "---":
+            closing_index = index
+            break
+    if closing_index is None:
+        return None
+
+    fields: dict[str, str] = {}
+    for line in lines[1:closing_index]:
+        match = FRONTMATTER_KEY_LINE.match(line)
+        if not match:
+            continue
+        key = match.group(1)
+        raw_value = match.group(2).strip()
+        is_quoted = len(raw_value) >= 2 and (
+            (raw_value[0] == '"' and raw_value[-1] == '"')
+            or (raw_value[0] == "'" and raw_value[-1] == "'")
+        )
+        if is_quoted:
+            value = raw_value[1:-1].strip()
+        elif raw_value == "~" or raw_value.lower() == "null":
+            value = ""
+        else:
+            value = raw_value
+        fields[key] = value
+    return fields
+
+
+def check_doc_frontmatter(
+    repo_root: Path,
+    paths: list[Path],
+    errors: list[str],
+) -> None:
+    for path in paths:
+        if not path.is_file() or path.suffix.lower() != ".md":
+            continue
+        if path.relative_to(repo_root).parts[:1] != ("docs",):
+            continue
+        fields = parse_doc_frontmatter(path.read_text(encoding="utf-8"))
+        if fields is None:
+            continue
+        name = relative(repo_root, path)
+        if "maintenance" in fields and fields["maintenance"] not in VALID_FRONTMATTER_MAINTENANCE:
+            errors.append(
+                f"invalid frontmatter maintenance: {name}: {fields['maintenance']!r}"
+            )
+        if "status" in fields:
+            status = fields["status"]
+            if status not in VALID_FRONTMATTER_STATUS:
+                errors.append(f"invalid frontmatter status: {name}: {status!r}")
+            elif status in FRONTMATTER_STATUS_REQUIRING_NOTE and not fields.get("statusNote"):
+                errors.append(
+                    f"frontmatter status {status!r} requires non-empty statusNote: {name}"
+                )
+        if "statusNote" in fields:
+            if "status" not in fields:
+                errors.append(f"frontmatter statusNote requires status: {name}")
+            if not fields["statusNote"]:
+                errors.append(f"frontmatter statusNote must be non-empty: {name}")
+        if "authority" in fields and fields["authority"] not in VALID_FRONTMATTER_AUTHORITY:
+            errors.append(
+                f"invalid frontmatter authority: {name}: {fields['authority']!r}"
+            )
 
 
 def check_architecture_map(repo_root: Path, errors: list[str]) -> None:
@@ -2275,6 +2351,7 @@ def main() -> int:
 
     check_text_files(REPO_ROOT, paths, errors)
     check_markdown_links(REPO_ROOT, paths, errors)
+    check_doc_frontmatter(REPO_ROOT, paths, errors)
     check_architecture_map(REPO_ROOT, errors)
     check_document_budgets(REPO_ROOT, errors)
     check_agent_contract(REPO_ROOT, errors)

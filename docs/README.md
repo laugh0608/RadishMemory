@@ -108,6 +108,7 @@
 - [仓库治理](governance/repository-governance.md)：规则层级、仓库资产、PR、CI、Ruleset 和同步矩阵。
 - [ADR 0001：分支、PR 与 Ruleset 治理](adr/0001-branch-and-pr-governance.md)：`dev` / `master` 拓扑、合并方式和回流决策。
 - [Ruleset 运维说明](../.github/rulesets/README.md)：远程启用顺序、核对、更新与回滚。
+- [文档编写标准与规范](STANDARDS.md)
 
 ## 文档维护规则
 
