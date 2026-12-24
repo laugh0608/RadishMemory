@@ -1,5 +1,6 @@
 mod failures;
 mod memory_deletion;
+mod untrusted;
 mod write;
 
 use super::*;
@@ -28,6 +29,11 @@ const NS: &str = "namespace-0123456789abcdef0123456789abcdef";
 const DEVICE: &str = "device-fedcba9876543210fedcba9876543210";
 const BODY: &str = "\u{feff}Synthetic original needle\r\n萝卜 e\u{301} 🥕\r\n";
 const UPDATED: &str = "\u{feff}Synthetic updated needle\r\n第二版 e\u{301}\r\n";
+
+#[test]
+fn untrusted_markdown_stays_data_through_encrypted_reopen_and_deletion() {
+    untrusted::check_lifecycle();
+}
 
 struct Directory(PathBuf);
 impl Directory {

@@ -59,7 +59,7 @@ cargo test --locked --offline -p radishmemory-sqlite --lib derived_index::eligib
 
 ## P1-S05 受管对象与凭据失败
 
-以下命令仅使用隔离合成库。按[离线验收记录](records/2026-12-24-source-vault-offline.md)核对凭据失败位置、字段损坏时的错误链、存储状态、恢复后的原请求和删除回执。第二、三条各选中 1 条测试，第一条在本批 macOS 上通过 31 条，另有 1 条子进程入口由父测试调用。符号链接导出用例只在 Unix 编译。不要用 `--include-ignored` 启动辅助进程。
+以下命令仅使用隔离合成库。按[离线验收记录](records/2026-12-24-source-vault-offline.md)核对凭据失败位置、字段损坏时的错误链、存储状态、恢复后的原请求和删除回执。第二、三条各选中 1 条测试，第一条现在也覆盖下节的 SF18，需要允许本机回环临时端口。加入 SF18 后在 macOS 上通过 32 条，另有 1 条子进程入口由父测试调用。符号链接导出用例只在 Unix 编译。不要用 `--include-ignored` 启动辅助进程。
 
 ```sh
 cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::
@@ -68,6 +68,22 @@ cargo test --locked --offline -p radishmemory-source-vault --lib filesystem::tes
 ```
 
 本地包级检查和三平台宿主验收分别见[当前验证入口](../status/current.md#当前验证入口)和[平台矩阵](source-vault-matrix.md#s05)。
+
+<a id="sf18"></a>
+
+## SF18 不可信 Markdown 与诊断
+
+按[本批记录](records/2026-12-24-untrusted-markdown.md)检查应用回执、子进程输出和组件诊断。前两条各在隔离目录创建合成资料，短时监听 `127.0.0.1` 的随机端口。各自先建立并接收一次本机正对照连接，再让样本的链接与图片指向该地址。环境不允许时标注受阻，不能把未运行记为零连接。第二、三条由父测试分别启动隔离子进程，勿直接运行被忽略的辅助入口。
+
+```sh
+cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::untrusted_markdown_stays_data_through_encrypted_reopen_and_deletion -- --exact
+cargo test --locked --offline -p radishmemory-desktop --lib worker::tests::untrusted_markdown_keeps_encrypted_worker_output_bounded -- --exact
+cargo test --locked --offline -p radishmemory-desktop --lib logging::
+cargo test --locked --offline -p radishmemory-source-vault --lib filesystem::tests::all_debug_and_io_errors_redact_paths_identity_plaintext_and_secrets -- --exact
+cargo test --locked --offline -p radishmemory-source-vault --lib crypto::
+```
+
+在本批 macOS ARM64 上前四条各通过 1 条，第三条另有 1 条子进程入口按配置忽略。最后一条通过 8 条，包含 `debug_output_never_contains_key_nonce_tag_or_ciphertext_bytes`。桌面测试的输出检查对应当前锁定的 Rust 测试框架。
 
 ## Windows 对象目录
 

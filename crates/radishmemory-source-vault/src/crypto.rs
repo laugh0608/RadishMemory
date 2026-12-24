@@ -732,8 +732,14 @@ mod tests {
         .unwrap();
         let debug = format!("{sealed:?} {:?}", KeyEncryptionKey::new([0x99; 32]));
         assert!(!debug.contains("debug-secret"));
-        assert!(!debug.contains("9999"));
-        assert!(debug.contains("[REDACTED]"));
+        // Match the full output without printing any unexpected bytes.
+        assert!(
+            debug
+                == concat!(
+                    "SealedObject { stream_nonce_prefix: \"[REDACTED]\", wrap_nonce: \"[REDACTED]\", ",
+                    "wrapped_dek: \"[REDACTED]\", segment_count: 1 } KeyEncryptionKey([REDACTED])"
+                )
+        );
     }
 
     #[test]

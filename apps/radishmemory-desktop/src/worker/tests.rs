@@ -11,6 +11,12 @@ pub(crate) mod key_read_observation;
 mod locking;
 mod read_session;
 mod startup_guide;
+mod untrusted;
+
+#[test]
+fn untrusted_markdown_keeps_encrypted_worker_output_bounded() {
+    untrusted::check_isolated_worker();
+}
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 pub(crate) struct Fixture {

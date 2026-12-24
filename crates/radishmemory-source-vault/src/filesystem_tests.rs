@@ -596,6 +596,15 @@ fn all_debug_and_io_errors_redact_paths_identity_plaintext_and_secrets() {
         write.locator(),
         write.attempt_id()
     );
+    assert!(
+        output
+            == concat!(
+                "ObjectDirectory([REDACTED]) ObjectWrite([REDACTED]) PublishedObject([REDACTED]) ",
+                "ObjectLocator([REDACTED]) AttemptId([REDACTED]) ",
+                "SourceVaultError { code: Io, reason: \"read encrypted object\", io_kind: Some(PermissionDenied), ",
+                "os_code: None } source vault Io: read encrypted object"
+            )
+    );
     for secret in [
         root.0.to_str().unwrap(),
         write.locator().token(),

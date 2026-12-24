@@ -54,6 +54,8 @@ backend 执行删除失败时保留收到的原 `DeleteRequest`。`unfinished_de
 
 检查器对 `logging.rs` 的完整已审阅内容保存 SHA-256，变更必须重新审阅；只放行该精确文件，其余第一方源文件继续禁止 log / tracing / print sink。检查器回归覆盖精确实现通过、该文件追加输出被拒绝，以及其它文件的输出仍被拒绝。隔离子进程测试验证 logger、等级被上游提高与带合成敏感标记的 panic 都不输出该标记；另在已有 logger 的隔离进程证明安装失败会阻止 worker 创建。此证据不覆盖原生库 stderr、系统崩溃报告或真实 Keychain 的诊断行为，仍需原生验收。
 
+[SF18 合成 worker 复验](../evaluation/records/2026-12-24-untrusted-markdown.md#worker)把这项策略用于一次完整的导入、重开、读取遇拒、恢复和删除。父进程检查具名子用例确实通过、标准错误为空、标准输出只含测试框架信息。`GetSource` 遇合成凭据拒绝时的错误全文、删除回执与独立重开读回也已核对。此处没有启动真实窗口或独立验收 trace。
+
 ## 已批准的依赖连线
 
 | 位置 | 声明 | 用途与影响 |

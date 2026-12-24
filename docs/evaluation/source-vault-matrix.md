@@ -33,7 +33,7 @@ statusNote: 三平台已有选定路径的原生证据，完整合成场景与�
 | P1-SF15 迁移中断与重试 | [迁移回归](../implementation/phase1-source-vault-body-migration.md#验证与限制)覆盖六个检查点及四处子进程退出，[应用恢复](../implementation/phase1-source-vault-application.md#读取批次合成验收)复用已发布对象。 | [应用正例](records/2026-12-24-source-vault-offline.md#migration)已复跑，普通打开不续作，显式恢复复用原对象。真实断电未验。 |
 | P1-SF16 旧正文、迁移状态或对象损坏 | [迁移回归](../implementation/phase1-source-vault-body-migration.md#验证与限制)拒绝旧正文损坏、状态漂移及坏对象，[维护回归](../implementation/phase1-source-vault-maintenance.md#验证与限制)拒绝修复原始事实。 | [三类损坏各两轮](records/2026-12-24-source-vault-offline.md#migration)均拒绝迁移和普通打开，格式保持 v7 或迁移中的 v8。未遍历每个中断点的组合。 |
 | P1-SF17 版本链删除 | [对象退役与十组件](../implementation/phase1-source-vault-deletion.md#验证与限制)、[回执复验](../implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)及[重建后不可见](../implementation/phase1-source-vault-reader.md#验证与限制)已有证据。 | [两版本和依赖记忆的回执恢复](records/2026-12-24-source-vault-offline.md#deletion)已核对受管对象、引用、十项执行结果及唯一 v2 回执。包装密钥随信封退役，未证明介质、导出或备份已清除。 |
-| P1-SF18 不可信内容与诊断 | [文件入口 P1-F17](../../crates/radishmemory-sqlite/tests/source_capture.rs)覆盖不可信 Markdown，[宿主日志策略](../implementation/phase1-source-vault-host.md#有界诊断与日志策略)有隔离进程回归。 | [应用错误链](records/2026-12-24-source-vault-offline.md#diagnostics)已逐字核对四组认证失败的 Display 和 Debug，其他对象异常只核对部分标记。不可信内容进入加密库时的网络、模型调用与工具授权计数，以及宿主日志与回执脱敏仍待验。 |
+| P1-SF18 不可信内容与诊断 | [文件入口 P1-F17](../../crates/radishmemory-sqlite/tests/source_capture.rs)覆盖不可信 Markdown，[宿主日志策略](../implementation/phase1-source-vault-host.md#有界诊断与日志策略)有隔离进程回归。 | [四组认证失败](records/2026-12-24-source-vault-offline.md#diagnostics)及[加密 Markdown](records/2026-12-24-untrusted-markdown.md#application)已复验。样本端口未观察到额外连接，五张记忆表为空。已查采集、导出、删除回执和[桌面子进程输出](records/2026-12-24-untrusted-markdown.md#worker)。[未覆盖](records/2026-12-24-untrusted-markdown.md#limits)全进程网络、模型与工具授权独立计数、原生和系统日志，仍为部分验证。 |
 
 全部场景须符合原判据。汇总时逐次核对读取和导出的原字节摘要，认证失败、缺失密钥、中断或迁移损坏均不得误报成功。删除后普通召回与重建复活数、策略违规数、持久化明文暂存数和未知对象自动删除数均须为零。未观察的计数保持待核。
 
@@ -43,7 +43,7 @@ statusNote: 三平台已有选定路径的原生证据，完整合成场景与�
 
 按[实施单元](../adr/0008-phase1-encrypted-source-vault.md#实施单元)核对 application / UI、合成迁移与重启、密钥失败、故障注入、三平台 locked 构建与测试、聚合 `Candidate Quality` 和真实凭据及宿主授权。逐项关联[原生验收计划](phase1-source-vault-native-acceptance.md)和[有限批次缺口](phase1-local-library-quality.md#source-vault-closeout)。仅对所列构建和路径认定结果。
 
-**12 月 24 日核对。** `f5be998` 加[本批测试](records/2026-12-24-source-vault-offline.md)在 macOS ARM64 完成锁定构建和合成故障复验。Windows、Linux 未执行本批构建和测试，未触发聚合检查。下表的系统凭据与窗口结果均来自各自的历史构建。
+**12 月 24 日核对。** `f5be998` 加[本批测试](records/2026-12-24-source-vault-offline.md)在 macOS ARM64 完成锁定构建和合成故障复验。后续以 `305dcfe` 为基线补验 [SF18 不可信 Markdown](records/2026-12-24-untrusted-markdown.md)。Windows、Linux 未执行本批构建和测试，未触发聚合检查。下表的系统凭据与窗口结果均来自各自的历史构建。
 
 | 平台与构建 | 已验证路径 | 失败、限制与待验 |
 | --- | --- | --- |
