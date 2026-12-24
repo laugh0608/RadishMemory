@@ -16,7 +16,7 @@ statusNote: macOS 文本资料库有限技术验收通过，完整 Q 场景、P1
 
 | 审阅与验收 | 当前判断和依据 | 仍须核对 |
 | --- | --- | --- |
-| R01 / Q01 中文找回 | 部分通过。`373a1c1` 支持标题和正文组合，`8522a45` 加入桌面部分匹配。[固定语料](records/2026-11-15-chinese-corpus.md#q01-human-recheck)两入口均匹配 30/30 个相关来源关系 | [同库分行资料](phase1-chinese-retrieval-candidates.md#role-mixed)可漏掉正确来源。另查相似职责、无答案误导和跨平台表现 |
+| R01 / Q01 中文找回 | 部分通过。`373a1c1` 支持标题和正文组合，`8522a45` 加入桌面部分匹配。[固定语料](records/2026-11-15-chinese-corpus.md#q01-human-recheck)两入口均匹配 30/30 个相关来源关系 | [自主改词](records/2026-12-24-query-revision.md)可回到目标版本。[分行漏搜](phase1-chinese-retrieval-candidates.md#role-mixed)、相似职责、无答案误导和跨平台表现仍待核对 |
 | R02 / Q02 目录 | macOS 选定范围通过。`e06d3ba` 增加[分页和页外选择](records/2026-11-15-library-workflows.md#2026-11-08-q02-桌面目录分页与页外选择)，[加密库](records/2026-11-29-library-acceptance.md#macos-catalog-and-min-viewport)也有 201 条原生证据 | 新工作流的其他平台结果独立记录。201 条是功能验证，不能据此推算容量 |
 | R03 / Q03 启动维护 | 部分通过。`63c959a` 增加[默认 v6 派生修复](records/2026-11-15-library-workflows.md#2026-11-08-q03-默认-v6-启动失败后的派生修复)，macOS 已验[读锁失败与恢复](records/2026-11-15-library-workflows.md#q03-plaintext-busy-native) | 其他原生故障及平台待验。正文、绑定损坏和库文件缺失保留合成证据 |
 | R04 / Q04 性能 | [100 来源、160 版本](phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)选定查询达到 macOS 离线应用预算 | 部分匹配、桌面绘制、真实凭据、更大规模和跨平台成本未据此通过 |
@@ -27,7 +27,7 @@ statusNote: macOS 文本资料库有限技术验收通过，完整 Q 场景、P1
 
 ### Q05 跨阶段交接
 
-- **阶段 1** 在正式检索路径核对允许与拒绝的正反例。在同库放入匹配度更高的未授权资料和允许返回的资料。按 [ADR 0002](../adr/0002-m0-local-memory-loop.md) 观察硬过滤发生在全文候选选择前，核对未授权资料未进入候选集、排序或截取，允许返回的资料仍可找到。仅看到空结果或 [runner](../../apps/radishmemory-m0/src/operations/context_search.rs) 返回常量 `policy-filter-ran-first = true`，均不足以证明执行顺序。当前结论是证据有缺口，尚无据此判定的权限泄露。
+- **阶段 1** 在正式检索路径核对允许与拒绝的正反例。在同库放入匹配度更高的未授权资料和允许返回的资料。按 [ADR 0002](../adr/0002-m0-local-memory-loop.md) 观察硬过滤发生在全文候选选择前，核对未授权资料未进入候选集、排序或截取，允许返回的资料仍可找到。仅看到空结果或 [runner](../../apps/radishmemory-m0/src/operations/context_search.rs) 返回常量 `policy-filter-ran-first = true`，均不足以证明执行顺序。[已有同库测试](../../crates/radishmemory-sqlite/tests/local_search.rs)覆盖受限、跨域、未来资料及允许返回项在两个截断上限的最终结果。尚缺对[资格集合与候选键](../../crates/radishmemory-sqlite/src/derived_index.rs)的直接观察。现有证据不足以关闭此项或据此判定发生了权限泄露。
 - **阶段 2** 通过生产接口写入、关闭和重开，结合事后补录、追溯更正，分别解释[当时有效和当时已知](../memory-model.md#历史查询的两种问题)。保留 M0 历史投影的证据范围，不能用普通笔记版本列表代替记忆查询。
 - **词项扩展** 仅在纳入正式能力后按相应产品契约验收。桌面部分匹配沿 [ADR 0009](../adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)限定范围，不复用 runner 的扩词逻辑。
 

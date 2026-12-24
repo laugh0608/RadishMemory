@@ -197,6 +197,39 @@ class MarkdownLinkChecks(unittest.TestCase):
 
 
 class ReplayCommandChecks(unittest.TestCase):
+    def test_library_replay_requires_registered_child_and_real_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            replay = root / CHECK_REPO.REPLAY
+            replay.parent.mkdir(parents=True)
+            manifest = "apps/desktop/Cargo.toml"
+            src = (root / manifest).parent / "src"
+            (src / "ui").mkdir(parents=True)
+            (root / manifest).write_text('[package]\nname = "desktop"\n', encoding="utf-8")
+            (src / "lib.rs").write_text("mod ui;\n", encoding="utf-8")
+            (src / "ui.rs").write_text("#[cfg(test)]\nmod edits;\n", encoding="utf-8")
+            (src / "ui/edits.rs").write_text("#[test]\nfn revise() {}\n", encoding="utf-8")
+            (src / "ui/unregistered.rs").write_text("#[test]\nfn run() {}\n", encoding="utf-8")
+            for selector, expected in (
+                ("--lib ui::edits::", ""),
+                ("--lib ui::edits::revise -- --exact", ""),
+                ("--lib ui::unregistered::", "unknown test module"),
+                ("--lib ui::edits::gone -- --exact", "no matching test"),
+                ("--lib ui::edits:: -- --exact", "fully qualified"),
+                ("--test lib ui::edits::", "unknown explicit test target"),
+            ):
+                with self.subTest(selector=selector):
+                    replay.write_text(
+                        f"```sh\ncargo test --locked --offline -p desktop {selector}\n```\n",
+                        encoding="utf-8",
+                    )
+                    errors: list[str] = []
+                    CHECK_REPO.check_replay_commands(root, [manifest], errors)
+                    if expected:
+                        self.assertTrue(any(expected in error for error in errors), errors)
+                    else:
+                        self.assertEqual([], errors)
+
     def test_live_commands_follow_explicit_target_modules_and_test_filters(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -237,6 +270,7 @@ class ReplayCommandChecks(unittest.TestCase):
                 ("integration q01::no_such_case -- --exact", "no matching test"),
                 ("integration q01::run -- --ignored --exact", "no matching test"),
                 ("integration q01::windows::manual -- --exact", "no matching test"),
+                ("integration q01::windows:: -- --ignored --exact", "fully qualified"),
                 ("integration q01::manual -- --ignored --exact", "no matching test"),
                 ("integration q01::missing::manual -- --ignored --exact", "platform module"),
                 ("integration q01:: -- --include-ignored", "individually"),

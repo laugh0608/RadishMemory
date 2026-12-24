@@ -19,6 +19,14 @@ cargo test --locked --offline -p radishmemory-application --test integration q01
 
 固定语料见[中文基线](phase1-chinese-retrieval-baseline.md)。[同库分行反例](phase1-chinese-retrieval-candidates.md#role-mixed)是独立离屏观察，不能从上述结果推断自由表达效果。
 
+## Q01 单条部分匹配与自主改词
+
+[桌面离屏回归](../../apps/radishmemory-desktop/src/ui/search_revision_tests.rs)覆盖手动选词、用户提交、保留筛选、引用与原文版本，以及重复词和未提交输入。核对两条测试实际执行。[卡片选词对照](records/2026-12-24-query-revision.md#interaction)是独立实验。
+
+```sh
+cargo test --locked --offline -p radishmemory-desktop --lib ui::search_revision_tests::
+```
+
 ## Q04 正确性与成本
 
 先核对[规模样本](../../crates/radishmemory-application/tests/q04/corpus.rs)的数量、字节分布与查询标记，再跑小规模多版本回归。成本测量使用独立合成目录，按原[成本协议](../implementation/2026-11-02-recall-cost.md#2026-11-02-分阶段读取成本)和[规模预算](phase1-local-library-scale.md#macos-finite-q04-budget)固定环境、样本与统计方法。

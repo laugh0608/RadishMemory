@@ -130,8 +130,8 @@ def check_document_navigation(repo_root: Path, paths: list[Path], errors: list[s
 # Only parse the documented single-line CLI shape. Never execute Markdown.
 TEST_COMMAND = re.compile(
     r"cargo\s+test\s+((?:(?:--release|--locked|--offline)\s+)*)"
-    r"(?:-p|--package)\s+([\w-]+)\s+--test\s+([\w-]+)\s+"
-    r"(\w+::(?:\w+(?:::\w+)*)?)(?:\s+--\s+(.+))?"
+    r"(?:-p|--package)\s+([\w-]+)\s+(?:--test\s+([\w-]+)|--lib)\s+"
+    r"((?:\w+::)+\w*)(?:\s+--\s+(.+))?"
 )
 TEST_FUNCTION = re.compile(
     r"^(?P<indent> *)#\[test\]\n"
@@ -141,16 +141,31 @@ TEST_FUNCTION = re.compile(
 )
 
 
-def validate_selection(source: Path, selector: str, flags: set[str]) -> None:
-    """Resolve a file module and any exact test case under the target."""
-    module, _, case = selector.partition("::")
+def file_module(source: Path, module: str, *, child: bool = False) -> Path:
     declaration = re.search(
         rf'^(?:#\[path = "([^"\n]+)"\]\n)?mod {module};$',
         source.read_text(encoding="utf-8"), re.MULTILINE,
     )
     if not declaration:
         raise ValueError(f"unknown test module {module}")
-    if bool(case) != ("--exact" in flags):
+    # A #[path] attribute on a file module is relative to the declaring file.
+    directory = source.with_suffix("") if child else source.parent
+    path = (source.parent / declaration[1] if declaration[1] else directory / f"{module}.rs").resolve()
+    if not path.is_relative_to(source.parent.resolve()):
+        raise ValueError(f"test module outside test directory: {module}")
+    return path
+
+
+def validate_selection(source: Path, selector: str, flags: set[str], *, library: bool) -> None:
+    """Resolve a file module and any exact test case under the target."""
+    module, _, case = selector.partition("::")
+    module_path = file_module(source, module)
+    # Library tests may live one file module below src/ui.rs. The Windows
+    # integration tests instead use an inline platform module (handled below).
+    if library and "::" in case:
+        child, _, case = case.partition("::")
+        module_path = file_module(module_path, child, child=True)
+    if case.endswith("::") or bool(case) != ("--exact" in flags):
         raise ValueError("select a module prefix or a fully qualified --exact test")
     if "--include-ignored" in flags or ("--ignored" in flags and not case):
         raise ValueError("ignored scenarios must be selected individually")
@@ -160,9 +175,6 @@ def validate_selection(source: Path, selector: str, flags: set[str]) -> None:
 
     # Current replay cases are directly in the module or one inline platform
     # module. Check the source without assuming the host's cfg matches the target.
-    module_path = (source.parent / (declaration[1] or f"{module}.rs")).resolve()
-    if not module_path.is_relative_to(source.parent.resolve()):
-        raise ValueError(f"test module outside test directory: {module}")
     body = module_path.read_text(encoding="utf-8")
     nested_case = "::" in case
     if nested_case:
@@ -183,7 +195,7 @@ def check_replay_commands(repo_root: Path, manifests: Iterable[str], errors: lis
     path = repo_root / REPLAY
     if not path.is_file():
         return
-    targets: dict[tuple[str, str], Path] = {}
+    targets: dict[tuple[str, str | None], Path] = {}
     for name in manifests:
         manifest = repo_root / name
         if name == "Cargo.toml" or not manifest.is_file():
@@ -191,6 +203,12 @@ def check_replay_commands(repo_root: Path, manifests: Iterable[str], errors: lis
         try:
             config = tomllib.loads(manifest.read_text(encoding="utf-8"))
             package = config["package"]["name"]
+            library = config.get("lib", {})
+            entry = manifest.parent / library.get("path", "src/lib.rs")
+            if entry.is_file() and ("lib" in config or config["package"].get("autolib", True)):
+                if not entry.resolve().is_relative_to(manifest.parent.resolve()):
+                    raise ValueError("library target outside package")
+                targets[package, None] = entry
             for test in config.get("test", []):
                 target = test["name"]
                 source = manifest.parent / test.get("path", f"tests/{target}.rs")
@@ -215,11 +233,11 @@ def check_replay_commands(repo_root: Path, manifests: Iterable[str], errors: lis
             if not {"--locked", "--offline"}.issubset(cargo_flags.split()):
                 raise ValueError("replay commands require --locked and --offline")
             if (package, target) not in targets:
-                raise ValueError(f"unknown explicit test target {package} / {target}")
+                raise ValueError(f"unknown explicit test target {package} / {target or '--lib'}")
             if "--ignored" in flags and selector.startswith(("q01_cost::", "q04_cost::")):
                 if "--release" not in cargo_flags.split():
                     raise ValueError("cost measurements require --release")
-            validate_selection(targets[package, target], selector, flags)
+            validate_selection(targets[package, target], selector, flags, library=target is None)
         except (OSError, TypeError, ValueError) as exc:
             errors.append(f"{REPLAY}:{number}: {exc}")
     if not count:

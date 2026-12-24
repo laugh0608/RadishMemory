@@ -1111,6 +1111,8 @@ mod recall_repair_tests;
 #[cfg(test)]
 mod search_filter_tests;
 #[cfg(test)]
+mod search_revision_tests;
+#[cfg(test)]
 mod startup_tests;
 #[cfg(test)]
 mod test_support;

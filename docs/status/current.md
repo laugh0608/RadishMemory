@@ -4,15 +4,17 @@ maintenance: living
 
 # RadishMemory 当前状态
 
-**2026-12-24 · 阶段 1，桌面文本资料库。** 已选 macOS 路径通过有限技术验收，当前关注单条部分匹配漏掉正确来源。此次复核更新文档、门禁与规划，产品观察沿用[12 月 19 日记录](2026-12-19-desktop-search-closeout.md)。
+**2026-12-24 · 阶段 1，桌面文本资料库。** macOS 已选路径通过有限技术验收。[单条部分匹配的离屏对照](../evaluation/records/2026-12-24-query-revision.md)已完成，保留手动改词与主动提交。合成样本仍会漏掉分行资料，存在混淆职责及无答案时误选的风险。最近的真人观察见[12 月 19 日记录](2026-12-19-desktop-search-closeout.md)。
 
 ## 下次建议
 
-**下一步先离屏比较只有一条部分匹配时，怎样让用户自行修改搜索条件。** 从[同库的分行资料与另一组安排](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)开始，用「请问」和「加急」分别覆盖有答案和无答案的情况。
+**先补 [Q05](../evaluation/phase1-local-library-quality.md#q05-跨阶段交接) 在正式检索路径的过滤顺序证据。** 范围限合成库和测试构建，先核对已有断言，再补最小可观察回归。
 
-1. 用独立合成明文库重放原查询。对照在现有查询框手动选词修改，以及在结果卡选中差异词后回到查询框修改。后者只做离屏实验，由用户选择改动并主动提交。核对重复词和已改写但尚未提交的输入，不能用旧卡片覆盖新输入。
-2. 比较所需按键或点击次数、焦点、保留的词和筛选。逐条核对正确来源能否找回、打开的原文与版本、无答案时是否误导。用[组名和职责分离](../evaluation/phase1-chinese-retrieval-candidates.md#role-variants)及[改组名或改地点](../evaluation/phase1-chinese-retrieval-candidates.md#revision-variants)复核，两者都不能仅凭高亮或排名判断。
-3. 保留[星期与长句](../evaluation/records/2026-12-19-search-variants.md#weekday-check)、[标题与邻行](../evaluation/phase1-chinese-retrieval-candidates.md#group-variants)、[多处差异](../evaluation/phase1-chinese-retrieval-candidates.md#multi-term-check)和[对照回源](../evaluation/phase1-chinese-retrieval-candidates.md#comparison-line-check)回归。先根据成本与误用风险决定是否改动产品。不自动删词或重搜，不扩展提示数量或历史检索范围。不再单独开相似资料窗口或逐条真人复验，提示效果留待日常使用反馈。
+1. 复用[同库可见性对照](../../crates/radishmemory-sqlite/tests/local_search.rs)中的受限强匹配、其他命名空间、未来资料和允许的部分匹配。分开构造明确允许 `Restricted` 的正例和只允许 `Personal` 的对照，记录两组主体范围、查询、时间与筛选。
+2. 观察[资格集合和全文匹配](../../crates/radishmemory-sqlite/src/derived_index.rs)以及[部分匹配](../../crates/radishmemory-sqlite/src/derived_index/partial.rs)进入排序前的键。拒绝项不能进入候选集，合法结果在 `top_k=1` 时仍应返回。保留 V1 / V2、精确和部分路径对照，不靠空结果或 runner 常量证明顺序。
+3. 只报告实际观测到的应用候选边界。SQLite 内部求值顺序、阶段 2 重启后的历史查询另查。不写出资料正文，不改权限或放宽合同。若证据与设计不符，保留反例并单独评审。
+
+自主改词对照已确认手动操作能回到更正版本。未引入差异词链接、自动删词或重搜。提示效果和快速双击时的选区表现留待日常使用反馈，不单独开窗。
 
 [键盘编辑](../implementation/phase1-chinese-recall.md#keyboard-edit)保留离屏回归，不再单独安排标题入口和正文行定位的真人复验。提示是否容易发现留待日常使用反馈。VoiceOver 仍暂缓。
 
@@ -30,7 +32,7 @@ maintenance: living
 | --- | --- | --- |
 | M0 | core、SQLite、记忆事件、FTS5、本地删除和固定合成 runner | [ADR 0002](../adr/0002-m0-local-memory-loop.md) · [schema](../schema/m0-canonical-schema.md) · [fixture 证据限制](../evaluation/m0-fixture-contract.md#当前实现的证据边界)。过滤顺序、历史与上下文编排仍需正式路径证据 |
 | 文件与桌面 | 手输、文件导入、分页、版本、引用对照、导出、删除和摘录问答 | [文件](../adr/0006-phase1-text-markdown-file-entry.md) · [宿主](../adr/0007-phase1-local-library-host.md) · [手输](../adr/0010-phase1-desktop-text-entry.md)。[Q01–Q08](../evaluation/phase1-local-library-quality.md#quality-status)分项跟踪，201 条分页只证明功能 |
-| 查找与更正 | 新库默认 HanPhraseV2，现有库保留格式。仅桌面资料精确检索成功且为空才尝试[中文长句字面部分匹配](../adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)。对照引用保留原版本 | [分行反例](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)中 18 次带「请问」的查询只返回另一组。「加急」无正确答案，候选次序相同。不能根据排名或高亮确定职责 |
+| 查找与更正 | 新库默认 HanPhraseV2，现有库保留格式。仅桌面资料精确检索成功且为空才尝试[中文长句字面部分匹配](../adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)。对照引用保留原版本 | [分行反例](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)中 18 次带「请问」的查询只返回另一组。「加急」无正确答案，候选次序相同。[主动改词](../evaluation/records/2026-12-24-query-revision.md#interaction)后可回源，不能根据排名或高亮确定职责 |
 | 质量与成本 | 启动、页外操作、派生修复、凭据撤回等已取得[限定 macOS 证据](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout) | [100 来源、160 版本](../evaluation/phase1-local-library-scale.md)的应用层精确与组合查询达到该批离线预算，未覆盖部分匹配、GUI、真实授权等待和大规模成本 |
 | Source Vault | 显式迁移、读写、待办恢复、删除回执 v2 和维护已接入。三平台正常链路有历史证据 | [ADR 0008](../adr/0008-phase1-encrypted-source-vault.md) · [SF01–18 和宿主矩阵](../evaluation/source-vault-matrix.md)。[刷新遇拒](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)仅覆盖所列构建、窗口和返回值 |
 

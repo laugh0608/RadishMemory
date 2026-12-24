@@ -16,6 +16,7 @@ statusNote: 固定语料已独立复核，分行资料仍会漏搜。自由表�
 | 标题、组合与引用 | macOS 有[明文](records/2026-12-14-search-navigation.md#2026-12-13-组合搜索与高亮)和[加密](records/2026-12-14-search-navigation.md#2026-12-13-macos-加密库组合搜索与回源)的原生观察。[加密库切换等待与失败撤回](records/2026-12-14-search-navigation.md#encrypted-search-credential-loads)有合成回归 | 系统提示次数和等待时长待验。不同构建的原生结果各自保留 |
 | 键盘编辑 | [河湾读书会](records/2026-12-19-search-variants.md#keyboard-edit-native)参与者未能进入编辑，修复后的[标题入口](records/2026-12-19-search-variants.md#keyboard-title-check)有离屏对照 | 键盘编辑的真实体验与 VoiceOver 仍未验证 |
 | 长句、近似条件与无答案 | [蓝桉组自主查询](records/2026-12-19-search-variants.md#free-search-native)找回目标。[星期冲突修复](records/2026-12-19-search-variants.md#weekday-check)在每种视口排除 11 个候选，保留 64 个精确结果 | [同库分行反例](phase1-chinese-retrieval-candidates.md#role-mixed)显示只有一条结果时仍会漏掉正确来源。检索器不能判断原文缺少的词是礼貌语还是必要条件 |
+| 单条结果与改词 | [同库重放与桌面改词](records/2026-12-24-query-revision.md)复核用户删掉「请问」后可从两条精确命中回到目标 v2。重复词、未提交输入与筛选有[离屏回归](replay.md#q01-单条部分匹配与自主改词) | 去掉「加急」会改变原意。保留手动选择，未测真人误选率与发现成本 |
 
 [ADR 0009](../adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)限定部分匹配仅由桌面资料搜索显式启用。精确检索成功且为空才考虑部分匹配。权限拒绝、查询错误和越限不触发该流程。本地摘录式问答、普通检索和记忆检索保留精确模式。检索质量与[引用回源](phase1-local-library-quality.md#quality-status)分别判定。
 
