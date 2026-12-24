@@ -6,15 +6,17 @@ maintenance: living
 
 **2026-12-24 · 阶段 1，桌面文本资料库。** macOS 已选路径通过有限技术验收。
 
+[SF08 对象定位](../evaluation/records/2026-12-24-object-locators-and-export.md#sf08)已验证 8 次引用冲突被拒绝，三组定位异常均阻止读取、导出和维护。[SF05 并发导出](../evaluation/records/2026-12-24-object-locators-and-export.md#sf05)连续 12 次均只发布一份完整原件。每个导出调用返回后，独立进程均可取得相应数据库的写锁。
+
 [SF18 合成 Markdown](../evaluation/records/2026-12-24-untrusted-markdown.md)已贯穿加密导入、重开、检索与删除，核对了应用回执和桌面子进程输出。样本端口未观测到额外连接，五张记忆表为空。全进程网络、模型调用和工具授权仍缺独立计数。
 
-[前一批离线验证](../evaluation/records/2026-12-24-source-vault-offline.md)覆盖凭据失败、发布中断、字段损坏、迁移与多版本删除。[三平台验收](../evaluation/source-vault-matrix.md#s05)仍开放。两批均在 macOS ARM64 执行。Windows、Linux、聚合检查与真实宿主仍须独立取证。真实凭据、开窗和 VM 另行授权，M01 仍暂缓。
+[首批离线验证](../evaluation/records/2026-12-24-source-vault-offline.md)覆盖凭据失败、发布中断、字段损坏、迁移与多版本删除。[三平台验收](../evaluation/source-vault-matrix.md#s05)仍开放。近期离线批次均在 macOS ARM64 执行。Windows、Linux、聚合检查与真实宿主仍须独立取证。真实凭据、开窗和 VM 另行授权，M01 仍暂缓。
 
 [Q05 正式资料检索](../evaluation/records/2026-12-24-search-eligibility.md)已验证合成库中敏感度、命名空间与时点对候选的限制。[单条部分匹配的离屏对照](../evaluation/records/2026-12-24-query-revision.md)已完成，保留手动改词与主动提交。合成样本仍会漏掉分行资料，存在混淆职责及无答案时误选的风险。最近的真人观察见[12 月 19 日记录](2026-12-19-desktop-search-closeout.md)。
 
 ## 下次建议
 
-**下一步优先核对 [SF08 对象定位分叉](../evaluation/source-vault-matrix.md#sf-matrix)。** 先区分数据库唯一性约束能拒绝的冲突和受管目录中的额外对象。用隔离库核对正常引用仍在时出现另一份副本的处理，以及验证、重建是否保持原对象和未知文件。随后复核 SF05 导出目标在发布时被占用的组合证据。
+**下一步建议核对 [SF02 同摘要、不同来源](../evaluation/source-vault-matrix.md#sf-matrix)的治理独立性。** 现有删除回归中两个来源均用本地默认策略。先从 [FileCapturePlan](../../crates/radishmemory-application/src/encrypted/tests.rs) 核对同一合成库能否接收不同敏感度的两个来源，再对照检索资格、独立对象和删除后保留项，保持产品默认策略不变。
 
 [SF18 剩余项](../evaluation/records/2026-12-24-untrusted-markdown.md#limits)在有独立观测能力后补验。不可用无日志、空表或单端点观察代替全进程零调用结论。
 

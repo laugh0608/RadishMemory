@@ -435,8 +435,9 @@ class GovernanceContractChecks(unittest.TestCase):
                 )
             )
 
-    def test_rust_workspace_contract_rejects_default_acceptance_timing(self) -> None:
+    def test_rust_workspace_contract_rejects_default_acceptance_features(self) -> None:
         for name in (
+            "crates/radishmemory-file-entry/Cargo.toml",
             "crates/radishmemory-sqlite/Cargo.toml",
             "crates/radishmemory-source-vault/Cargo.toml",
         ):
@@ -459,6 +460,28 @@ class GovernanceContractChecks(unittest.TestCase):
                     f"Rust workspace manifest differs from the reviewed implementation contract: {name}",
                     errors,
                 )
+
+    def test_file_entry_acceptance_support_is_dev_only_in_application(self) -> None:
+        name = "crates/radishmemory-application/Cargo.toml"
+        manifest = CHECK_REPO.EXPECTED_CARGO_MANIFESTS[name]
+        runtime, development = manifest.split("[dev-dependencies]\n")
+        feature = 'radishmemory-file-entry = { workspace = true, features = ["acceptance-test-support"] }'
+        self.assertNotIn("acceptance-test-support", runtime)
+        self.assertIn(feature, development.splitlines())
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            target = root / name
+            target.parent.mkdir(parents=True)
+            target.write_text(
+                manifest.replace("radishmemory-file-entry.workspace = true", feature),
+                encoding="utf-8",
+            )
+            errors: list[str] = []
+            CHECK_REPO.check_rust_workspace_contract(root, errors)
+            self.assertIn(
+                f"Rust workspace manifest differs from the reviewed implementation contract: {name}",
+                errors,
+            )
 
     def test_rust_workspace_contract_rejects_a_floating_toolchain(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

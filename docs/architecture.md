@@ -82,7 +82,11 @@ ADR 0006 冻结 application behavior 与合成验收；`P1-F01` 至 `P1-F18` 已
 
 `P1-F11` 至 `P1-F14` 复用相同串行提交边界并证明失败发生在 canonical / SQLite 写入之前：路径、symlink、类型、内容和超限错误不会产生 receipt，也不改变 source、body、fragment、tip、binding、audit 或 FTS；恰为 8 MiB 的合法 UTF-8 文件则必须完成同一原子 capture。该证据不引入后台补偿或第二套 staging 状态。
 
-`P1-F15` 至 `P1-F18` 继续保持相同 production 数据流。file-entry 默认 build 不包含测试操作，只有 SQLite integration test 通过第一方 `acceptance-test-support` feature 调用 private read seam，在初始文件观察后确定性替换、截短或扩展路径；失败发生在 snapshot / canonical candidate 之前，旧 tip、binding、audit 与 FTS 行投影逐项不变。SQLite capture 的最终 commit 故障通过 adapter-private callback 注入真实 SQL cause，transaction Drop 整体回滚；export 复用临时写入和 `hard_link` 发布 seam，不增加后台补偿或通用 fault framework。不可信 Markdown 仍只进入 exact body、whole-file fragment 与 FTS，loopback observer 证明当前场景没有网络连接，memory facts 保持为零；公开诊断与最小 receipt 不携带正文、路径、allowed root、导出目标或路径摘要。
+`P1-F15` 至 `P1-F18` 保持原有运行路径。file-entry 默认构建不包含测试操作。SQLite 集成测试通过第一方 `acceptance-test-support` 在初次观察后替换、截短或扩展文件。失败发生在生成快照和候选前，旧 tip、binding、audit 与 FTS 行投影保持不变。SQLite 采集的最终提交故障由适配器内部回调注入，事务释放时整体回滚。
+
+导出采用同目录临时写入和 `hard_link` 发布。应用测试通过同一测试功能同步两个请求，在目标复查后竞争发布。详见 [SF05 并发导出](evaluation/records/2026-12-24-object-locators-and-export.md#sf05)。[SF08 定位验证](evaluation/records/2026-12-24-object-locators-and-export.md#sf08)分别核对引用表约束、受管目录与来源版本绑定。仅通过外键检查不足以交付原文。
+
+不可信 Markdown 仅作为正文、全文片段与 FTS 输入。合成场景的指定回环端口未见额外连接，五张记忆表为空。公开诊断与最小回执不携带正文、路径、许可目录、导出目标或路径摘要。观测范围见 [SF18 记录](evaluation/records/2026-12-24-untrusted-markdown.md#limits)。
 
 file-entry package 继续不知道 SQLite；SQLite adapter 也不读取或写入外部路径。旧 `SourceVault` 两步写入口只保留 M0 synthetic source，显式用户输入必须走原子 capture port，不能通过顺序调用两个旧方法冒充完成。lineage tip 是可重建派生投影，origin binding 只保存 namespace、opaque binding ID 与 lineage，不保存路径、inode 或正文。
 

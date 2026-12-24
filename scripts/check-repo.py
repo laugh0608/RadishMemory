@@ -310,6 +310,17 @@ TEXT_NAMES = {
     "Makefile",
 }
 
+EXPLICIT_TEST_PACKAGE_FIELDS = """version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+"""
+
 EXPECTED_CARGO_MANIFESTS = {
     "Cargo.toml": """[workspace]
 members = [
@@ -416,16 +427,7 @@ serde_json.workspace = true
 """,
     "crates/radishmemory-application/Cargo.toml": """[package]
 name = \"radishmemory-application\"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license-file.workspace = true
-publish.workspace = true
-autotests = false
-
-[lints]
-workspace = true
-
+""" + EXPLICIT_TEST_PACKAGE_FIELDS + """
 [dependencies]
 radishmemory-core.workspace = true
 radishmemory-file-entry.workspace = true
@@ -433,6 +435,7 @@ radishmemory-source-vault.workspace = true
 radishmemory-sqlite.workspace = true
 
 [dev-dependencies]
+radishmemory-file-entry = { workspace = true, features = [\"acceptance-test-support\"] }
 radishmemory-source-vault = { workspace = true, features = [\"acceptance-test-support\"] }
 rusqlite.workspace = true
 
@@ -442,16 +445,7 @@ path = \"tests/integration.rs\"
 """,
     "crates/radishmemory-core/Cargo.toml": """[package]
 name = \"radishmemory-core\"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license-file.workspace = true
-publish.workspace = true
-autotests = false
-
-[lints]
-workspace = true
-
+""" + EXPLICIT_TEST_PACKAGE_FIELDS + """
 [dependencies]
 serde_json.workspace = true
 sha2.workspace = true
@@ -481,16 +475,7 @@ radishmemory-core.workspace = true
 """,
     "crates/radishmemory-source-vault/Cargo.toml": """[package]
 name = \"radishmemory-source-vault\"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license-file.workspace = true
-publish.workspace = true
-autotests = false
-
-[lints]
-workspace = true
-
+""" + EXPLICIT_TEST_PACKAGE_FIELDS + """
 [features]
 acceptance-test-support = ["radishmemory-sqlite/acceptance-test-support"]
 
@@ -526,16 +511,7 @@ path = \"tests/integration.rs\"
 """,
     "crates/radishmemory-sqlite/Cargo.toml": """[package]
 name = \"radishmemory-sqlite\"
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license-file.workspace = true
-publish.workspace = true
-autotests = false
-
-[lints]
-workspace = true
-
+""" + EXPLICIT_TEST_PACKAGE_FIELDS + """
 [features]
 fixture-runner = []
 acceptance-test-support = []

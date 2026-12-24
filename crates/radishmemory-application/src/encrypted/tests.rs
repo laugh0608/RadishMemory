@@ -1,4 +1,6 @@
+mod export_race;
 mod failures;
+mod locators;
 mod memory_deletion;
 mod untrusted;
 mod write;
@@ -112,9 +114,12 @@ struct Fixture {
 }
 impl Fixture {
     fn legacy() -> Self {
+        Self::legacy_with_body(BODY)
+    }
+    fn legacy_with_body(body: &str) -> Self {
         let root = Directory::new();
         let input = root.0.join("synthetic.md");
-        fs::write(&input, BODY).unwrap();
+        fs::write(&input, body).unwrap();
         let mut library =
             LocalLibrary::open(root.0.join("library.sqlite3"), Runtime::default(), config())
                 .unwrap();
@@ -139,7 +144,10 @@ impl Fixture {
         .unwrap()
     }
     fn migrated() -> Self {
-        let fixture = Self::legacy();
+        Self::migrated_with_body(BODY)
+    }
+    fn migrated_with_body(body: &str) -> Self {
+        let fixture = Self::legacy_with_body(body);
         let location = fixture.location();
         location.initialize_key().unwrap();
         assert_eq!(location.migrate_bodies().unwrap().objects_verified, 1);
@@ -585,6 +593,78 @@ fn profile_mismatch_is_rejected_before_loading_a_key() {
 }
 
 #[test]
+fn competing_encrypted_exports_publish_exactly_one_complete_original() {
+    let exports = Directory::new();
+    let target = exports.0.join("contested.md");
+    let unrelated = exports.0.join("independent.md");
+    fs::write(&unrelated, b"unrelated").unwrap();
+    let request = FileExportRequest::new(&target, vec![exports.0.clone()]).unwrap();
+    let [first, second] = request.competing_pair_for_test();
+    let (a, b) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| export_race::compete(&exports, &first, BODY));
+        let b = export_race::compete(&exports, &second, UPDATED);
+        (a.join().unwrap(), b)
+    });
+    assert!(first.both_ready_for_test() && second.both_ready_for_test());
+    assert_ne!(a, b, "exactly one export must succeed");
+    let winner = if a { BODY } else { UPDATED };
+    assert!(fs::read(&target).unwrap() == winner.as_bytes());
+    assert!(fs::read(unrelated).unwrap() == b"unrelated");
+    assert_eq!(fs::read_dir(&exports.0).unwrap().count(), 2);
+}
+
+#[test]
+fn conflicting_object_references_are_rejected_by_the_store() {
+    let fixture = Fixture::migrated();
+    assert_eq!(fixture.scalar("PRAGMA user_version"), 8);
+    locators::reject_reference_conflicts(&fixture, None);
+    let library = fixture.open();
+    let second = library.capture_source(&fixture.capture()).unwrap();
+    drop(library);
+    assert_eq!(fixture.scalar("PRAGMA user_version"), 9);
+    locators::reject_reference_conflicts(&fixture, Some(second.source_id()));
+}
+
+#[test]
+fn ambiguous_object_locations_block_reads_export_and_maintenance() {
+    use locators::Fault;
+    for fault in [Fault::ExtraCopy, Fault::MissingReference, Fault::Redirected] {
+        let fixture = Fixture::migrated();
+        let mut library = fixture.open();
+        let original = fixture.objects();
+        assert_eq!(original.len(), 1);
+        let (path, bytes) = &original[0];
+        let other = fault.apply(&fixture, path);
+        assert!(fs::read(&other).unwrap() == *bytes);
+        let loads = fixture.provider.key_loads();
+        assert_object_blocked(&fixture, &mut library, fault.name(), |error| {
+            fault.check_failure(error);
+        });
+        if matches!(fault, Fault::MissingReference) {
+            assert_eq!(fixture.provider.key_loads(), loads);
+        }
+        if matches!(fault, Fault::ExtraCopy) {
+            // Only the test owner moves its extra file out of the managed directory.
+            fs::rename(other, fixture.root.0.join("held-copy")).unwrap();
+            assert!(fixture.objects() == original);
+            let reopened = fixture.open();
+            let source = reopened
+                .get_source(fixture.first.source_id())
+                .unwrap()
+                .unwrap();
+            assert!(source.params().content.as_str() == BODY);
+            assert_eq!(
+                reopened
+                    .verify_library()
+                    .unwrap()
+                    .committed_objects_verified,
+                1
+            );
+        }
+    }
+}
+
+#[test]
 fn object_damage_between_operations_blocks_all_reads_and_export_without_origin_fallback() {
     for damage in ["missing", "corrupt", "unknown", "relocated", "swapped"] {
         let fixture = Fixture::migrated();
@@ -632,41 +712,49 @@ fn assert_object_blocked(
     let request =
         FileExportRequest::new(exports.0.join("blocked.md"), vec![exports.0.clone()]).unwrap();
     use ApplicationOperation as Op;
-    let expected = [
-        Op::OpenLibrary,
-        Op::GetSource,
-        Op::ListSources,
-        Op::SearchSources,
-        Op::ExportSource,
-        Op::VerifyLibrary,
-        Op::RebuildRecall,
-    ];
-    let errors = [
-        fixture.location().open(Runtime::default()).unwrap_err(),
-        library.get_source(fixture.first.source_id()).unwrap_err(),
-        library.list_sources(0, 20).unwrap_err(),
-        library
-            .search_sources(text("needle"), 20, [Sensitivity::Personal])
-            .unwrap_err(),
-        library
-            .export_source(fixture.first.source_id(), &request)
-            .unwrap_err(),
-        library.verify_library().unwrap_err(),
-        library.rebuild_recall().unwrap_err(),
-    ];
-    assert_eq!(expected.len(), errors.len());
-    for (operation, error) in expected.into_iter().zip(errors) {
+    let rejected = |operation: Op, error: ApplicationError| {
         assert_eq!(error.operation(), operation, "{damage}");
         assert_eq!(error.code(), ApplicationErrorCode::SourceVault, "{damage}");
         assert!(!error.retryable(), "{damage}");
         assert_redacted(&error, &fixture.root);
+        assert_redacted(&error, &exports);
         check(&error);
-    }
-    assert!(fixture.objects() == objects);
-    assert!(fs::read(fixture.root.0.join("library.sqlite3")).unwrap() == database);
-    assert_eq!(fixture.provider.key_creations(), 1);
-    assert_eq!(fs::read_dir(&exports.0).unwrap().count(), 0);
-    assert!(fs::read(fixture.root.0.join("synthetic.md")).unwrap() == BODY.as_bytes());
+        // Check at every boundary, including before the next maintenance call.
+        assert!(fixture.objects() == objects, "{damage}: {operation:?}");
+        assert!(fs::read(fixture.root.0.join("library.sqlite3")).unwrap() == database);
+        assert_eq!(fixture.provider.key_creations(), 1);
+        assert_eq!(fs::read_dir(&exports.0).unwrap().count(), 0);
+        assert_eq!(
+            fs::read_dir(fixture.root.0.join("source-staging-v1"))
+                .unwrap()
+                .count(),
+            0
+        );
+        assert!(fs::read(fixture.root.0.join("synthetic.md")).unwrap() == BODY.as_bytes());
+    };
+    rejected(
+        Op::OpenLibrary,
+        fixture.location().open(Runtime::default()).unwrap_err(),
+    );
+    rejected(
+        Op::GetSource,
+        library.get_source(fixture.first.source_id()).unwrap_err(),
+    );
+    rejected(Op::ListSources, library.list_sources(0, 20).unwrap_err());
+    rejected(
+        Op::SearchSources,
+        library
+            .search_sources(text("needle"), 20, [Sensitivity::Personal])
+            .unwrap_err(),
+    );
+    rejected(
+        Op::ExportSource,
+        library
+            .export_source(fixture.first.source_id(), &request)
+            .unwrap_err(),
+    );
+    rejected(Op::VerifyLibrary, library.verify_library().unwrap_err());
+    rejected(Op::RebuildRecall, library.rebuild_recall().unwrap_err());
     probe(&fixture.root, "writable");
 }
 
@@ -827,17 +915,29 @@ fn external_deletion_is_visible_to_next_operation_and_rebuild_does_not_resurrect
 }
 
 fn probe(root: &Directory, mode: &str) {
+    const CHILD: &str = "encrypted::tests::independent_process_probe";
     let output = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "encrypted::tests::independent_process_probe",
+            CHILD,
             "--ignored",
+            "--color",
+            "never",
+            "--test-threads=1",
         ])
         .env("RADISHMEMORY_APPLICATION_PROBE_ROOT", &root.0)
         .env("RADISHMEMORY_APPLICATION_PROBE_MODE", mode)
         .output()
         .unwrap();
-    assert!(output.status.success(), "{output:?}");
+    // A selector matching no tests exits successfully. Require the named
+    // result, without echoing a subprocess diagnostic or its paths.
+    assert!(output.status.success(), "process probe failed: {mode}");
+    let expected = format!("test {CHILD} ... ok");
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .any(|line| line == expected)
+    );
 }
 
 #[test]

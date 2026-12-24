@@ -39,6 +39,8 @@ maintenance: living
 
 经项目所有者确认，仅增加第一方 `radishmemory-file-entry` dev-dependency；Cargo 离线更新 lockfile 只增加这一条依赖边，453 个 package 的 name / version / source / checksum 集合不变。组合验收实际调用既有导出器，覆盖迁移来源与新版本、关闭重开后的导出、BOM / CRLF / 组合 Unicode 的原字节和摘要、拒绝覆盖已有文件及越界目标且无临时文件残留。独立子进程验证导出期间数据库写入仍被阻止；释放读取会话后执行真实删除，再次读取无来源，先前明确导出的副本保持原字节。未新增 production 导出 API 或 runtime 依赖。
 
+2026-12-24 的[加密应用组合验证](../evaluation/records/2026-12-24-object-locators-and-export.md)补验了引用约束、定位分叉和两个独立库向同一路径发布。三组定位异常均阻止读取、导出及维护。两个导出在通过目标复查后竞争，只有一个完整原件发布成功，双方返回后独立进程均可取得数据库写锁。
+
 ## 验证与限制
 
 合成测试覆盖迁移来源和新 capture、历史版本、namespace / device 隔离、缺 key / 错 key、目录分页第 201 条及越界 offset、迁移前后目录 / 搜索一致、已确认记忆回源、敏感度 / retention / 时间过滤、FTS / tip 漂移、缺失 / 损坏 / 未知对象、返回前晚到损坏、数据库替换、删除请求登记后与执行后不可见、重建不复活、pending / abandoned capture 不暴露、独占会话释放与独立子进程重开。数据库替换注入仅在 Unix 执行；不外推 Windows 文件共享行为。

@@ -59,7 +59,7 @@ cargo test --locked --offline -p radishmemory-sqlite --lib derived_index::eligib
 
 ## P1-S05 受管对象与凭据失败
 
-以下命令仅使用隔离合成库。按[离线验收记录](records/2026-12-24-source-vault-offline.md)核对凭据失败位置、字段损坏时的错误链、存储状态、恢复后的原请求和删除回执。第二、三条各选中 1 条测试，第一条现在也覆盖下节的 SF18，需要允许本机回环临时端口。加入 SF18 后在 macOS 上通过 32 条，另有 1 条子进程入口由父测试调用。符号链接导出用例只在 Unix 编译。不要用 `--include-ignored` 启动辅助进程。
+以下命令仅使用隔离合成库。按[离线验收记录](records/2026-12-24-source-vault-offline.md)核对凭据失败位置、字段损坏时的错误链、存储状态、恢复后的原请求和删除回执。第二、三条各选中 1 条测试，第一条也覆盖下文的 SF18、SF08 和 SF05，需要允许本机回环临时端口。本批在 macOS 上通过 35 条，另有 1 条子进程入口由父测试调用。符号链接导出用例只在 Unix 编译。不要用 `--include-ignored` 启动辅助进程。
 
 ```sh
 cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::
@@ -84,6 +84,19 @@ cargo test --locked --offline -p radishmemory-source-vault --lib crypto::
 ```
 
 在本批 macOS ARM64 上前四条各通过 1 条，第三条另有 1 条子进程入口按配置忽略。最后一条通过 8 条，包含 `debug_output_never_contains_key_nonce_tag_or_ciphertext_bytes`。桌面测试的输出检查对应当前锁定的 Rust 测试框架。
+
+<a id="sf08-sf05"></a>
+
+## SF08 对象定位分叉与 SF05 并发导出
+
+按[验收记录](records/2026-12-24-object-locators-and-export.md)依次核对引用约束、三组可落盘异常、两个加密库竞争同一目标及原有导出器单测。每条命令在本批 macOS ARM64 上各选中并通过 1 条。第三条要求临时目录支持硬链接，双方都须到达发布点。第二、三条由父用例启动独立子进程检查数据库写锁。
+
+```sh
+cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::conflicting_object_references_are_rejected_by_the_store -- --exact
+cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::ambiguous_object_locations_block_reads_export_and_maintenance -- --exact
+cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::competing_encrypted_exports_publish_exactly_one_complete_original -- --exact
+cargo test --locked --offline -p radishmemory-file-entry --lib tests::p1_f16_publication_race_never_overwrites_target_and_cleans_task_file -- --exact
+```
 
 ## Windows 对象目录
 

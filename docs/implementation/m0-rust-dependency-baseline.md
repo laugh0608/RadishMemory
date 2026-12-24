@@ -4,7 +4,7 @@ maintenance: living
 
 # RadishMemory Rust 依赖基线
 
-更新时间：2026-11-02
+2026-12-24 更新应用测试依赖说明。
 
 范围：`M0-I02` canonical core 三个评审单元、`M0-I03 SQLite entry / source / memory / search / deletion storage`、`M0-I04 fixture runner`、`P1-I01` 至 `P1-I04` 文件入口、`P1-H02 application service`、`P1-H03 source catalog`、`P1-H04 desktop UI`、`P1-S03a portable crypto dependency landing`、`P1-S03b Windows file identity adapter`、`P1-S03c-2 isolated platform key provider`、`P1-S04a key bootstrap coordination`、P1-S04 capture 与认证读取 / 导出测试连线、阶段 1 本机合成验收、workspace 工具链与聚合检查入口。
 
@@ -17,7 +17,7 @@ maintenance: living
 | `radishmemory-core 0.1.0` | `serde_json`、`sha2`、`time`、`unicode-normalization` | workspace path | 仓库 [LICENSE](../../LICENSE) |
 | `radishmemory-file-entry 0.1.0` | `radishmemory-core =0.1.0` | workspace path | 仓库 [LICENSE](../../LICENSE) |
 | `radishmemory-sqlite 0.1.0` | runtime：`radishmemory-core =0.1.0`、`rusqlite`；test-only：`radishmemory-file-entry =0.1.0`（`acceptance-test-support`） | workspace path | 仓库 [LICENSE](../../LICENSE) |
-| `radishmemory-application 0.1.0` | runtime：`radishmemory-core =0.1.0`、`radishmemory-file-entry =0.1.0`、`radishmemory-sqlite =0.1.0`、`radishmemory-source-vault =0.1.0`；test-only：`rusqlite`、Source Vault 的 `acceptance-test-support` feature | workspace path | 仓库 [LICENSE](../../LICENSE) |
+| `radishmemory-application 0.1.0` | runtime：`radishmemory-core =0.1.0`、`radishmemory-file-entry =0.1.0`、`radishmemory-sqlite =0.1.0`、`radishmemory-source-vault =0.1.0`；test-only：`rusqlite`、file-entry 与 Source Vault 的 `acceptance-test-support` feature | workspace path | 仓库 [LICENSE](../../LICENSE) |
 | `radishmemory-desktop 0.1.0` | runtime：`radishmemory-application =0.1.0`、`radishmemory-source-vault =0.1.0`、`log =0.4.34`、`eframe`、`rfd`、`directories`、`getrandom`、`time`；test-only：Source Vault 的 `acceptance-test-support` | workspace path | 仓库 [LICENSE](../../LICENSE) |
 | `radishmemory-source-vault 0.1.0` | `aead-stream`、`chacha20poly1305`、`getrandom`、`sha2`、`zeroize`、`keyring-core`、`radishmemory-core =0.1.0`、`radishmemory-sqlite =0.1.0`；test-only：`rusqlite`、`radishmemory-file-entry =0.1.0`；macOS：`apple-native-keyring-store`、`security-framework`；Windows：`windows-native-keyring-store`、`radishmemory-windows-filesystem =0.1.0`；Linux：`zbus-secret-service-keyring-store`、`secret-service` | workspace path | 仓库 [LICENSE](../../LICENSE) |
 | `radishmemory-m0 0.1.0` | `radishmemory-core =0.1.0`、`radishmemory-sqlite =0.1.0`（`fixture-runner`）、`serde_json` | workspace path | 仓库 [LICENSE](../../LICENSE) |
@@ -78,7 +78,7 @@ P1-S03c-2 经独立授权加入六项精确直接依赖：共同 `keyring-core =
 
 desktop 新增四个第三方直接依赖的声明许可证是：`eframe`、`directories`、`getrandom` 为 `MIT OR Apache-2.0`，`rfd` 为 `MIT`；`time` 保持既有 `MIT OR Apache-2.0`。完整 locked metadata 没有缺失 license 字段，跨目标全集有 75 个 build-script package ID、27 个 proc-macro package ID 和 3 个 native `links` 声明；P1-S03a 的 11 个新增 package 不增加这三类执行 / 原生面。`radishmemory-desktop` 与 `radishmemory-source-vault` 两个分发根在三目标可达的 366 个第三方包（P1-S03a 当时为 344 项）、`epaint_default_fonts` 的 OFL / Ubuntu Font License、`option-ext` 的 MPL-2.0、`unicode-ident` 的 Unicode-3.0 与每个 OR expression 的实际 distribution basis 已由 [third-party notices 与条件平台依赖复核](phase1-third-party-notices.md)逐项收口。不得把本页摘要替代完整 notices。
 
-file-entry 的第一方 `acceptance-test-support` feature 默认关闭，只由 SQLite dev-dependency 启用。它把替换、截短和扩展三种冻结操作映射到 production `read_file_snapshot` 复用的 private 初始观察 seam；默认 build 不导出测试类型或函数，不允许任意 callback、网络、数据库或模型操作。SQLite capture commit 故障 seam 保持 adapter private 且只在 crate unit test 中调用，不是 Cargo feature 或 public port。两者均不改变 `Cargo.lock`、production feature 图、第三方编译面或运行时数据流。
+file-entry 的第一方 `acceptance-test-support` 默认关闭。SQLite 测试在 `read_file_snapshot` 初次观察后执行替换、截短或扩展。应用测试在[并发导出](../evaluation/records/2026-12-24-object-locators-and-export.md#sf05)的两次发布前同步，同一目标的两个请求各到达一次。两包均通过 `[dev-dependencies]` 启用，仅提供固定测试操作，不接受调用方回调。SQLite 采集提交的故障注入仍限适配器内部单测。此次沿用应用已有的 file-entry 依赖，`Cargo.lock`、常规构建依赖图和第三方编译范围未变。
 
 ## SQLite adapter 直接依赖与原生构建
 
