@@ -36,6 +36,7 @@
 - 若[当前状态](docs/status/current.md)标注 `PAUSED`、`FROZEN` 或 `MAINTENANCE`，默认降级为只读，除非用户明确覆盖。
 - 两级方案确认：需求明确且不触及架构、契约、安全、依赖或硬件/许可边界时直接实施。
 - 仅在只读任务、存在实质歧义或触及高风险边界时，先完成独立只读查证，再一次性集中列出方案与待确认项。
+- 遇到无法确定、需要项目所有者决策的事项时，提出问题的同时须附带推荐方案或建议及简短理由。
 - 优先根因修复，不做无关重构；容器、模拟器与测试 VM 运行约定见[协作规则](docs/governance/agent-collaboration.md)。
 - 未要求提交时只交付本地差异与验证结果，不自动 commit；用户可一次授权整条“精确提交 → 推 `dev` → PR → 合入 `master` → 快进回流 `dev`”原子流。
 - 默认不把 push、PR 或部署作为下一步建议，也不反复追问。
@@ -87,6 +88,7 @@
 - `master` 是稳定主线，分支、PR、Ruleset、合并与回流以[仓库治理](docs/governance/repository-governance.md)与 [ADR 0001](docs/adr/0001-branch-and-pr-governance.md)为准；不改写共享历史。
 - 遵循 Conventional Commits，使用当前用户 Git 身份（不附 AI 署名）；自有文本编码/换行（UTF-8 无 BOM / LF / 末尾换行）、路径与体积上限及文档预算由 `scripts/check-repo.py` 与钩子校验。
 - 模块、上下游、阶段或验收结论变化时同批更新[架构与进度图](docs/architecture/architecture-map.html)，活跃开发期间每周按[协作规则](docs/governance/agent-collaboration.md#规划层级与状态维护)复核。
+- 单文件源码与文档体量由共享门禁 `.radish-size/check.sh`（`.radish-size/policy.tsv`）在 Git 钩子与 CI 强制约束（行数、UTF-8 字节数、最长单行与非空行平均字节数四维硬上限；存量超标文件只许缩小或持平，禁止压成长行规避）。
 
 ```bash
 python3 -B scripts/check-repo.py --docs-only       # 仅文案/文档快速检查
