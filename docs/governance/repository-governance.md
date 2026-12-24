@@ -17,7 +17,7 @@ maintenance: normative
 5. 本文决定仓库操作、PR、CI 和远程设置的一致口径。
 6. `AGENTS.md` / `CLAUDE.md` 与 [Agent 协作规则](agent-collaboration.md)决定协作者在任务中的执行方式。
 7. [当前状态](../status/current.md)决定近期顺位、临时门禁和当前验证入口。
-8. `.github/` 和 `scripts/` 实施可自动执行的门禁，不自行创造与文档冲突的新政策。
+8. `.github/`、`scripts/`、`.githooks/` 与下列共享检查脚本执行已声明的门禁。
 
 如果规则与实现不一致，应先判断哪一方已经过期，再在同一变更中统一修正；不得仅修改检查器来掩盖政策漂移。
 
@@ -32,6 +32,8 @@ maintenance: normative
 | `SECURITY.md` | 私下漏洞报告与安全问题范围 |
 | `.editorconfig` / `.gitattributes` / `.gitignore` | 编码、换行、本地状态、凭据和个人资料边界 |
 | `scripts/check-repo.*` | 本地治理、fixture 与 Rust 质量聚合入口 |
+| [提交钩子](../../.githooks/pre-commit)与[推送钩子](../../.githooks/pre-push) | 分别检查暂存内容与待推送提交范围 |
+| [资产策略](../../.radish-assets/policy.tsv)与[体量策略](../../.radish-size/policy.tsv) | 由本地钩子与 PR 的 `Repo Hygiene` 共用 |
 | `.github/PULL_REQUEST_TEMPLATE.md` | 影响面、证据、风险和回流记录 |
 | `.github/ISSUE_TEMPLATE/` | 缺陷、长期提案与安全报告分流 |
 | `.github/workflows/pr-check.yml` | PR 自动检查和稳定聚合 context |
@@ -56,7 +58,7 @@ Git 仓库只保存项目代码、文档、schema、合成 fixture 和可公开�
 
 - `master` 是稳定主线和 GitHub 默认分支；`dev` 是常态开发与集成分支。普通 PR 必须显式选择 `dev`，只有阶段稳定化和 hotfix 才以 `master` 为目标。
 - 串行推进的普通任务直接进入 `dev`；外部贡献、并行写入、风险隔离或明确评审需求通过主题分支 PR 进入 `dev`，阶段性稳定化和 hotfix 才进入 `master`。
-- 需要主题分支时，使用 `feature/*`、`fix/*`、`docs/*`、`proposal/*`、`experiment/*`、`chore/*` 或 `hotfix/*`；Agent 不自动创建 `codex/*` 分支或额外 worktree。
+- 需要主题分支时，使用 `feature/*`、`fix/*`、`docs/*`、`proposal/*`、`experiment/*`、`chore/*` 或 `hotfix/*`。Agent 确需隔离或并行时按[协作规则](agent-collaboration.md#git-与交接)使用 `agent/<topic>`，不自动创建 `codex/*` 分支或额外 worktree。
 - 共享分支禁止 force push 和破坏性历史重写。
 - 提交遵循 Conventional Commits；允许 Git 生成的正常 merge commit。
 - 提交使用真实贡献者身份，不加入 AI 协作者署名。
@@ -104,11 +106,24 @@ Git 仓库只保存项目代码、文档、schema、合成 fixture 和可公开�
 
 远程 GitHub 设置才具有强制力；仓库模板负责审阅、复现和防止口径丢失。修改远程前后都应导出或读取实际状态，并确认没有创建重复或重叠 Ruleset。
 
+## 资产与单文件体量
+
+[本地钩子启用方式](../adr/0001-branch-and-pr-governance.md#二进制资产门禁)适用于两项检查。启用后，提交时依次执行下面两条命令。推送前，两个脚本以 `--pre-push` 分别读取同一批引用。PR 工作流以 `--range` 和 PR 两端的提交逐笔检查。手动触发工作流时跳过这两个 PR 步骤。仓库 Python 基线和 Rust 检查独立执行。
+
+```bash
+bash .radish-assets/check.sh --staged
+bash .radish-size/check.sh --staged
+```
+
+[体量检查](../../.radish-size/check.sh)按路径区分入口、一般文档、历史文档、源码与测试等类别。逐项限制行数、文件字节数和最长单行字节数，达到 20 个非空行时另查非空行平均字节数。新增文件须满足适用上限。已有文件与父提交同路径对照，仍然超限的维度不得增长。合并时原样继承任一父提交同路径的文件可跳过。
+
+范围检查排除[策略文件](../../.radish-size/policy.tsv)记录的启用基线及其祖先。曾经超限的新增内容即使后来移除，仍会在引入的提交上受检。具体分类、上限和例外以脚本和策略文件为准。文档还须通过[仓库文档预算](../STANDARDS.md#5-索引与历史记录)。
+
 ## CI 契约
 
 `Candidate Quality` 是 Ruleset 唯一绑定的稳定聚合 job，并限定由 GitHub Actions App 产生，避免其他拥有写权限的主体伪造同名成功状态。当前组件包括 `Repo Hygiene` 和 `Rust Quality`。`Repo Hygiene` 覆盖：
 
-- PR 的资产检查与本地 pre-push 共用范围扫描。合并时按路径和 Git 对象识别任一父提交继承的资产，新增路径与合并产生的新内容仍须检查。[二进制资产门禁](../adr/0001-branch-and-pr-governance.md#二进制资产门禁)
+- [PR 资产与单文件体量检查](#资产与单文件体量)覆盖新增提交。二进制资产的限额与合并继承规则见 [ADR 0001](../adr/0001-branch-and-pr-governance.md#二进制资产门禁)。
 - 必需治理文件与核心真相源是否存在；
 - UTF-8、BOM、LF、末尾换行与尾随空格；
 - JSON 可解析性、[分层索引和当前复验命令](../STANDARDS.md#5-索引与历史记录)、Markdown 相对链接与架构图来源章节；

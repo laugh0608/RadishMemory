@@ -29,7 +29,7 @@
 
 - `master` 是受保护的稳定主线，`dev` 是日常开发与集成分支。
 - 项目所有者或已授权维护者串行推进普通任务时直接在 `dev` 开发和提交；外部贡献、并行写入、确有隔离价值的高风险改动或明确需要评审时，从主题分支向 `dev` 发起 Pull Request。
-- 需要主题分支时，使用 `feature/*`、`fix/*`、`docs/*`、`proposal/*`、`experiment/*` 或 `chore/*`；Agent 不因默认流程自动创建 `codex/*` 分支或额外 worktree。
+- 需要主题分支时，使用 `feature/*`、`fix/*`、`docs/*`、`proposal/*`、`experiment/*` 或 `chore/*`。Agent 确需隔离或并行时使用 `agent/<topic>`，不自动创建 `codex/*` 分支或额外 worktree。
 - 只有阶段性稳定化或 `hotfix/*` 才向 `master` 发起 Pull Request；禁止直接 push 或 force push `master`。
 - `master` 允许 merge commit 与 rebase merge，禁用 squash merge；`dev -> master` 阶段 PR 优先使用 merge commit。
 - 任何变更合入 `master` 后，下一轮开发前必须把最新 `master` 回流到 `dev`；不得通过 rebase、reset 或 force push 伪造同步。
@@ -48,6 +48,8 @@
 - 删除结果、同步状态和隐私保证只能按实际可验证证据声明。
 
 ## 本地验证
+
+提交前可按[资产与单文件体量](docs/governance/repository-governance.md#资产与单文件体量)检查暂存内容。PR 会逐笔核对新增提交，通用仓库检查和 Rust 测试通过后仍需满足这两项限制。
 
 纯文案小修使用 `python3 -B scripts/check-repo.py --docs-only`。治理变更使用 `python3 -B scripts/check-repo.py` 并复核相关负例。[验证策略](docs/governance/agent-collaboration.md#验证策略)说明各层覆盖与限制。
 

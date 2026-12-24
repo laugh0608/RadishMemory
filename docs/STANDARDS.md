@@ -60,7 +60,8 @@ statusNote: 等待上游契约确认（仅 partial / blocked 时必填）
 
 ## 5. 索引与历史记录
 
+- [仓库检查器](../scripts/check-repo.py)对 `docs/` 下每份 Markdown 执行 500 行上限，含冻结记录。还须满足[按路径分类的体量限制](governance/repository-governance.md#资产与单文件体量)。例如 `README.md` 和 `docs/status/current.md` 适用更小的入口预算。
 - `adr/`、`implementation/`、`evaluation/`、`evaluation/records/` 和 `status/` 的 README 收录各自直属 Markdown。上级只导航到下级索引，可从首页直接进入当前状态与下次建议。
 - 当前结论保留在原专题，长篇窗口观察、输入、构建与失败记录移至按日期冻结的记录。保留原路径和已有锚点，旧位置链接到具体新章节。已完成的决策、实测反例与暂缓事项均保留其适用范围。
-- 当前定向 Cargo 测试命令集中在[复验入口](evaluation/replay.md)。每条命令在代码块内独占一行。历史记录保留原命令并标明版本。静态检查不执行 Markdown，实际复验还要核对平台和所选测试数。
+- 当前定向 Cargo 测试命令集中在[复验入口](evaluation/replay.md)。每条命令在代码块内独占一行，带 `--locked --offline`，用模块前缀或完整用例名加 `--exact` 选择测试。被忽略的用例逐条选择。[命令检查器](../scripts/repo_documents.py)按清单、模块声明和测试标记核对目标。历史记录保留原命令并标明版本。静态检查不执行 Markdown，实际复验还要核对平台和所选测试数。
 - [当前状态](status/current.md#下次建议)只维护一个近期行动入口。日期交接不授予新的运行权限。研究材料用 `authority: reference` 区分，不能直接改变计划或契约。

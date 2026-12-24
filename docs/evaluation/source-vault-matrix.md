@@ -28,7 +28,7 @@ statusNote: 三平台已有选定路径的原生证据，完整合成场景与�
 | P1-SF10 暂存、同步或发布失败 | [文件系统](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)注入发布中断并核对残留，[采集测试](../../crates/radishmemory-source-vault/src/capture/tests.rs)覆盖目标抢占。 | 在[首批四组](records/2026-12-24-source-vault-offline.md#publication)基础上，从采集入口复验[12 组中断](records/2026-12-24-publication-failures.md#matrix)。均未提交新来源或覆盖旧对象。9 组沿用原尝试，1 组重新封装，2 组暂存不完整而拒绝读取与重试。未验证真实同步调用失败或断电。 |
 | P1-SF11 发布后、提交前中断 | [子进程退出](../implementation/phase1-source-vault-capture.md#验证与限制)后能用原请求恢复。[对象清单核对](../implementation/phase1-source-vault-reconciliation.md#验证与限制)保留待处理状态并拒绝未知文件。 | 已覆盖未提交来源不可见、精确恢复和未知对象保留。[首次重试拒绝](records/2026-12-24-source-vault-offline.md#publication)后仍仅旧版可读，再用原请求完成新版本。未验真实断电。 |
 | P1-SF12 提交后、返回前中断 | [采集检查点](../../crates/radishmemory-source-vault/src/capture/tests.rs)覆盖提交和回读后退出，[应用重试](../implementation/phase1-source-vault-application.md#写用例合成验收)保持对象和来源身份。 | [首次重试拒绝](records/2026-12-24-source-vault-offline.md#publication)后新版已可读，再次执行返回幂等结果。宿主丢失内存快照时不得从外部原件重造请求。 |
-| P1-SF13 磁盘满、权限与链接 | [文件系统回归](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)覆盖部分写入后注入 `StorageFull`、权限撤销和符号链接。[原生发布失败](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)留下可辨认的密文。 | [空暂存与 20 字节信封前缀](records/2026-12-24-publication-failures.md#visibility)均阻止打开读取器和原请求重试，现场保留。未覆盖真实磁盘满和全部平台权限、链接及残留场景。 |
+| P1-SF13 磁盘满、权限与链接 | [文件系统回归](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)覆盖部分写入后注入 `StorageFull`。[撤销暂存写权限和符号链接单测](../../crates/radishmemory-source-vault/src/filesystem_tests.rs)仅在 Unix 编译。[原生发布失败](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)留下可辨认的密文。 | [空暂存与 20 字节信封前缀](records/2026-12-24-publication-failures.md#visibility)均阻止打开读取器和原请求重试，现场保留。与待提交记录组合时，链接和权限异常下的读取、重试与库外目标保护仍待验。真实磁盘满与其他平台另验。 |
 | P1-SF14 健康 v6 迁移 | [迁移前后逐值比较](../implementation/phase1-source-vault-body-migration.md#验证与限制)覆盖多版本、绑定、审计、片段及原字节，已迁移正文由对象提供。 | 迁移前后的[两条既有引用](records/2026-12-24-source-vault-offline.md#migration)均指向各自版本，相同片段、范围和摘要，导出原字节一致。 |
 | P1-SF15 迁移中断与重试 | [迁移回归](../implementation/phase1-source-vault-body-migration.md#验证与限制)覆盖六个检查点及四处子进程退出，[应用恢复](../implementation/phase1-source-vault-application.md#读取批次合成验收)复用已发布对象。 | [应用正例](records/2026-12-24-source-vault-offline.md#migration)已复跑，普通打开不续作，显式恢复复用原对象。真实断电未验。 |
 | P1-SF16 旧正文、迁移状态或对象损坏 | [迁移回归](../implementation/phase1-source-vault-body-migration.md#验证与限制)拒绝旧正文损坏、状态漂移及坏对象，[维护回归](../implementation/phase1-source-vault-maintenance.md#验证与限制)拒绝修复原始事实。 | [三类损坏各两轮](records/2026-12-24-source-vault-offline.md#migration)均拒绝迁移和普通打开，格式保持 v7 或迁移中的 v8。未遍历每个中断点的组合。 |
@@ -43,7 +43,17 @@ statusNote: 三平台已有选定路径的原生证据，完整合成场景与�
 
 按[实施单元](../adr/0008-phase1-encrypted-source-vault.md#实施单元)核对 application / UI、合成迁移与重启、密钥失败、故障注入、三平台 locked 构建与测试、聚合 `Candidate Quality` 和真实凭据及宿主授权。逐项关联[原生验收计划](phase1-source-vault-native-acceptance.md)和[有限批次缺口](phase1-local-library-quality.md#source-vault-closeout)。仅对所列构建和路径认定结果。
 
-**12 月 24 日核对。** `f5be998` 加[本批测试](records/2026-12-24-source-vault-offline.md)在 macOS ARM64 完成锁定构建和合成故障复验。后续以 `305dcfe` 为基线补验 [SF18 不可信 Markdown](records/2026-12-24-untrusted-markdown.md)，以 `abba91a` 为基线补验 [SF08 定位分叉和 SF05 并发导出](records/2026-12-24-object-locators-and-export.md)。`d9342b0` 加应用测试补验 [SF02 同摘要来源的治理独立性](records/2026-12-24-source-governance.md)。`aea29bc` 加采集组合测试补验 [SF10 暂存、同步与发布失败](records/2026-12-24-publication-failures.md)。Windows、Linux 未执行本批构建和测试，未触发聚合检查。下表的系统凭据与窗口结果均来自各自的历史构建。
+**12 月 24 日离线批次。** 下列记录分别注明测试时的基线和当时加入的改动。表中提交用于定位最终入库的代码。SF18 测试基线与提交之间另有 `86accb2` 的仓库治理调整。
+
+| 测试提交 | macOS ARM64 合成证据 |
+| --- | --- |
+| `305dcfe` | [凭据失败、发布中断、字段损坏、迁移与删除](records/2026-12-24-source-vault-offline.md) |
+| `abba91a` | [SF18 不可信 Markdown 与诊断](records/2026-12-24-untrusted-markdown.md) |
+| `d9342b0` | [SF08 定位分叉和 SF05 并发导出](records/2026-12-24-object-locators-and-export.md) |
+| `aea29bc` | [SF02 同摘要来源的治理独立性](records/2026-12-24-source-governance.md) |
+| `e3affbb` | [SF10 暂存、同步与发布失败](records/2026-12-24-publication-failures.md) |
+
+这些批次未执行 Windows、Linux 构建与测试，也未触发聚合检查。下表的系统凭据与窗口结果均来自各自的历史构建。
 
 | 平台与构建 | 已验证路径 | 失败、限制与待验 |
 | --- | --- | --- |

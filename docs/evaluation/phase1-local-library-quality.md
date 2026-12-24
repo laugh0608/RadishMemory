@@ -27,8 +27,8 @@ statusNote: macOS 文本资料库有限技术验收通过，完整 Q 场景、P1
 
 ### Q05 跨阶段交接
 
-- **阶段 1** [同库权限对照](records/2026-12-24-search-eligibility.md#matrix)通过。先用[文件库回归](../../crates/radishmemory-sqlite/tests/local_search.rs)确认最终排名，再由[测试构建](../../crates/radishmemory-sqlite/src/derived_index/eligibility_tests.rs)在每次全文查询前读取实际资格表，核对返回给调用方的全部键。只允许 `Personal` 时，受限强命中、其他命名空间和未来资料的键均未进入候选集。合法精确与部分结果在 `top_k=1` 时仍可返回。放宽敏感度、切换命名空间或推进查询时点分别能找回对应资料。
-- **适用范围** 按 [ADR 0002](../adr/0002-m0-local-memory-loop.md) 验证到[正式 SQLite 资料检索](../../crates/radishmemory-sqlite/src/derived_index.rs)的应用候选边界。覆盖 V1 / V2 正文及部分匹配、V2 标题及组合。不能由此推断资料加载范围、SQLite 内部求值顺序或全库统计对评分的影响。[runner](../../apps/radishmemory-m0/src/operations/context_search.rs) 仍返回常量 `policy-filter-ran-first = true`，该项不提供顺序证据。
+- **阶段 1** [同库权限对照](records/2026-12-24-search-eligibility.md#matrix)通过。先用[文件库回归](../../crates/radishmemory-sqlite/tests/local_search.rs)确认最终排名，再由[测试构建](../../crates/radishmemory-sqlite/src/derived_index/eligibility_tests.rs)直接调用 `SqliteDatabase::search_source_matches`。在每轮 `matching_keys` 查询前读取实际资格表，查询后核对截断前返回的全部键。只允许 `Personal` 时，受限强命中、其他命名空间和未来资料的键均未进入候选集。合法精确与部分结果在 `top_k=1` 时仍可返回。放宽敏感度、切换命名空间或推进查询时点分别能找回对应资料。
+- **适用范围** 按 [ADR 0002](../adr/0002-m0-local-memory-loop.md) 验证到[正式 SQLite 资料检索](../../crates/radishmemory-sqlite/src/derived_index.rs)返回给检索逻辑的候选键，覆盖 V1 / V2 正文及部分匹配、V2 标题及组合。该组观测未经过应用层或桌面。不能由此推断资料加载范围、SQLite 内部求值顺序或全库统计对评分的影响。[runner](../../apps/radishmemory-m0/src/operations/context_search.rs) 仍返回常量 `policy-filter-ran-first = true`，该项不提供顺序证据。
 - **阶段 2** 通过生产接口写入、关闭和重开，结合事后补录、追溯更正，分别解释[当时有效和当时已知](../memory-model.md#历史查询的两种问题)。保留 M0 历史投影的证据范围，不能用普通笔记版本列表代替记忆查询。
 - **词项扩展** 仅在纳入正式能力后按相应产品契约验收。桌面部分匹配沿 [ADR 0009](../adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)限定范围，不复用 runner 的扩词逻辑。
 

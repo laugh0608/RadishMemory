@@ -27,6 +27,7 @@ Radish、RadishMind、RadishCatalyst、RadishFlow 和 RadishAxiom 已共同验�
 - `experiment/*`：检索、模型、索引、同步或评测实验；实验结果不自动成为正式架构。
 - `chore/*`：仓库、脚本、CI、依赖和治理工作。
 - `hotfix/*`：仅用于必须直接修复稳定主线的问题。
+- Agent 需要隔离或并行时使用 `agent/<topic>`，串行普通任务沿用 `dev`。
 
 不同时维护 `main` 别名。若未来迁移默认稳定分支，必须通过新的治理变更同时更新远程设置、Ruleset、工作流、模板和文档。
 
@@ -64,7 +65,7 @@ git rev-list --left-right --count origin/master...dev
 
 ### CI 与 required context
 
-远程 Ruleset 只绑定稳定 context `Candidate Quality`，并限定来源为 GitHub Actions App。它聚合 `Repo Hygiene` 与 `Rust Quality`。前者覆盖治理文件、文本、链接、JSON、敏感路径、模板、Ruleset、workflow、提交信息和 diff 卫生。后者在 Linux amd64 和 Windows 运行固定工具链的 fmt、Clippy 和 locked test，macOS 原生相关包在本机回归。
+远程 Ruleset 只绑定稳定 context `Candidate Quality`，并限定来源为 GitHub Actions App。它聚合 `Repo Hygiene` 与 `Rust Quality`。前者覆盖治理文件、文本、链接、JSON、敏感路径、模板、Ruleset、workflow、提交信息和 diff 卫生。PR 事件另逐笔检查[二进制资产与源码、文档体量](../governance/repository-governance.md#资产与单文件体量)。后者在 Linux amd64 和 Windows 运行固定工具链的 fmt、Clippy 和 locked test，macOS 原生相关包在本机回归。
 
 随着实现推进，schema 兼容、权限拒绝、记忆状态、删除传播和供应链检查应按稳定职责加入聚合 job，而不频繁更换远程 required context。
 

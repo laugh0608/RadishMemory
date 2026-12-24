@@ -112,15 +112,21 @@ file-entry package 继续不知道 SQLite；SQLite adapter 也不读取或写入
 
 [ADR 0008](adr/0008-phase1-encrypted-source-vault.md) 已冻结 Source Vault 存储契约；[P1-S03a](implementation/phase1-source-vault-portable-crypto.md) 已落地独立 portable crypto package；[P1-S03b](implementation/phase1-source-vault-filesystem.md)已实现 filesystem adapter，通过 macOS 合成验证与 Windows ARM64 / NTFS 提升权限、普通用户验收；Linux ARM64 / ext4 普通用户验收也已通过，普通明文库仍为 v6。已迁移库使用显式 application 与桌面加密入口，真实系统验收见下文。在显式加密库中，受管原始对象外置为应用专用目录中的版本化认证密文；SQLite 继续保存结构化 metadata、对象 reference、FTS、投影、binding、audit 与 deletion evidence，因此首批只能声明原始对象加密，不能声明整个资料库或所有派生数据已经静态加密。
 
-一个不可变 SourceArtifact version 首批对应一个不可变密文对象。逻辑 lookup 使用精确 `source_id` 与 `exact-bytes-v1` digest，物理 locator 保持 adapter-private；不同 `source_id` 即使摘要相同也不跨 lineage / provenance 物理去重。该选择保留独立 governance、retention 和 deletion scope，不把内容摘要升级为 canonical identity。
+一个不可变 SourceArtifact version 首批对应一个不可变密文对象。逻辑 lookup 使用精确 `source_id` 与 `exact-bytes-v1` digest，物理 locator 保持 adapter-private；不同 `source_id` 即使摘要相同也不跨 lineage / provenance 物理去重。该选择保留独立 governance、retention 和 deletion scope，不把内容摘要升级为 canonical identity。[SF02 同摘要来源对照](evaluation/records/2026-12-24-source-governance.md)核对了各自的检索与引用资格，以及分别删除任一版本链后另一份原件与治理的独立性。
 
 每个对象使用独立随机 DEK，并由设备本地 KEK capability 包装。version、cipher suite、key-wrap profile、namespace、source、digest、length 和 media type 必须受 envelope authentication 约束；未知 profile、认证失败、metadata 交换、缺 key 或对象缺失均失败关闭，不回退到旧 BLOB 或外部原件。[P1-S02 依赖与密码套件评审](implementation/phase1-encrypted-source-vault-dependency-review.md)已将精确 profile 冻结为 XChaCha20-Poly1305 + STREAM-BE32 与独立 XChaCha20-Poly1305 DEK wrap，随机源复用 `getrandom =0.4.3`，设备 KEK 按 target 使用 macOS Keychain、Windows Credential Manager 或 Linux Secret Service。P1-S03a 已使 portable crypto 依赖进入 manifest / lockfile 并实现 deterministic AAD、seal / open 与合成验证；三个 platform provider 已进入依赖图；[P1-S03c-2](implementation/phase1-source-vault-key-provider.md) 已实现独立读取与私有 bootstrap 编排，已有 macOS 本机构建、合成证据及后续最小真实 Keychain / GUI 正常闭环。后续已取得权限故障原请求恢复、外部锁竞争、双 GUI 交替及空合成库真实 `KeyStoreCancelled` 打开失败的有限证据；2026-10-24 Windows / Linux ARM64 的真实 provider 与 host 正常数据流已通过[两轮验收](evaluation/phase1-windows-linux-provider-gui-plan.md)，其余失败窗口仍待验收；正文对象 / SQLite 提交协调的迁移切片已有下述 P1-S04b 合成证据；密钥初始化的 SQLite 协调已由下述 P1-S04a 完成合成验证，filesystem adapter 已用于显式加密入口的正文路径；默认 v6 仍使用 inline body，不能合并表述两种入口。
 
 [P1-S04a](implementation/phase1-source-vault-key-bootstrap.md) 新增 Source Vault → SQLite 的第一方依赖连线：SQLite 持有不暴露 SQL handle 的 maintenance connection / live transaction，负责 schema、canonical / inline body 验真与 v7 key checkpoint；Source Vault coordinator 组合对象目录 capability 和私有 key-store 编排。数据库路径固定取同一应用目录的 `library.sqlite3`，不接受与对象目录无关的空库作为创建资格。普通 adapter 仍仅开放 v6，v7 表示密钥准备完成，不代表正文已迁移。宿主接入时必须先暂停普通资料库操作；后续 application 与桌面接线已复用该入口，初始化前消费旧 controller，确保旧连接关闭。
 
-P1-S03b 的 `ObjectWrite` 先生成可持久化的私有 locator / attempt；`ObjectDirectory` 只向专用目录发布并认证回读，`PublishedObject` 不代表 canonical source 已提交。`inspect_attempt` 只报告精确候选状态，不自动清理或认定 orphan；业务幂等和引用协调由后续 P1-S04 的 capture / migration coordinator 承担，不能由独立文件 adapter 的发布结果推断。
+P1-S03b 的 `ObjectWrite` 先生成可持久化的私有 locator / attempt；`ObjectDirectory` 只向专用目录发布并认证回读，`PublishedObject` 不代表 canonical source 已提交。`inspect_attempt` 只报告精确候选状态，不自动清理或认定 orphan；业务幂等和引用协调由 P1-S04 的采集与迁移协调器承担，不能由独立文件 adapter 的发布结果推断。
 
-对象提交遵循“密文 publish → SQLite commit → read-back”三段状态：先在内存中生成 envelope / 密文，再直接写入应用专用 staging，经 sync、关闭写句柄、认证与 no-overwrite publish 后，才能在一个 SQLite `IMMEDIATE` transaction 内提交 object reference、canonical facts、FTS、binding、tip 与 audit；commit 后 read-back 复验成功才返回 receipt。publish 后、metadata commit 前的对象只是可识别 orphan candidate；恢复器只能清理无 committed reference、无可恢复 attempt 且身份明确的对象，ambiguous state 使 library 失败关闭。
+[加密采集协调器](../crates/radishmemory-source-vault/src/capture.rs)先持久化待提交请求，再按“密文 publish → SQLite commit → read-back”交付来源。登记请求与提交来源分别使用独立的 [SQLite 事务](../crates/radishmemory-sqlite/src/encrypted_capture.rs)。
+
+1. 在内存中封装正文。写暂存文件前，先以 `prepared` 登记请求指纹、来源绑定、定位与尝试标识。此时没有新来源或正式引用。
+2. 在专用目录写入并同步暂存文件，关闭写句柄，认证回读后以不可覆盖方式发布。正式文件即使已存在，未提交的来源仍不参与目录和检索。
+3. 再次认证发布对象，在同一 `IMMEDIATE` 事务内提交对象引用、来源事实、FTS、绑定、版本链顶端和审计，将尝试改为 `committed`。提交后按正式引用认证回读，复核通过才返回结果。
+
+[SF10 恢复对照](evaluation/records/2026-12-24-publication-failures.md#retry)中，原请求复用可认证的完整信封。只有确认两处精确路径都不存在时才重新封装并生成新尝试。空文件或截断的暂存信封会阻止读取器打开和原请求重试。恢复器只能清理没有已提交引用、没有可恢复尝试且身份明确的孤立对象，状态有歧义时保留现场并拒绝操作。
 
 [P1-S04b 正文迁移切片](implementation/phase1-source-vault-body-migration.md) 已建立维护专用 v8：SQLite 持有跨 checkpoint 的独占会话，保存来源版本级迁移 inventory / attempt 和 committed reference；Source Vault 负责认证 publish、精确 attempt 恢复及按 committed reference 回读。旧正文移除与 `retired` 状态在同一事务提交。恢复只加载既有 key，普通入口继续拒绝 v7 / v8 / v9 / v10 / v11 / v12。
 
@@ -251,7 +257,7 @@ Policy Engine 在检索、同步、导出和模型调用前提供硬边界：
 
 安全策略不是打分项；未获授权的内容不能作为低分候选进入后续步骤。
 
-阶段 1 的本地资料检索先核验目录，再将符合请求范围的键写入临时资格表。精确和部分匹配的全文查询均联接该表，调用方只对合格的匹配键执行后续处理。[Q05 过滤顺序证据](evaluation/phase1-local-library-quality.md#q05-跨阶段交接)限于这一候选边界，未覆盖 SQLite 内部执行顺序或后续阶段的外发授权。
+阶段 1 的本地资料检索先核验目录，再将符合请求范围的键写入临时资格表。精确和部分匹配的全文查询均联接该表，调用方只对合格的匹配键执行后续处理。[Q05 过滤顺序证据](evaluation/phase1-local-library-quality.md#q05-跨阶段交接)来自直接调用 `SqliteDatabase::search_source_matches` 时对 `matching_keys` 输入资格表和返回键的观察，未覆盖 SQLite 内部执行顺序或后续阶段的外发授权。
 
 ### 8. Memory Compiler
 

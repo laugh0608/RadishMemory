@@ -6,31 +6,15 @@ maintenance: living
 
 **2026-12-24 · 阶段 1，桌面文本资料库。** macOS 已选路径通过有限技术验收。
 
-[SF10 发布失败](../evaluation/records/2026-12-24-publication-failures.md)已从采集入口验证 12 组中断，均未提交新来源或覆盖旧对象。9 组沿用完整密文，1 组重新封装，均只提交一次。另 2 组暂存残缺，读取器打开和原请求重试均失败，残片保留。未模拟真实断电或同步系统调用失败。
+[12 月 24 日交接](2026-12-24-phase1-closeout.md)汇总当日提交、离线回归和未验范围。最近的真人观察见[12 月 19 日记录](2026-12-19-desktop-search-closeout.md)。
 
-[SF02 同摘要来源](../evaluation/records/2026-12-24-source-governance.md)已在同一加密合成库对照不同敏感度和保留期。精确检索和原引用按各自治理返回。分别删除任一版本链后，另一份原文、片段、密文和治理在重开重建后保持不变。
-
-[SF08 对象定位](../evaluation/records/2026-12-24-object-locators-and-export.md#sf08)已验证 8 次引用冲突被拒绝，三组定位异常均阻止读取、导出和维护。[SF05 并发导出](../evaluation/records/2026-12-24-object-locators-and-export.md#sf05)连续 12 次均只发布一份完整原件。每个导出调用返回后，独立进程均可取得相应数据库的写锁。
-
-[SF18 合成 Markdown](../evaluation/records/2026-12-24-untrusted-markdown.md)已贯穿加密导入、重开、检索与删除，核对了应用回执和桌面子进程输出。样本端口未观测到额外连接，五张记忆表为空。全进程网络、模型调用和工具授权仍缺独立计数。
-
-[首批离线验证](../evaluation/records/2026-12-24-source-vault-offline.md)覆盖凭据失败、发布中断、字段损坏、迁移与多版本删除。[三平台验收](../evaluation/source-vault-matrix.md#s05)仍开放。近期离线批次均在 macOS ARM64 执行。Windows、Linux、聚合检查与真实宿主仍须独立取证。真实凭据、开窗和 VM 另行授权，M01 仍暂缓。
-
-[Q05 正式资料检索](../evaluation/records/2026-12-24-search-eligibility.md)已验证合成库中敏感度、命名空间与时点对候选的限制。[单条部分匹配的离屏对照](../evaluation/records/2026-12-24-query-revision.md)已完成，保留手动改词与主动提交。合成样本仍会漏掉分行资料，存在混淆职责及无答案时误选的风险。最近的真人观察见[12 月 19 日记录](2026-12-19-desktop-search-closeout.md)。
+- **检索与更正** [单条部分匹配对照](../evaluation/records/2026-12-24-query-revision.md)支持保留手动改词和主动提交，仍有分行漏检、职责混淆和无答案误选风险。[Q05](../evaluation/records/2026-12-24-search-eligibility.md)直接调用 SQLite 正式检索接口，核对 V1 / V2 每轮资格表和截断前的返回键。敏感度、命名空间和时点排除不合格键后，合法结果在 `top_k=1` 仍可返回。未验证 SQLite 内部求值顺序。
+- **加密库** macOS ARM64 已补[故障恢复与删除](../evaluation/records/2026-12-24-source-vault-offline.md)、[不可信内容与诊断](../evaluation/records/2026-12-24-untrusted-markdown.md)、[定位分叉与并发导出](../evaluation/records/2026-12-24-object-locators-and-export.md)、[同摘要来源的独立治理](../evaluation/records/2026-12-24-source-governance.md)等合成证据。[SF10](../evaluation/records/2026-12-24-publication-failures.md)的 12 组中断均未提交新来源或覆盖旧对象。10 组恢复后各提交一次，2 组残缺暂存阻止打开读取器和重试。
+- **验收范围** [P1-S05 三平台核心技术验收](../evaluation/source-vault-matrix.md#s05)仍开放。Windows、Linux、聚合检查与真实宿主须独立取证。真实凭据、开窗和 VM 另行授权，M01 仍暂缓。
 
 ## 下次建议
 
-**下一步建议复核 [SF13 权限与链接](../evaluation/source-vault-matrix.md#sf-matrix)。** [文件系统单测](../../crates/radishmemory-source-vault/src/filesystem_tests.rs)已覆盖目录和对象符号链接。优先在隔离合成库核对待提交记录与暂存、正式对象路径的符号链接组合，验证重开读取和原请求重试均拒绝，库外目标、旧对象及待提交记录保持原样。真实磁盘满与平台权限另验。
-
-[SF18 剩余项](../evaluation/records/2026-12-24-untrusted-markdown.md#limits)在有独立观测能力后补验。不可用无日志、空表或单端点观察代替全进程零调用结论。
-
-[Q05 阶段 1](../evaluation/phase1-local-library-quality.md#q05-跨阶段交接)已核对 V1 / V2 的资格表和截断前候选。受限精确命中被排除后，合法资料在 `top_k=1` 仍可找到。证据限于应用接收的候选，未验证 SQLite 内部执行顺序。阶段 2 再验关闭重开后的历史查询。
-
-自主改词对照已确认手动操作能回到更正版本。未引入差异词链接、自动删词或重搜。提示效果和快速双击时的选区表现留待日常使用反馈，不单独开窗。
-
-[键盘编辑](../implementation/phase1-chinese-recall.md#keyboard-edit)保留离屏回归，不再单独安排标题入口和正文行定位的真人复验。提示是否容易发现留待日常使用反馈。VoiceOver 仍暂缓。
-
-加密库切换检索格式的等待与失败恢复已完成[合成凭据回归](../evaluation/records/2026-12-14-search-navigation.md#encrypted-search-credential-loads)。后续原生复验需能区分维护、提交后目录与版本读取，再针对指定位置观察系统授权和资料撤回。跨平台与完整 P1-S05 各按原判据处理。
+先做 [SF13 待提交期间的符号链接验证](#sf13)，沿用 SF10 的隔离合成库。先查已有单测与采集入口的组合缺口，再按下方步骤补证。
 
 ## 当前阶段
 
@@ -84,7 +68,7 @@ maintenance: living
 
 ## 当前验证入口
 
-文案小修用 `python3 -B scripts/check-repo.py --docs-only`。治理及检查器改动用 `python3 -B scripts/check-repo.py` 并复核负例。定向测试见[复验命令](../evaluation/replay.md)，历史命令仅用于当时版本。Rust 和跨模块变更按影响面执行下列入口。
+文案小修用 `python3 -B scripts/check-repo.py --docs-only`。治理及检查器改动用 `python3 -B scripts/check-repo.py` 并复核负例。提交范围另按[资产与单文件体量](../governance/repository-governance.md#资产与单文件体量)检查。定向测试见[复验命令](../evaluation/replay.md)，历史命令仅用于当时版本。Rust 和跨模块变更按影响面执行下列入口。
 
 macOS / Linux：
 
@@ -109,8 +93,24 @@ pwsh ./scripts/check-repo.ps1
 
 ## 后续事项
 
-近期工作只从[下次建议](#下次建议)接续。下列事项按进入条件安排。
+近期顺位见[下次建议](#下次建议)。下列事项按各自进入条件推进。
 
+<a id="sf13"></a>
+
+### SF13 权限撤销与符号链接
+
+[场景矩阵](../evaluation/source-vault-matrix.md#sf-matrix)中的 SF13 尚未完成。现有 [Unix 文件系统单测](../../crates/radishmemory-source-vault/src/filesystem_tests.rs)已验符号链接、发布时目录替换和暂存写权限撤销。下批先核对与 SQLite `prepared` 记录组合后的行为。
+
+1. 复用 [SF10 用例](../../crates/radishmemory-source-vault/src/filesystem_capture_tests.rs)，为每组准备旧来源、待提交请求与独立的库外合成对照文件。先跑无异常时的原请求恢复作对照。
+2. 分别核对暂存和正式对象路径出现符号链接时，重开读取与原请求重试是否均拒绝。逐次确认库外目标、旧密文、定位与尝试记录不变，无新增正式来源、引用或索引命中。
+3. 单独核对权限撤销的现有证据和待验平台。真实磁盘满、同步系统调用失败、断电和平台权限实验分别取证。涉及权限变更、VM 或真实宿主时先说明影响及恢复方式，按当次授权执行。
+
+### 依条件推进
+
+- **SF18** 有独立观测能力后再核对[全进程网络、模型调用与工具授权](../evaluation/records/2026-12-24-untrusted-markdown.md#limits)。单端口无连接、空表或无日志都不足以证明零调用。
+- **Q05** 阶段 2 再验证[关闭重开后的两种历史查询](../evaluation/phase1-local-library-quality.md#q05-跨阶段交接)。
+- **桌面交互** 未引入差异词链接、自动删词或重搜。提示效果、快速双击选区和[键盘编辑](../implementation/phase1-chinese-recall.md#keyboard-edit)入口的可发现性留待日常使用反馈。保留标题入口和正文行定位的离屏回归，不单独开窗。VoiceOver 仍暂缓。
+- **检索格式切换** 加密库等待与失败恢复已有[合成凭据回归](../evaluation/records/2026-12-14-search-navigation.md#encrypted-search-credential-loads)。能区分维护、提交后目录与版本读取后，再针对指定位置观察系统授权和资料撤回。
 - **P1-S05 技术验收**按[场景与平台矩阵](../evaluation/source-vault-matrix.md#s05)逐项补证，直接影响安全、恢复和删除一致性的缺口不能推迟到发布兼容批次。三平台 locked 构建、测试、聚合检查与真实宿主各自取证。
 - **全面桌面兼容**在发布准备期有目标设备和候选构建后集中复核 Windows / Linux。核对账户与可执行文件摘要，隔离明文库导入合成 `项目资料-v2.md`，搜索「项目」，逐处检查界面、预览、原文的字形、缩放、裁切和重叠，记录未到达步骤与进程退出。另验新字体、检索切换及新增流程。[Debian 无窗口回归](../implementation/phase1-desktop-chinese-display.md#debian-arm64-font)不能证明实际显示。
 - **M01 暂缓**。恢复前重查身份、源码漂移和独立冻结范围，按[诊断计划](../evaluation/phase1-keychain-prompt-diagnostic-plan.md)另行授权。不重签、不改 key / ACL、不复用旧授权。精确时序无法安全构造时保留合成证据。
@@ -118,4 +118,4 @@ pwsh ./scripts/check-repo.ps1
 
 ### 已验证事项与阶段边界
 
-[验收索引](../evaluation/README.md)按能力查结论。[阶段基线](2026-09-03-baseline.md)、[整理前快照](2026-12-24-before-reorganization.md)、[本轮复核](2026-12-24-document-review.md)和[历次交接](README.md)保留历史过程。
+[验收索引](../evaluation/README.md)按能力查结论。[阶段基线](2026-09-03-baseline.md)、[整理前快照](2026-12-24-before-reorganization.md)、[文档复核](2026-12-24-document-review.md)、[日终复核](2026-12-24-phase1-closeout.md)和[历次交接](README.md)保留历史过程。
