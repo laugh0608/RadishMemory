@@ -1,3 +1,7 @@
+---
+maintenance: living
+---
+
 # P1-S04 application 加密用例与生命周期
 
 状态：`P1-S04 application encrypted use cases implemented — synthetic acceptance`（2026-10-01）。
@@ -78,6 +82,10 @@ desktop 经 application 新增对既有 crypto / platform provider 的传递构�
 本批 `CARGO_NET_OFFLINE=true ./scripts/check-repo.sh` 完整通过：244 个仓库文件、notices、fmt、all-targets / all-features locked Clippy 与 25 个 Rust test suites 共 330 项通过，10 个 ignored helper 由父测试调用。42 项 Python 检查器回归、M0 fixture（12 场景 / 86 操作 / 12 gate）、1 个 compile-fail doctest 和 `git diff --check` 通过。首轮 P1-F17 合成本地端口被沙箱拒绝，经授权在沙箱外完整重跑后通过，没有跳过或放宽检查。默认桌面 normal / build / features 图再次确认不含 `acceptance-test-support`。
 
 所有新增验收使用合成资料与固定测试 key；没有调用真实系统凭据，没有新增后台服务或远程动作。测试清理自身隔离目录、子进程及临时端口；验证日志保留在仓库外任务临时文件中。Windows / Linux 与真实宿主验收仍未执行，不能由此扩大证据范围。
+
+## 同摘要来源的治理核对
+
+2026-12-24 的 [SF02 合成验证](../evaluation/records/2026-12-24-source-governance.md)通过同一库的两次正式导入分别应用默认和受限治理。重开时恢复默认配置，已存来源和片段仍保留各自的敏感度、保留期与策略依据。精确检索与原引用按各自的资格返回，分别删除任一版本链后，另一方的定位、密文和治理在重开重建后保持不变。合成配置不改变桌面产品默认值。
 
 ## 限制与下一步
 

@@ -27,6 +27,7 @@
 - [12 月 24 日 · 凭据失败、对象发布、迁移与删除回执](2026-12-24-source-vault-offline.md)
 - [12 月 24 日 · SF18 不可信 Markdown、回执和桌面诊断](2026-12-24-untrusted-markdown.md)
 - [12 月 24 日 · SF08 对象定位分叉与 SF05 并发导出](2026-12-24-object-locators-and-export.md)
+- [12 月 24 日 · SF02 同摘要来源的治理独立性](2026-12-24-source-governance.md)
 
 ## Source Vault 原生验收
 

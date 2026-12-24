@@ -17,7 +17,7 @@ statusNote: 三平台已有选定路径的原生证据，完整合成场景与�
 | 场景 | 实施与已有证据 | 判定范围及待核项 |
 | --- | --- | --- |
 | P1-SF01 新建来源 | [加密采集](../implementation/phase1-source-vault-capture.md#提交与重试)在密文发布后原子写入引用、来源、片段、FTS、绑定、最新版本和审计，提交后认证回读。[事务失败回归](../implementation/phase1-source-vault-capture.md#验证与限制)验证回滚。 | 已覆盖协调器成功和提交失败。提交后、返回前中断见 SF12。 |
-| P1-SF02 相同字节、不同来源 | [独立导入](../implementation/phase1-source-vault-application.md#写用例合成验收)保留不同来源和版本链，[删除回归](../implementation/phase1-source-vault-deletion.md#验证与限制)保留另一来源。 | 同摘要的两个来源分别核对了本地默认治理、来源与版本链、独立对象及[删除后保留项](records/2026-12-24-source-vault-offline.md#deletion)。未对照不同治理策略。 |
+| P1-SF02 相同字节、不同来源 | [独立导入](../implementation/phase1-source-vault-application.md#写用例合成验收)保留不同来源和版本链，[删除回归](../implementation/phase1-source-vault-deletion.md#验证与限制)保留另一来源。 | [同一默认策略的多版本删除](records/2026-12-24-source-vault-offline.md#deletion)及[不同治理的双向删除](records/2026-12-24-source-governance.md#deletion)均通过。同摘要来源拥有独立的版本链、片段和密文。来源与片段分别保留各自治理。[敏感度与到期时点](records/2026-12-24-source-governance.md#visibility)分别约束精确检索与原引用。限合成应用入口。 |
 | P1-SF03 同一绑定重试 | [采集测试](../../crates/radishmemory-source-vault/src/capture/tests.rs)核对来源、对象、尝试记录和审计，[应用回归](../implementation/phase1-source-vault-application.md#写用例合成验收)覆盖版本前进后重放原请求。 | 已覆盖幂等重放。改变输入或过期更新不得据此覆盖新版本。 |
 | P1-SF04 重开与读取 | [应用读取](../implementation/phase1-source-vault-application.md#读取批次合成验收)覆盖移除外部原件后重开，[读取会话](../implementation/phase1-source-vault-reader.md#精确导出衔接)核对版本、长度和原字节摘要。 | 已覆盖迁移与新增版本。独立进程重开与系统凭据重登分别取证。 |
 | P1-SF05 精确导出 | [导出组合验收](../implementation/phase1-source-vault-reader.md#精确导出衔接)验证原字节、已有目标和越界拒绝。[文件入口](../adr/0006-phase1-text-markdown-file-entry.md#合成验收)另有符号链接与并发占用判据。 | 已验 [Unix 加密导出拒绝目标符号链接](records/2026-12-24-source-vault-offline.md#objects)。[两个加密库在发布点竞争同一目标](records/2026-12-24-object-locators-and-export.md#sf05)连续 12 次均仅一方成功，无覆盖或临时文件残留。跨进程发布与 Windows 链接行为另验。 |
@@ -43,7 +43,7 @@ statusNote: 三平台已有选定路径的原生证据，完整合成场景与�
 
 按[实施单元](../adr/0008-phase1-encrypted-source-vault.md#实施单元)核对 application / UI、合成迁移与重启、密钥失败、故障注入、三平台 locked 构建与测试、聚合 `Candidate Quality` 和真实凭据及宿主授权。逐项关联[原生验收计划](phase1-source-vault-native-acceptance.md)和[有限批次缺口](phase1-local-library-quality.md#source-vault-closeout)。仅对所列构建和路径认定结果。
 
-**12 月 24 日核对。** `f5be998` 加[本批测试](records/2026-12-24-source-vault-offline.md)在 macOS ARM64 完成锁定构建和合成故障复验。后续以 `305dcfe` 为基线补验 [SF18 不可信 Markdown](records/2026-12-24-untrusted-markdown.md)，以 `abba91a` 为基线补验 [SF08 定位分叉和 SF05 并发导出](records/2026-12-24-object-locators-and-export.md)。Windows、Linux 未执行本批构建和测试，未触发聚合检查。下表的系统凭据与窗口结果均来自各自的历史构建。
+**12 月 24 日核对。** `f5be998` 加[本批测试](records/2026-12-24-source-vault-offline.md)在 macOS ARM64 完成锁定构建和合成故障复验。后续以 `305dcfe` 为基线补验 [SF18 不可信 Markdown](records/2026-12-24-untrusted-markdown.md)，以 `abba91a` 为基线补验 [SF08 定位分叉和 SF05 并发导出](records/2026-12-24-object-locators-and-export.md)。`d9342b0` 加应用测试补验 [SF02 同摘要来源的治理独立性](records/2026-12-24-source-governance.md)。Windows、Linux 未执行本批构建和测试，未触发聚合检查。下表的系统凭据与窗口结果均来自各自的历史构建。
 
 | 平台与构建 | 已验证路径 | 失败、限制与待验 |
 | --- | --- | --- |

@@ -23,7 +23,7 @@ fn assert_consistent(db: &Connection) {
     assert_eq!(violations, 0);
 }
 
-fn reference(db: &Connection, source: &Identifier) -> (String, String) {
+pub(super) fn reference(db: &Connection, source: &Identifier) -> (String, String) {
     db.query_row(
         "SELECT locator, attempt_id FROM radishmemory_source_vault_references WHERE source_id=?1",
         [source.as_str()],

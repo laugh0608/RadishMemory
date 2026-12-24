@@ -1,5 +1,6 @@
 mod export_race;
 mod failures;
+mod governance;
 mod locators;
 mod memory_deletion;
 mod untrusted;

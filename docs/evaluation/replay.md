@@ -59,7 +59,7 @@ cargo test --locked --offline -p radishmemory-sqlite --lib derived_index::eligib
 
 ## P1-S05 受管对象与凭据失败
 
-以下命令仅使用隔离合成库。按[离线验收记录](records/2026-12-24-source-vault-offline.md)核对凭据失败位置、字段损坏时的错误链、存储状态、恢复后的原请求和删除回执。第二、三条各选中 1 条测试，第一条也覆盖下文的 SF18、SF08 和 SF05，需要允许本机回环临时端口。本批在 macOS 上通过 35 条，另有 1 条子进程入口由父测试调用。符号链接导出用例只在 Unix 编译。不要用 `--include-ignored` 启动辅助进程。
+以下命令仅使用隔离合成库。按[离线验收记录](records/2026-12-24-source-vault-offline.md)核对凭据失败位置、字段损坏时的错误链、存储状态、恢复后的原请求和删除回执。第二、三条各选中 1 条测试，第一条也覆盖下文的 SF18、SF08、SF05 和 SF02，需要允许本机回环临时端口。加入 SF02 后在 macOS 上通过 39 条，另有 1 条子进程入口由父测试调用。符号链接导出用例只在 Unix 编译。不要用 `--include-ignored` 启动辅助进程。
 
 ```sh
 cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::
@@ -96,6 +96,18 @@ cargo test --locked --offline -p radishmemory-application --lib encrypted::tests
 cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::ambiguous_object_locations_block_reads_export_and_maintenance -- --exact
 cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::competing_encrypted_exports_publish_exactly_one_complete_original -- --exact
 cargo test --locked --offline -p radishmemory-file-entry --lib tests::p1_f16_publication_race_never_overwrites_target_and_cleans_task_file -- --exact
+```
+
+<a id="sf02"></a>
+
+## SF02 同摘要来源的治理独立性
+
+按[本批记录](records/2026-12-24-source-governance.md)核对两组来源、授权矩阵、保留期边界和两个删除方向。第一条在四个隔离库中各运行一个场景，第二条复验共用回执检查在多版本和依赖记忆下的结果。第三条复验引用约束。三条命令在本批 macOS ARM64 上分别通过 4、2、1 条，均无忽略。
+
+```sh
+cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::governance::
+cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::memory_deletion::
+cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::conflicting_object_references_are_rejected_by_the_store -- --exact
 ```
 
 ## Windows 对象目录

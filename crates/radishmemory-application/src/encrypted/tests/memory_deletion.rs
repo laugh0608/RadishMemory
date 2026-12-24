@@ -198,7 +198,11 @@ fn referenced_path(fixture: &Fixture, receipt: &FileCaptureReceipt) -> PathBuf {
         .join(format!("{locator}.rmo"))
 }
 
-fn check_receipt(fixture: &Fixture, request: &DeleteRequest, evidence: &crate::DeletionEvidence) {
+pub(super) fn check_receipt(
+    root: &Directory,
+    request: &DeleteRequest,
+    evidence: &crate::DeletionEvidence,
+) {
     use radishmemory_core::{ComponentOutcome, DeletionComponentType, DigestProfile};
     let params = evidence.params();
     assert_eq!(
@@ -213,7 +217,22 @@ fn check_receipt(fixture: &Fixture, request: &DeleteRequest, evidence: &crate::D
     evidence.verify_digest().unwrap();
     assert_eq!(params.component_results.len(), 10);
     assert_eq!(request.params().planned_components.len(), 10);
-    let db = Connection::open(fixture.root.0.join("library.sqlite3")).unwrap();
+    let db = Connection::open_with_flags(
+        root.0.join("library.sqlite3"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    assert_eq!(
+        params
+            .component_results
+            .iter()
+            .filter(|result| {
+                result.params().component_type == DeletionComponentType::SourceBody
+            })
+            .count(),
+        1
+    );
+    let expected = u64::try_from(request.params().target_refs.len()).unwrap();
     for plan in &request.params().planned_components {
         let result = params
             .component_results
@@ -225,7 +244,8 @@ fn check_receipt(fixture: &Fixture, request: &DeleteRequest, evidence: &crate::D
         assert_eq!(result.required_action, plan.required_action());
         assert_eq!(&result.target_ref, plan.target_ref());
         assert_eq!(result.target_count, plan.target_count());
-        assert_eq!(result.processed_count, 3);
+        assert_eq!(result.target_count, expected);
+        assert_eq!(result.processed_count, expected);
         assert_eq!(result.status, ComponentStatus::Succeeded);
         let matches: i64 = db.query_row(
             "SELECT count(*) FROM radishmemory_deletion_execution_results
@@ -322,7 +342,7 @@ fn interrupted_lineage_deletion_reconciles_objects_and_all_receipt_components() 
     let evidence = library
         .execute_source_lineage_deletion(&pending[0])
         .unwrap();
-    check_receipt(&fixture, &request, &evidence);
+    check_receipt(&fixture.root, &request, &evidence);
     let attempts = fixture.scalar("SELECT count(*) FROM radishmemory_deletion_execution_attempts");
     let (runtime, location) = library.close();
     let mut reopened = location.open(runtime).unwrap();

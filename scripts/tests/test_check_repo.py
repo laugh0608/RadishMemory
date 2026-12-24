@@ -213,7 +213,18 @@ class ReplayCommandChecks(unittest.TestCase):
                 '#[path = "../outside.rs"]\npub(crate) mod outside;\n',
                 encoding="utf-8",
             )
-            (src / "ui/tests.rs").write_text("#[test]\nfn update() {}\n", encoding="utf-8")
+            (src / "ui/tests.rs").write_text(
+                '#[test]\nfn update() {}\nmod storage;\n'
+                '#[path = "../outside.rs"]\nmod outside;\n'
+                'mod platform {\n    #[test]\n    fn manual() {}\n}\n',
+                encoding="utf-8",
+            )
+            nested = src / "ui/tests"
+            nested.mkdir()
+            (nested / "storage.rs").write_text(
+                "#[test]\nfn keep() {}\n#[test]\n#[ignore]\nfn helper() {}\n", encoding="utf-8",
+            )
+            (nested / "unregistered.rs").write_text("#[test]\nfn keep() {}\n", encoding="utf-8")
             (src / "checks.rs").write_text("#[test]\nfn publish() {}\n", encoding="utf-8")
             (src / "ui/edits.rs").write_text("#[test]\nfn revise() {}\n", encoding="utf-8")
             (src / "ui/unregistered.rs").write_text("#[test]\nfn run() {}\n", encoding="utf-8")
@@ -222,6 +233,15 @@ class ReplayCommandChecks(unittest.TestCase):
                 ("--lib ui::edits::revise -- --exact", ""),
                 ("--lib ui::tests::update -- --exact", ""),
                 ("--lib ui::tests::missing -- --exact", "no matching test"),
+                ("--lib ui::tests::storage::", ""),
+                ("--lib ui::tests::storage::keep -- --exact", ""),
+                ("--lib ui::tests::storage::update -- --exact", "no matching test"),
+                ("--lib ui::tests::storage::helper -- --exact", "no matching test"),
+                ("--lib ui::tests::storage::helper -- --ignored --exact", ""),
+                ("--lib ui::tests::storage:: -- --exact", "fully qualified"),
+                ("--lib ui::tests::unregistered::", "unknown test module"),
+                ("--lib ui::tests::outside::", "outside test directory"),
+                ("--lib ui::tests::platform::manual -- --exact", ""),
                 ("--lib ui::checks::publish -- --exact", ""),
                 ("--lib ui::outside::", "outside test directory"),
                 ("--lib ui::unregistered::", "unknown test module"),

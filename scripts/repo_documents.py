@@ -160,11 +160,14 @@ def validate_selection(source: Path, selector: str, flags: set[str], *, library:
     """Resolve a file module and any exact test case under the target."""
     module, _, case = selector.partition("::")
     module_path = file_module(source, module)
-    # Library tests may live one file module below the first module. The Windows
-    # integration tests instead use an inline platform module (handled below).
-    if library and "::" in case:
-        child, _, case = case.partition("::")
+    # Resolve each declared file module, including encrypted::tests::governance.
+    # Leave an inline platform module for the scoped exact-test check below.
+    while library and "::" in case:
+        child, _, remaining = case.partition("::")
+        if re.search(rf"^mod {child} \{{\n", module_path.read_text(encoding="utf-8"), re.MULTILINE):
+            break
         module_path = file_module(module_path, child, child=True)
+        case = remaining
     if case.endswith("::") or bool(case) != ("--exact" in flags):
         raise ValueError("select a module prefix or a fully qualified --exact test")
     if "--include-ignored" in flags or ("--ignored" in flags and not case):
