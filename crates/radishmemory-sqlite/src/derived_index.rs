@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod eligibility_tests;
 mod partial;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -638,6 +640,8 @@ fn search_matches(
 }
 
 fn matching_keys(connection: &Connection, expression: &str) -> Result<Vec<RecallKey>, SqliteError> {
+    #[cfg(test)]
+    eligibility_tests::record_eligibility(connection);
     let mut statement = connection
         .prepare(
             "SELECT recall.object_kind, recall.object_id
@@ -649,7 +653,7 @@ fn matching_keys(connection: &Connection, expression: &str) -> Result<Vec<Recall
              ORDER BY bm25(radishmemory_recall_fts), recall.object_kind, recall.object_id",
         )
         .map_err(SqliteError::search)?;
-    statement
+    let keys = statement
         .query_map([expression], |row| {
             Ok(RecallKey {
                 object_kind: row.get(0)?,
@@ -658,7 +662,10 @@ fn matching_keys(connection: &Connection, expression: &str) -> Result<Vec<Recall
         })
         .map_err(SqliteError::search)?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(SqliteError::search)
+        .map_err(SqliteError::search)?;
+    #[cfg(test)]
+    eligibility_tests::record_matches(&keys);
+    Ok(keys)
 }
 
 fn populate_search_eligibility(

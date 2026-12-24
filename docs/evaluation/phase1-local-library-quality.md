@@ -20,14 +20,15 @@ statusNote: macOS 文本资料库有限技术验收通过，完整 Q 场景、P1
 | R02 / Q02 目录 | macOS 选定范围通过。`e06d3ba` 增加[分页和页外选择](records/2026-11-15-library-workflows.md#2026-11-08-q02-桌面目录分页与页外选择)，[加密库](records/2026-11-29-library-acceptance.md#macos-catalog-and-min-viewport)也有 201 条原生证据 | 新工作流的其他平台结果独立记录。201 条是功能验证，不能据此推算容量 |
 | R03 / Q03 启动维护 | 部分通过。`63c959a` 增加[默认 v6 派生修复](records/2026-11-15-library-workflows.md#2026-11-08-q03-默认-v6-启动失败后的派生修复)，macOS 已验[读锁失败与恢复](records/2026-11-15-library-workflows.md#q03-plaintext-busy-native) | 其他原生故障及平台待验。正文、绑定损坏和库文件缺失保留合成证据 |
 | R04 / Q04 性能 | [100 来源、160 版本](phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)选定查询达到 macOS 离线应用预算 | 部分匹配、桌面绘制、真实凭据、更大规模和跨平台成本未据此通过 |
-| R05 / Q05 产品语义 | 部分通过。固定语料有正式入口对账。[M0 证据限制](m0-fixture-contract.md#当前实现的证据边界)仍存在 | 阶段 1 验证拒绝和过滤顺序，阶段 2 通过正式接口复核历史语义，详见下文 |
+| R05 / Q05 产品语义 | 部分通过。固定语料有正式入口对账。[阶段 1 权限对照](records/2026-12-24-search-eligibility.md)已观察资格表和截断前候选 | 保留 [M0 证据限制](m0-fixture-contract.md#当前实现的证据边界)。[阶段 2](#q05-跨阶段交接)用正式接口复核关闭重开后的两种历史语义 |
 | R06 / Q06 回源 | 部分通过。`dcfeb90` 增加[命中行定位](records/2026-12-14-long-note-reading.md#preview-line-jump-native)，`3ad2d60` 修复[对照显示与过期搜索结果撤回](phase1-chinese-retrieval-candidates.md#comparison-line-check) | [键盘编辑](records/2026-12-19-search-variants.md#keyboard-edit-native)真人未完成，焦点修复和此次对照改动仅有离屏证据 |
 | R07 / Q07 加密范围 | 部分通过。显式对象加密已接入。SQLite / FTS 保留可读正文，标题词项也在本地明文索引中。macOS 已验[刷新拒绝后撤回](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) | [P1-S05 与 SF 场景](source-vault-matrix.md)按实际错误、操作和平台核对。迁移前明文、备份和外部导出不在对象加密范围 |
 | R08 / Q08 资产迁移与恢复 | 整体能力待设计。已支持[单原件精确导出](../adr/0006-phase1-text-markdown-file-entry.md) | [完整资产迁移、密钥与备份恢复](../mvp-roadmap.md#可持续使用与交付验证)需要独立契约和恢复演练 |
 
 ### Q05 跨阶段交接
 
-- **阶段 1** 在正式检索路径核对允许与拒绝的正反例。在同库放入匹配度更高的未授权资料和允许返回的资料。按 [ADR 0002](../adr/0002-m0-local-memory-loop.md) 观察硬过滤发生在全文候选选择前，核对未授权资料未进入候选集、排序或截取，允许返回的资料仍可找到。仅看到空结果或 [runner](../../apps/radishmemory-m0/src/operations/context_search.rs) 返回常量 `policy-filter-ran-first = true`，均不足以证明执行顺序。[已有同库测试](../../crates/radishmemory-sqlite/tests/local_search.rs)覆盖受限、跨域、未来资料及允许返回项在两个截断上限的最终结果。尚缺对[资格集合与候选键](../../crates/radishmemory-sqlite/src/derived_index.rs)的直接观察。现有证据不足以关闭此项或据此判定发生了权限泄露。
+- **阶段 1** [同库权限对照](records/2026-12-24-search-eligibility.md#matrix)通过。先用[文件库回归](../../crates/radishmemory-sqlite/tests/local_search.rs)确认最终排名，再由[测试构建](../../crates/radishmemory-sqlite/src/derived_index/eligibility_tests.rs)在每次全文查询前读取实际资格表，核对返回给调用方的全部键。只允许 `Personal` 时，受限强命中、其他命名空间和未来资料的键均未进入候选集。合法精确与部分结果在 `top_k=1` 时仍可返回。放宽敏感度、切换命名空间或推进查询时点分别能找回对应资料。
+- **适用范围** 按 [ADR 0002](../adr/0002-m0-local-memory-loop.md) 验证到[正式 SQLite 资料检索](../../crates/radishmemory-sqlite/src/derived_index.rs)的应用候选边界。覆盖 V1 / V2 正文及部分匹配、V2 标题及组合。不能由此推断资料加载范围、SQLite 内部求值顺序或全库统计对评分的影响。[runner](../../apps/radishmemory-m0/src/operations/context_search.rs) 仍返回常量 `policy-filter-ran-first = true`，该项不提供顺序证据。
 - **阶段 2** 通过生产接口写入、关闭和重开，结合事后补录、追溯更正，分别解释[当时有效和当时已知](../memory-model.md#历史查询的两种问题)。保留 M0 历史投影的证据范围，不能用普通笔记版本列表代替记忆查询。
 - **词项扩展** 仅在纳入正式能力后按相应产品契约验收。桌面部分匹配沿 [ADR 0009](../adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)限定范围，不复用 runner 的扩词逻辑。
 

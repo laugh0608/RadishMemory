@@ -367,42 +367,32 @@ fn local_search_filters_before_top_k_and_uses_stable_ids_for_ties() {
     );
 }
 
+#[path = "support/visibility.rs"]
+mod visibility;
+
 #[test]
 fn partial_source_ranking_respects_visibility_before_top_k_without_changing_local_search() {
     use radishmemory_core::SourceSearchMode;
     use radishmemory_sqlite::{RecallProfile, SourceMatchKind, SqliteErrorCode};
     let synthetic = SyntheticDatabase::new("partial-search");
     let mut db = SqliteDatabase::open(synthetic.path()).unwrap();
-    let query = "白桦乐团的集合地点在哪";
-    let mut insert = |name: &str, namespace, sensitivity, date, content| {
+    let query = visibility::QUERY;
+    let now = visibility::NOW;
+    let personal = Sensitivity::Personal;
+    for (name, namespace_id, sensitivity, captured_at, content) in visibility::SOURCES {
         seed_source(
             &mut db,
             SourceSpec {
-                namespace_id: namespace,
+                namespace_id,
                 source_id: &format!("source-{name}"),
                 fragment_id: &format!("fragment-{name}"),
                 content,
-                captured_at: date,
+                captured_at,
                 sensitivity,
             },
         );
-    };
-    let now = "2026-08-02T00:00:00Z";
-    let personal = Sensitivity::Personal;
-    insert("restricted", "ns", Sensitivity::Restricted, now, query);
-    insert("foreign", "other", personal, now, query);
-    insert("future", "ns", personal, "2026-08-03T00:00:00Z", query);
-    insert("below-threshold", "ns", personal, now, "白桦乐团的集合。");
-    insert("tight", "ns", personal, now, "白桦乐团的集合地。");
-    insert("split", "ns", personal, now, "白桦乐团。集合地点在哪？");
-    insert("spread", "ns", personal, now, "白桦乐团的另一个集合地点。");
-    insert(
-        "strong",
-        "ns",
-        personal,
-        now,
-        "🌱白桦乐团的集合地点是南门。",
-    );
+    }
+
     let browse = |q: &str, k| {
         LocalSearchRequest::new(id("ns"), text(q), timestamp(now), k, [personal])
             .unwrap()

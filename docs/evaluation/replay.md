@@ -44,6 +44,17 @@ cargo test --release --locked --offline -p radishmemory-application --test integ
 cargo test --release --locked --offline -p radishmemory-application --test integration q04_cost::q04_hundred_sources_title_search_release_comparison -- --ignored --exact --nocapture --test-threads=1
 ```
 
+<a id="q05-eligibility"></a>
+
+## Q05 资料检索的资格与候选
+
+先核对[文件库最终结果](../../crates/radishmemory-sqlite/tests/local_search.rs)的 1 条集成测试，再核对[资格表和截断前候选](../../crates/radishmemory-sqlite/src/derived_index/eligibility_tests.rs)的 4 条库测试。核对实际执行数，不能以零项、空结果或 M0 常量代替[同库对照](records/2026-12-24-search-eligibility.md#matrix)。
+
+```sh
+cargo test --locked --offline -p radishmemory-sqlite --test integration local_search::partial_source_ranking_respects_visibility_before_top_k_without_changing_local_search -- --exact
+cargo test --locked --offline -p radishmemory-sqlite --lib derived_index::eligibility_tests::
+```
+
 ## Windows 对象目录
 
 只在对应的 Windows 目标使用。第一项验证目录句柄，第二项需要当次获准的符号链接创建权限和隔离环境。普通账户 ACL 变更另按[文件系统记录](../implementation/phase1-source-vault-filesystem.md)单独准备和授权。不得用整组 `--include-ignored` 混跑不同权限场景。
