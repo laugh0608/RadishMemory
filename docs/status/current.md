@@ -6,6 +6,8 @@ maintenance: living
 
 **2026-12-24 · 阶段 1，桌面文本资料库。** macOS 已选路径通过有限技术验收。
 
+[SF10 发布失败](../evaluation/records/2026-12-24-publication-failures.md)已从采集入口验证 12 组中断，均未提交新来源或覆盖旧对象。9 组沿用完整密文，1 组重新封装，均只提交一次。另 2 组暂存残缺，读取器打开和原请求重试均失败，残片保留。未模拟真实断电或同步系统调用失败。
+
 [SF02 同摘要来源](../evaluation/records/2026-12-24-source-governance.md)已在同一加密合成库对照不同敏感度和保留期。精确检索和原引用按各自治理返回。分别删除任一版本链后，另一份原文、片段、密文和治理在重开重建后保持不变。
 
 [SF08 对象定位](../evaluation/records/2026-12-24-object-locators-and-export.md#sf08)已验证 8 次引用冲突被拒绝，三组定位异常均阻止读取、导出和维护。[SF05 并发导出](../evaluation/records/2026-12-24-object-locators-and-export.md#sf05)连续 12 次均只发布一份完整原件。每个导出调用返回后，独立进程均可取得相应数据库的写锁。
@@ -18,7 +20,7 @@ maintenance: living
 
 ## 下次建议
 
-**下一步建议复核 [SF10 暂存、同步与发布失败](../evaluation/source-vault-matrix.md#sf-matrix)。** [文件系统单测](../../crates/radishmemory-source-vault/src/filesystem_tests.rs)已覆盖暂存目录和清理后的目录同步检查点。先核对它们与 SQLite 待提交记录组合时的证据，再查未提交来源是否不可见、既有对象是否原样保留、原请求恢复是否只提交一次。区分检查点注入与真实 I/O 失败。
+**下一步建议复核 [SF13 权限与链接](../evaluation/source-vault-matrix.md#sf-matrix)。** [文件系统单测](../../crates/radishmemory-source-vault/src/filesystem_tests.rs)已覆盖目录和对象符号链接。优先在隔离合成库核对待提交记录与暂存、正式对象路径的符号链接组合，验证重开读取和原请求重试均拒绝，库外目标、旧对象及待提交记录保持原样。真实磁盘满与平台权限另验。
 
 [SF18 剩余项](../evaluation/records/2026-12-24-untrusted-markdown.md#limits)在有独立观测能力后补验。不可用无日志、空表或单端点观察代替全进程零调用结论。
 

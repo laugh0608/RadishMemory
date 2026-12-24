@@ -79,6 +79,7 @@ impl AttemptId {
 }
 
 /// Prepared entirely in memory. Contains only metadata and encrypted bytes, never the KEK or plaintext.
+#[cfg_attr(test, derive(Clone))]
 pub struct ObjectWrite {
     metadata: ObjectMetadata,
     locator: ObjectLocator,
@@ -138,6 +139,8 @@ pub struct ObjectDirectory {
     root: Directory,
     objects: Directory,
     staging: Directory,
+    #[cfg(test)]
+    publication_probe: Option<capture_faults::PublicationProbe>,
 }
 impl ObjectDirectory {
     // Pair the coordinator with this capability's database, never an unrelated
@@ -199,12 +202,18 @@ impl ObjectDirectory {
             root,
             objects,
             staging,
+            #[cfg(test)]
+            publication_probe: None,
         };
         result.verify()?;
         Ok(result)
     }
 
     pub fn publish(&self, write: &ObjectWrite, key: &KeyEncryptionKey) -> Result<PublishedObject> {
+        #[cfg(test)]
+        if let Some(probe) = &self.publication_probe {
+            return probe.publish(self, write, key);
+        }
         self.publish_with_step(write, key, |_| Ok(()))
     }
 
@@ -446,6 +455,10 @@ redacted_debug!(
     PublishedObject,
     ObjectDirectory
 );
+
+#[cfg(test)]
+#[path = "filesystem_capture_tests.rs"]
+mod capture_faults;
 
 #[cfg(test)]
 #[path = "filesystem_tests.rs"]

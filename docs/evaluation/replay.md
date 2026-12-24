@@ -110,6 +110,17 @@ cargo test --locked --offline -p radishmemory-application --lib encrypted::tests
 cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::conflicting_object_references_are_rejected_by_the_store -- --exact
 ```
 
+<a id="sf10"></a>
+
+## SF10 暂存、同步与发布失败
+
+第一条从采集协调器发起请求，按[12 组现场](records/2026-12-24-publication-failures.md#matrix)核对三个目录同步点、其余发布步骤及部分写入。第二条独立核对文件系统的 11 个检查点。另复跑[首批离线验收](#s05-offline)第三条，保留预先准备待提交记录的四组对照。三条在本批 macOS ARM64 上分别通过 3、1、1 条，均无忽略。使用支持硬链接的临时目录，无需耗尽磁盘空间或更改系统权限。
+
+```sh
+cargo test --locked --offline -p radishmemory-source-vault --lib filesystem::capture_faults::
+cargo test --locked --offline -p radishmemory-source-vault --lib filesystem::tests::every_interrupted_publication_has_explicit_exact_attempt_state_after_reopen -- --exact
+```
+
 ## Windows 对象目录
 
 只在对应的 Windows 目标使用。第一项验证目录句柄，第二项需要当次获准的符号链接创建权限和隔离环境。普通账户 ACL 变更另按[文件系统记录](../implementation/phase1-source-vault-filesystem.md)单独准备和授权。不得用整组 `--include-ignored` 混跑不同权限场景。

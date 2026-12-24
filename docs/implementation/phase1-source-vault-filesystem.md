@@ -4,7 +4,7 @@ maintenance: living
 
 # Phase 1 Source Vault immutable object filesystem adapter
 
-更新时间：2026-09-15
+文件系统平台基线为 2026-09-15。2026-12-24 补充 [SF10 采集组合验收](../evaluation/records/2026-12-24-publication-failures.md)。
 
 批次退出状态：`P1-S03b object filesystem platform acceptance complete — key provider next`
 
@@ -68,6 +68,8 @@ maintenance: living
 任何失败都保留已有的精确残留，不做自动 orphan cleanup。`inspect_attempt` 只检查给定 locator / attempt 对应的两个名字：返回 absent、authenticated staging、authenticated published candidate 或两者并存；不完整 / 损坏 envelope、错误 key、不同 attempt 的最终对象、目录 / 文件变化均报错，保留原状。存在可认证文件不等于此前失败的 sync 已具备 durable 保证，也不等于对象没有 committed reference。目录枚举、未知文件策略、业务重试、orphan reconciliation / 删除和崩溃恢复仍属于 P1-S04；本批没有第二套恢复器。
 
 ## 验收与实际证据
+
+下列数字保留 P1-S03b 当时的文件系统范围。后续 [SF10 组合验证](../evaluation/records/2026-12-24-publication-failures.md#matrix)在 macOS 将全部 11 个发布检查点和部分写入接入采集协调器，另核对[未提交来源的可见性](../evaluation/records/2026-12-24-publication-failures.md#visibility)及[恢复和重放](../evaluation/records/2026-12-24-publication-failures.md#retry)。
 
 本机为 macOS ARM64，Rust `1.96.0`。全部数据是合成字节、固定测试 key / random 或系统随机生成的临时测试材料，根目录按测试实例隔离并在结束时清理。
 

@@ -28,6 +28,7 @@
 - [12 月 24 日 · SF18 不可信 Markdown、回执和桌面诊断](2026-12-24-untrusted-markdown.md)
 - [12 月 24 日 · SF08 对象定位分叉与 SF05 并发导出](2026-12-24-object-locators-and-export.md)
 - [12 月 24 日 · SF02 同摘要来源的治理独立性](2026-12-24-source-governance.md)
+- [12 月 24 日 · SF10 暂存、同步与发布失败](2026-12-24-publication-failures.md)
 
 ## Source Vault 原生验收
 
