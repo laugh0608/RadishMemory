@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "check-repo.py"
@@ -12,14 +14,14 @@ SPEC = importlib.util.spec_from_file_location("check_repo", SCRIPT_PATH)
 if SPEC is None or SPEC.loader is None:
     raise RuntimeError("unable to load check-repo.py")
 CHECK_REPO = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(CHECK_REPO)
+with patch.object(sys, "path", [str(SCRIPT_PATH.parent), *sys.path]):
+    SPEC.loader.exec_module(CHECK_REPO)
 
 
 class DocumentationModeTests(unittest.TestCase):
     def test_docs_only_does_not_run_full_gate_or_accept_pr_range(self) -> None:
         import contextlib
         import io
-        from unittest.mock import patch
 
         with patch("sys.argv", ["check-repo.py", "--docs-only", "--base-ref", "HEAD"]):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
@@ -33,6 +35,12 @@ class DocumentationModeTests(unittest.TestCase):
             patch.object(CHECK_REPO, "check_diff") as diff,
             patch.object(CHECK_REPO, "check_agent_contract") as guides,
             patch.object(
+                CHECK_REPO, "check_document_navigation", wraps=CHECK_REPO.check_document_navigation
+            ) as navigation,
+            patch.object(
+                CHECK_REPO, "check_replay_commands", wraps=CHECK_REPO.check_replay_commands
+            ) as replay,
+            patch.object(
                 CHECK_REPO,
                 "check_doc_frontmatter",
                 wraps=CHECK_REPO.check_doc_frontmatter,
@@ -42,6 +50,8 @@ class DocumentationModeTests(unittest.TestCase):
             self.assertEqual(0, CHECK_REPO.main())
             self.assertIn("documentation only", output.getvalue())
             guides.assert_called_once()
+            navigation.assert_called_once()
+            replay.assert_called_once()
             frontmatter.assert_called_once()
             diff.assert_called_once()
             full.assert_not_called()
@@ -49,6 +59,24 @@ class DocumentationModeTests(unittest.TestCase):
 
 
 class ArchitectureMapChecks(unittest.TestCase):
+    def test_navigation_anchors_are_checked_outside_map_data(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            path = root / CHECK_REPO.ARCHITECTURE_MAP
+            path.parent.mkdir(parents=True)
+            (path.parent / "evidence.md").write_text("# Evidence\n", encoding="utf-8")
+            for href in ("#missing", "evidence.md#missing"):
+                with self.subTest(href=href):
+                    path.write_text(
+                        f'<a href="{href}">Jump</a><script type="application/json" id="map-data">'
+                        '{"reviewed":"2026-12-24","nodes":[{"id":"root","parent":null}],'
+                        '"sources":{}}</script>',
+                        encoding="utf-8",
+                    )
+                    errors: list[str] = []
+                    CHECK_REPO.check_architecture_map(root, errors)
+                    self.assertTrue(any(f"anchor {href}" in error for error in errors), errors)
+
     def test_rejects_broken_tree_dependency_and_evidence_links(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -61,6 +89,8 @@ class ArchitectureMapChecks(unittest.TestCase):
                 ({"up": ["missing"]}, "evidence.md", "upstream references"),
                 ({"refs": ["missing"]}, "evidence.md", "unknown evidence"),
                 ({}, "missing.md", "broken repository evidence"),
+                ({}, "evidence.md#gone", "broken evidence anchor"),
+                ({"up": ["missing"]}, "evidence.md#evidence", "upstream references"),
             ):
                 with self.subTest(expected=expected):
                     child = dict(base, id="child", parent="root")
@@ -79,6 +109,48 @@ class ArchitectureMapChecks(unittest.TestCase):
 
 
 class MarkdownLinkChecks(unittest.TestCase):
+    def test_matches_duplicate_headings_and_aliases_outside_code(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "doc.md"
+            source.write_text(
+                "# 中文：`M0` / [引用](doc.md)\n"
+                "## 同名\n## 同名-1\n## 同名\n"
+                "- <a id='old'></a><a id=\"also-old\"></a>[定位](#同名-2)\n"
+                "[标题](doc.md#%E4%B8%AD%E6%96%87m0--引用) [旧](#old) [别名](#also-old)\n"
+                "<!-- ## Hidden\n[ignore](gone.md) -->\n"
+                "~~~sh\n## Example\n[example](#none)\n~~~\n"
+                "```\n<a id='sample'></a>\n```\n"
+                "`<a id='inline'></a> [skip](#typo)`\n",
+                encoding="utf-8",
+            )
+            errors: list[str] = []
+            CHECK_REPO.check_markdown_links(root, [source], errors)
+            self.assertEqual([], errors)
+            target = root / "links.md"
+            missing = ("hidden", "example", "sample", "inline", "同名-3")
+            target.write_text("".join(f"[bad](doc.md#{slug})\n" for slug in missing), encoding="utf-8")
+            CHECK_REPO.check_markdown_links(root, [target], errors)
+            self.assertEqual(
+                [f"broken Markdown anchor: links.md -> doc.md#{slug}" for slug in missing],
+                errors,
+            )
+
+    def test_index_checks_destination_not_label_or_historical_mention(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            doc = root / "docs/adr/0001.md"
+            doc.parent.mkdir(parents=True)
+            doc.write_text("# 决策\n", encoding="utf-8")
+            index = doc.parent / "README.md"
+            index.write_text("[任意短标题](./0001.md#决策)\n", encoding="utf-8")
+            errors: list[str] = []
+            CHECK_REPO.check_document_navigation(root, [doc, index], errors)
+            self.assertEqual([], errors)
+            index.write_text("`[旧标题](0001.md)`\n", encoding="utf-8")
+            CHECK_REPO.check_document_navigation(root, [doc, index], errors)
+            self.assertEqual(["missing navigation link: docs/adr/README.md -> 0001.md"], errors)
+
     def test_accepts_existing_relative_and_external_links(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -122,6 +194,77 @@ class MarkdownLinkChecks(unittest.TestCase):
                 ["relative link escapes repository: README.md -> ../outside.md"],
                 errors,
             )
+
+
+class ReplayCommandChecks(unittest.TestCase):
+    def test_live_commands_follow_explicit_target_modules_and_test_filters(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            replay = root / CHECK_REPO.REPLAY
+            replay.parent.mkdir(parents=True)
+            manifest = "crates/app/Cargo.toml"
+            package = (root / manifest).parent
+            tests = package / "tests"
+            tests.mkdir(parents=True)
+            (root / manifest).write_text(
+                '[package]\nname = "app"\nautotests = false\n'
+                '[[test]]\nname = "integration"\npath = "tests/integration.rs"\n',
+                encoding="utf-8",
+            )
+            (tests / "integration.rs").write_text(
+                'mod q01;\n#[path = "shared/metrics.rs"]\nmod q01_metrics;\n'
+                '#[path = "../outside.rs"]\nmod outside;\n',
+                encoding="utf-8",
+            )
+            (tests / "shared").mkdir()
+            (tests / "shared/metrics.rs").write_text("#[test]\nfn count() {}\n", encoding="utf-8")
+            (tests / "q01.rs").write_text(
+                '#[test]\nfn run() {}\nmod windows {\n'
+                '    #[test]\n    #[ignore = "authorized session"]\n    fn manual() {}\n}\n',
+                encoding="utf-8",
+            )
+            (tests / "excluded.rs").write_text("#[test]\nfn run() {}\n", encoding="utf-8")
+            for command, expected in (
+                ("integration q01::", ""),
+                ("integration q01_metrics::", ""),
+                ("integration q01_metrics::count -- --exact", ""),
+                ("integration outside::", "outside test directory"),
+                ("integration q01::run -- --exact", ""),
+                ("integration q01::windows::manual -- --ignored --exact", ""),
+                ("q01 q01::", "unknown explicit test target"),
+                ("integration excluded::", "unknown test module"),
+                ("integration q01:: -- --exact", "fully qualified"),
+                ("integration q01::no_such_case -- --exact", "no matching test"),
+                ("integration q01::run -- --ignored --exact", "no matching test"),
+                ("integration q01::windows::manual -- --exact", "no matching test"),
+                ("integration q01::manual -- --ignored --exact", "no matching test"),
+                ("integration q01::missing::manual -- --ignored --exact", "platform module"),
+                ("integration q01:: -- --include-ignored", "individually"),
+                ("integration q01:: -- --ignored", "individually"),
+                ("integration q01:: -- --list", "unsupported replay options"),
+                ("integration q01::run -- --exact --skip run", "unsupported replay options"),
+                ("integration q01_cost::run -- --ignored --exact", "require --release"),
+            ):
+                with self.subTest(command=command):
+                    replay.write_text(
+                        f"```sh\ncargo test --locked --offline -p app --test {command}\n```\n",
+                        encoding="utf-8",
+                    )
+                    errors: list[str] = []
+                    CHECK_REPO.check_replay_commands(root, [manifest], errors)
+                    if expected:
+                        self.assertEqual(1, len(errors), errors)
+                        self.assertIn(expected, errors[0])
+                    else:
+                        self.assertEqual([], errors)
+
+            replay.write_text(
+                "```sh\ncargo test -p app --test integration q01::\n```\n",
+                encoding="utf-8",
+            )
+            errors = []
+            CHECK_REPO.check_replay_commands(root, [manifest], errors)
+            self.assertTrue(any("require --locked and --offline" in err for err in errors), errors)
 
 
 class TextAndDataSafetyChecks(unittest.TestCase):
@@ -551,6 +694,7 @@ class GovernanceContractChecks(unittest.TestCase):
             root = Path(temp_dir)
             for name in (
                 "README.md",
+                CHECK_REPO.PRE_REORGANIZATION,
                 "docs/status/current.md",
                 "docs/status/2026-09-03-baseline.md",
             ):
@@ -591,6 +735,7 @@ class GovernanceContractChecks(unittest.TestCase):
             for old, new, expected in (
                 ("../adr/0008-phase1-encrypted-source-vault.md", "wrong.md", "evidence link"),
                 ("## 当前停止线", "## 其他", "populated section"),
+                ("## 下次建议", "## 旧建议", "populated section"),
                 ("`SQLite v6 inline plaintext body`", "已加密", "默认桌面正文"),
                 ("| FTS | 保存", "| FTS | 不保存", "FTS"),
                 ("| FTS | 保存", "| FTS | 保存完整可读正文 |\n| FTS | 保存", "FTS"),
@@ -605,6 +750,49 @@ class GovernanceContractChecks(unittest.TestCase):
                     errors = []
                     CHECK_REPO.check_current_status(root, errors)
                     self.assertTrue(any(expected in error for error in errors), errors)
+
+    def test_archived_summary_cannot_replace_live_privacy_disclosure(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            snapshot = root / CHECK_REPO.PRE_REORGANIZATION
+            snapshot.parent.mkdir(parents=True)
+            snapshot.write_bytes((CHECK_REPO.REPO_ROOT / CHECK_REPO.PRE_REORGANIZATION).read_bytes())
+            overview = root / "README.md"
+            text = (CHECK_REPO.REPO_ROOT / "README.md").read_text(encoding="utf-8")
+            overview.write_text(text, encoding="utf-8")
+            errors: list[str] = []
+            CHECK_REPO.check_phase1_source_vault_portable_crypto(root, errors)
+            CHECK_REPO.check_phase1_encrypted_source_vault_contract(root, errors)
+            self.assertEqual([], errors)
+
+            overview.write_text(text.replace("SQLite FTS 仍保存", "SQLite FTS 不保存"), encoding="utf-8")
+            CHECK_REPO.check_phase1_encrypted_source_vault_contract(root, errors)
+            self.assertTrue(any("README.md" in err and "FTS" in err for err in errors), errors)
+            snapshot.write_text(
+                snapshot.read_text(encoding="utf-8").replace("扩大到 344 项", "过期数字"),
+                encoding="utf-8",
+            )
+            errors = []
+            CHECK_REPO.check_phase1_source_vault_portable_crypto(root, errors)
+            self.assertTrue(any(CHECK_REPO.PRE_REORGANIZATION in err for err in errors), errors)
+
+    def test_live_privacy_requires_native_and_synthetic_credential_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            name = "docs/privacy-threat-model.md"
+            model = root / name
+            model.parent.mkdir(parents=True)
+            text = (CHECK_REPO.REPO_ROOT / name).read_text(encoding="utf-8")
+            for old, expected in (
+                ("bundled-a-refresh-denied", "credential evidence link"),
+                ("desktop-credential-loads", "credential evidence link"),
+                ("显式对象加密库的 FTS 同样保存完整可读正文", "FTS"),
+            ):
+                with self.subTest(old=old):
+                    model.write_text(text.replace(old, "removed"), encoding="utf-8")
+                    errors: list[str] = []
+                    CHECK_REPO.check_phase1_encrypted_source_vault_contract(root, errors)
+                    self.assertTrue(any(expected in err for err in errors), errors)
 
     def test_phase1_file_entry_contract_reports_missing_fragment(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

@@ -1,3 +1,8 @@
+---
+maintenance: living
+authority: reference
+---
+
 # 参考系统与研究问题
 
 本文件记录可借鉴的公开方向。引用现有系统用于建立基线，不代表 RadishMemory 采用其全部架构、托管模式或产品边界。

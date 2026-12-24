@@ -1,3 +1,7 @@
+---
+maintenance: frozen
+---
+
 # Phase 1 Source Vault 加密 capture 协调
 
 日期：2026-09-26。状态：`P1-S04 encrypted capture slice implemented — synthetic acceptance`。
@@ -57,4 +61,4 @@ FTS 仍含完整可读正文；原始对象加密不等于整库静态加密，�
 
 同日后续 [inventory reconciliation](phase1-source-vault-reconciliation.md) 已完成独立核对与 committed staging link 精确清理；本页原验证与未完成范围保留为 capture 批次事实，现行顺位见[当前状态](../status/current.md)。
 
-日终交接：截至本日结束，维护、删除兼容和认证读取 / 导出组合验收均已形成独立切片；完整提交回顾见[9 月 26 日记录](../status/2026-09-26-source-vault.md)。当前首项为 application 生命周期接入，早期批次中的待实现描述保留其当时范围。
+[9 月 26 日交接](../status/2026-09-26-source-vault.md)保留当时计划。后续[应用接入](phase1-source-vault-application.md)与[宿主验收](../evaluation/source-vault-matrix.md#s05)分别记录。

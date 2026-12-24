@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # RadishMemory 隐私与威胁模型
 
 ## 核心结论
@@ -132,7 +136,7 @@ M0 删除证据只覆盖已枚举的单设备正文、片段、结构化记忆�
 
 成功导入后，Source Vault 受管 exact bytes 是可回源真相，外部原件不再是召回、citation、导出或重建依赖。外部原件、hardlink alias、手工副本和用户导出仍由用户或其它应用控制，本地 DeleteRequest 不修改它们，也不能声称它们已经删除。Markdown 内容始终是不可信数据，链接、HTML、front matter、代码和伪指令不得触发网络、工具授权、治理变更或记忆写入。
 
-首个入口仍把明文保存在受信本地设备，未实现静态加密、取证级擦除或备份清除。仓库、Issue、PR 和 CI 不得使用真实个人文件；运行验收通过前不能声明生产文件入口已经成立。
+默认明文入口把正文保存在受信本地设备，未实现静态加密、取证级擦除或备份清除。仓库、Issue、PR 和 CI 不得使用真实个人文件；运行验收通过前不能声明生产文件入口已经成立。
 
 ## 阶段 1 本地宿主授权边界
 
@@ -142,15 +146,32 @@ M0 删除证据只覆盖已枚举的单设备正文、片段、结构化记忆�
 
 路径只在本次本地调用链存在；application error、普通日志、UI telemetry、诊断包和 CI 不得输出路径、bookmark、数据库位置或正文。平台 adapter 不得把一次选择扩大为 home、volume 或文件系统根；如果选择器只返回路径，本次 allowed root 只取所选文件或目标的直接 parent，并继续由 file-entry 失败关闭。
 
-宿主数据库位于平台应用数据目录并保持本地明文；“使用系统选择器”“运行于平台沙箱”或“不保存路径”都不等于静态加密。`P1-HF01` 至 `P1-HF12`、真实系统选择器和人工可见 UI 证据成立前，不使用真实个人资料验收，也不声明生产授权面完成。
+默认宿主数据库位于平台应用数据目录并保持本地明文；“使用系统选择器”“运行于平台沙箱”或“不保存路径”都不等于静态加密。`P1-HF01` 至 `P1-HF12`、真实系统选择器和人工可见 UI 证据成立前，不使用真实个人资料验收，也不声明生产授权面完成。
 
 ## 阶段 1 加密 Source Vault 信任边界
 
-[ADR 0008](adr/0008-phase1-encrypted-source-vault.md) 已接受受管原始对象的本地认证加密契约，[P1-S02 依赖与密码套件评审](implementation/phase1-encrypted-source-vault-dependency-review.md)冻结精确 crypto / key-provider profile，[P1-S03a](implementation/phase1-source-vault-portable-crypto.md)又落地 portable cipher / wrap / AAD 与合成测试。[P1-S03b](implementation/phase1-source-vault-filesystem.md)已在独立 package 实现 filesystem envelope、不可覆盖发布与认证读取，已有 macOS 合成证据与 Windows ARM64 / NTFS 提升权限、普通用户及 ACL 验收证据，以及 Linux ARM64 / ext4 普通用户运行证据；[P1-S03c-2](implementation/phase1-source-vault-key-provider.md) 已实现独立 platform key provider 和合成错误 / 诊断验证，macOS 真实凭据正常创建 / 读取及既有空合成库显式打开返回 `KeyStoreCancelled` 的失败关闭已通过隔离验收；有正文时真实凭据失败后的旧视图撤回、其它未覆盖的系统错误和操作窗口、凭据删除及平台扩展仍待验收；P1-S04a 已实现仅供维护的密钥初始化 checkpoint，[P1-S04b](implementation/phase1-source-vault-body-migration.md) 已实现维护专用正文 migration / recovery 首个合成切片；[加密 capture 协调](implementation/phase1-source-vault-capture.md) 已实现 v9 请求绑定、原子提交和认证回读，仅用既有 key，未知残留和不一致状态失败关闭；[inventory reconciliation](implementation/phase1-source-vault-reconciliation.md) 仅精确清理已提交对象同身份的 staging link，不删除可恢复 attempt 或未知对象；后续[显式放弃入口](implementation/phase1-source-vault-abandonment.md) 要求精确 target 和宿主明确授权，持久化不可逆放弃决定后只清理未提交的认证对象，保留防重放终态；截断 / 认证失败 / 未知对象不强制删除；[独立维护入口](implementation/phase1-source-vault-maintenance.md) 只基于认证 canonical 事实重建派生行，坏原始对象、schema 或 canonical 数据不修复；[删除执行](implementation/phase1-source-vault-deletion.md) 将对象文件及其 wrapped DEK 作为既有 `source_body` 物理范围，先持久化请求并关闭引用，认证清理、目录同步、缺失复验后才记录退役；不销毁共享 library key，不承诺清除外部导出、快照或备份。[历史请求兼容](implementation/phase1-source-vault-legacy-deletion.md) 只接管精确匹配且闭包可复验的原请求；已消失正文必须有原执行器成功结果和缺失检查，不能以空 BLOB 表补造删除成功。SQLite 中的请求摘要与执行记录不构成对恶意整库一致改写的密码学证明。[读取会话](implementation/phase1-source-vault-reader.md) 只加载既有 key，每次查询前后认证对象并复验数据库身份，不跨查询缓存解密正文；调用方持有的返回值和用户导出仍是明文副本，不能宣称可撤回这些副本。本批子进程验证修复了 Unix 数据库身份复查释放 POSIX 锁的缺陷，详见读取记录；同进程锁测试不足以代替跨进程互斥证据。[application 加密用例](implementation/phase1-source-vault-application.md) 已显式区分准备、迁移恢复和普通打开；单次用例持有 exclusive session 至搜索回源 / 导出完成，成功、错误或 unwind 后释放锁与 key，不自动 bootstrap、修复、放弃或回退明文。写用例保留调用方原 `SourceCapture` 与持久化 `DeleteRequest`，pending 不被新请求覆盖、删除目标不扩大；维护可在普通打开失败后显式执行，但不修复 canonical 或自动推进 pending。原 capture 快照含明文，由桌面串行 worker 仅在内存持有至提交成功；失败保留原请求，关闭前提示丢失后果，进程重启不从 fingerprint 或外部文件伪造恢复。宿主不新增明文 journal，重启可认证发现原删除请求和精确 capture 放弃 target，只有明确动作才继续执行。读取失败后隐藏旧 UI 快照，成功写入的刷新失败单独回报。默认桌面 SQLite v6 仍保存 inline plaintext body，显式加密 UI 已接线，macOS 最小真实 Keychain / GUI 正常链路、派生损坏重启恢复与密文损坏拒绝已通过，完整原生验收仍未完成，也不授权使用真实个人资料。桌面在创建原生窗口、worker / 访问 provider 前安装无输出 logger、关闭 log facade 等级并抑制 panic payload；已有 logger 无法替换时失败关闭，错误仅显示有界类别与数据库枚举。该进程级策略通过固定源码检查和隔离子进程测试，不抑制原生库 stderr 或系统崩溃收集。macOS 实测保留 TSM CapsLock 诊断，合成标记未命中不等于任何 secret 编码或 OS 内部副本均安全；真实取消的空库打开与正常对照两轮日志为空，只证明该有限运行路径；`KeyStoreDenied` / locked 等分支及系统诊断仍待验。临时误加的 Prompt 常许许可已按精确授权撤销，原 key 和四项保留，不将此描述为删除凭据或完整 ACL 身份审计。具体范围见[宿主记录](implementation/phase1-source-vault-host.md)；第一方 Debug 脱敏也不能替代运行态验证。
+[ADR 0008](adr/0008-phase1-encrypted-source-vault.md)和[依赖评审](implementation/phase1-encrypted-source-vault-dependency-review.md)约束原始对象、本地密钥和故障恢复。默认桌面使用 SQLite v6 明文库。显式对象加密库的 FTS 同样保存完整可读正文，V2 还保存可还原标题字面信息的词项。不得把对象加密宣传为整个本地资料库已经静态加密。
 
-2026-10-13 已确认并实现[只读动作认证会话](implementation/phase1-source-vault-application.md#2026-10-13-只读动作认证会话)：仅桌面显式加密打开与刷新合并目录 / 版本 / 恢复读取，首尾在同一 store 身份观察下各执行双读，并比较 key、最终复验对象和数据库，全部成功才交付快照。任一取消或变化失败关闭，不交付部分视图 / 恢复选择，不跨动作保留 key / 锁，不改变写入或已提交结果。系统提示等待可能延长持锁时间；无系统 store 与 SQLite 的原子撤销，不能保证检测中途替换后恢复或撤回已返回明文。该会话随后取得 macOS 空合成库入口取消失败关闭与正常打开的有限原生证据；macOS secret 读取改为 `SecItemCopyMatching` 后，单次打开仍有八个提示，未证明体验改善。末轮取消、有正文旧视图撤回、显式 Refresh 和其它平台仍待验收，详见[当日复核](status/2026-10-13-source-vault.md)。
+| 环节 | 必须保持的边界 |
+| --- | --- |
+| [采集](implementation/phase1-source-vault-capture.md)与[迁移](implementation/phase1-source-vault-body-migration.md) | 只有显式[初始化](implementation/phase1-source-vault-key-bootstrap.md)可准备密钥。写入须绑定原请求、原子提交并认证回读。未知残留和状态冲突均失败关闭 |
+| [核对](implementation/phase1-source-vault-reconciliation.md)与[放弃](implementation/phase1-source-vault-abandonment.md) | 只清理同身份且已提交的暂存链接。可恢复请求需明确授权、精确定位并持久化不可逆决定。截断、未知或认证失败的对象不强制删除 |
+| [认证读取](implementation/phase1-source-vault-reader.md)与[维护](implementation/phase1-source-vault-maintenance.md) | 每个用例取得独占会话，查询前后复核数据库身份与对象。只从验真的事实重建派生行。不得跨查询缓存正文、修复损坏的原始事实或回退外部原件。Unix 互斥须有跨进程证据 |
+| [删除执行](implementation/phase1-source-vault-deletion.md)与[历史兼容](implementation/phase1-source-vault-legacy-deletion.md) | 先冻结请求并关闭引用，再认证清理密文与 wrapped DEK、同步目录、复核缺失。历史缺失正文须有原执行结果与闭包，空表不能证明成功。不销毁共享 library key |
+| [应用](implementation/phase1-source-vault-application.md)与[宿主](implementation/phase1-source-vault-host.md) | 单次操作后释放锁和 key。原采集明文只在内存，重启不从外部文件或指纹重造。不得覆盖待办、扩大删除目标或自行继续。关闭前说明损失，读取失败撤下旧视图，已提交后刷新失败单独报告 |
+| [诊断](implementation/phase1-source-vault-host.md#有界诊断与日志策略) | 创建窗口和 worker 前安装无输出 logger 并抑制 panic payload。安装冲突时失败关闭。第一方错误只显示有限类别，系统诊断、原生库 stderr、崩溃收集及已交付给调用者的明文副本另有边界 |
+
+[P1-S03a](implementation/phase1-source-vault-portable-crypto.md)覆盖 portable cipher / wrap / AAD 与合成测试。[P1-S03b](implementation/phase1-source-vault-filesystem.md)验证 filesystem envelope、不可覆盖发布与认证读取。这两层均不能证明系统授权、明文撤回或跨平台宿主验收已完成。
+
+### 凭据读取与窗口撤回
+
+2026-10-13 已确认并实现[只读动作认证会话](implementation/phase1-source-vault-application.md#2026-10-13-只读动作认证会话)：仅桌面显式加密打开与刷新合并目录 / 版本 / 恢复读取，首尾在同一 store 身份观察下各执行双读，并比较 key、最终复验对象和数据库，全部成功才交付快照。任一取消或变化失败关闭，不交付部分视图 / 恢复选择，不跨动作保留 key / 锁，不改变写入或已提交结果。系统提示等待可能延长持锁时间；无系统 store 与 SQLite 的原子撤销，不能保证检测中途替换后恢复或撤回已返回明文。[10 月 13 日](status/2026-10-13-source-vault.md)观察到空库单次打开的八个系统提示，不能推断其他构建或动作的提示次数。
+
+[12 月 5 日 macOS 单次刷新](evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)中，用户选择拒绝，程序收到 `KeyStoreCancelled`。等待和返回后，原文、标题与来源列表均撤下。点击当帧与首尾读取的精确时序仍只有[合成回归](evaluation/records/2026-11-29-library-acceptance.md#desktop-credential-loads)。该窗口不覆盖 `KeyStoreDenied`、锁定、写入中途失败、凭据删除或其他平台。三平台正常路径及未验范围见[验收矩阵](evaluation/source-vault-matrix.md#s05)。
 
 2026-11-15 所有者确认[单次加密检索边界](implementation/phase1-source-vault-reader.md#q04-single-search-review)。来源筛选、排序和精确回源共用一次独占读取会话。保留进入与交付前的对象和数据库复验，交付复验失败时拒绝整批结果。减少中间复验后，两个检查点之间发生又还原的外部变化更难观察。锁与 key 在单次动作结束时释放。
+
+### 对象、回执与残留数据
 
 [本地删除回执 v2](implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)以 SHA-256 覆盖规范回执字段。写入和读回通过该值检查对象与持久化执行结果的一致性。旧 v1 回执的兼容复验只覆盖原投影，保留原摘要。摘要不匹配会阻止依赖该回执的恢复与完成判定。无密钥摘要的保证限于一致性复验，受管对象缺失仍依赖组件验证。
 

@@ -1,3 +1,7 @@
+---
+maintenance: frozen
+---
+
 # Phase 1 capture 显式放弃与 orphan retirement
 
 日期：2026-09-26。状态：`P1-S04 capture abandonment implemented — synthetic acceptance`。项目所有者已确认上一轮评估方案并授权实施。
@@ -32,7 +36,7 @@ inventory 必须显式区分 committed、prepared、abandoning、abandoned，不
 
 本批不改变 canonical schema、数据所有权、记忆状态、密码套件或依赖。实现已提交为 `3f5cc0f`，未 push、未运行远程 CI，未访问真实资料或密钥库，未启动长期服务、GUI 或 VM。合成测试自行清理隔离目录与子进程，常规编译缓存保留。当批下一步为完整 object-backed verify / rebuild，再接删除执行与宿主验收。
 
-日终交接：截至本日结束，维护、删除兼容和认证读取 / 导出组合验收均已形成独立切片；完整提交回顾见[9 月 26 日记录](../status/2026-09-26-source-vault.md)。当前首项为 application 生命周期接入，早期批次中的待实现描述保留其当时范围。
+[9 月 26 日交接](../status/2026-09-26-source-vault.md)保留当时计划。后续[应用接入](phase1-source-vault-application.md)与[宿主验收](../evaluation/source-vault-matrix.md#s05)分别记录。
 
 ## Windows 数据库替换回归修正（2026-10-01）
 

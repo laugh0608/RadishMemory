@@ -1,3 +1,7 @@
+---
+maintenance: living
+---
+
 # RadishMemory Rust 依赖基线
 
 更新时间：2026-11-02
@@ -18,6 +22,8 @@
 | `radishmemory-source-vault 0.1.0` | `aead-stream`、`chacha20poly1305`、`getrandom`、`sha2`、`zeroize`、`keyring-core`、`radishmemory-core =0.1.0`、`radishmemory-sqlite =0.1.0`；test-only：`rusqlite`、`radishmemory-file-entry =0.1.0`；macOS：`apple-native-keyring-store`、`security-framework`；Windows：`windows-native-keyring-store`、`radishmemory-windows-filesystem =0.1.0`；Linux：`zbus-secret-service-keyring-store`、`secret-service` | workspace path | 仓库 [LICENSE](../../LICENSE) |
 | `radishmemory-m0 0.1.0` | `radishmemory-core =0.1.0`、`radishmemory-sqlite =0.1.0`（`fixture-runner`）、`serde_json` | workspace path | 仓库 [LICENSE](../../LICENSE) |
 | `radishmemory-windows-filesystem 0.1.0` | 仅 Windows：`windows-sys =0.61.2` | workspace path | 仓库 [LICENSE](../../LICENSE) |
+
+桌面单目标 `cargo tree`、完整 lockfile 和[分发清单](phase1-third-party-notices.md#可复现清单)采用不同的根与解析方式。后者按目标过滤 workspace metadata，取两个分发根的 normal / build 边并集并排除第一方，不能用桌面单根的包数替代。测试入口合并见[定向复验](../evaluation/replay.md)。
 
 ## Core 直接依赖
 
@@ -62,15 +68,15 @@ P1-S03c-2 经独立授权加入六项精确直接依赖：共同 `keyring-core =
 
 22-package 增量的 checksum、MIT distribution basis、MSRV、native / runtime / build-script / proc-macro 面及固定 RustSec 快照已复核；没有旧版本漂移。两个分发根的三目标可达依赖 notices 当前为 366 项；精确 API、补充依赖用途、运行与未验证边界见[provider 落地记录](phase1-source-vault-key-provider.md)，不能把 portable 单元的无 FFI 历史结论扩展到整个 Source Vault。
 
-2026-10-01 [PR #4](https://github.com/laugh0608/RadishMemory/pull/4) 暴露 Windows `Cred` 为上游私有类型的编译阻断。项目所有者批准保留冻结 target/account，应用 [同版本最小补丁](../../third_party/vendor/README.md)：仅将 `Cred` 结构可见性改为 public，保留上游所有原生操作与版本 / feature。Cargo 离线解析仅把该条目改为受审阅 path source，未增加 package 或升级版本。root manifest 精确固定 patch 并从第一方 workspace 排除；原 archive checksum、原 / 改后文件摘要、MIT / Apache-2.0 文本及作者归属保持可追溯，notices 继续把它计为第三方。未知 path、内容漂移和缺失文件失败关闭；详见 provider 记录。真实 Credential Manager 及宿主日志过滤仍待授权验收。
+2026-10-01 [PR #4](https://github.com/laugh0608/RadishMemory/pull/4) 暴露 Windows `Cred` 为上游私有类型的编译阻断。项目所有者批准保留冻结 target/account，应用 [同版本最小补丁](../../third_party/vendor/README.md)：仅将 `Cred` 结构可见性改为 public，保留上游所有原生操作与版本 / feature。Cargo 离线解析仅把该条目改为受审阅 path source，未增加 package 或升级版本。root manifest 精确固定 patch 并从第一方 workspace 排除；原 archive checksum、原 / 改后文件摘要、MIT / Apache-2.0 文本及作者归属保持可追溯，notices 继续把它计为第三方。未知 path、内容漂移和缺失文件失败关闭；详见 provider 记录。当时尚待真实 Credential Manager 验收。后续[Windows 正常路径](../evaluation/phase1-windows-linux-provider-gui-plan.md)有独立证据，宿主日志与异常仍按各平台核验。
 
 ## Desktop 直接依赖、平台面与当前目标
 
 `radishmemory-desktop` 的精确直接依赖与选择理由见 [Phase 1 桌面宿主依赖评审](phase1-desktop-dependency-review.md)：`eframe =0.36.1` 关闭 default features 并只启用 `accesskit`、`default_fonts`、`wayland`、`wgpu`、`x11`；`rfd =0.17.2` 只启用 `xdg-portal`、`wayland`；`directories =6.0.0`、`getrandom =0.4.3` 与 `time =0.3.55` 提供应用目录、系统随机与 UTC RFC 3339。Windows ARM64 真实运行证明 `glow` 无法在该虚拟显示宿主取得 OpenGL 2.0，当前以唯一 `wgpu` renderer 修复，不保留静默 fallback。
 
-当前 `aarch64-apple-darwin` desktop 根可达 180 个唯一 package ID，其中 5 个第一方；真实编译使用 AppKit、AccessKit、`wgpu` / Metal binding、剪贴板、系统随机与 bundled SQLite。P1-H05 当时的 lockfile 为 418 个 package；P1-S03a 加入独立 portable crypto 根后为 430 个 package；P1-S03b 增加一个第一方 Windows adapter，当时全集为 431 个 package；P1-S03c-2 新增 22 个第三方 package，当前全集为 453 个。全集仍保存其它 target 和可选依赖，因此出现 `glow` / Glutin、Linux XDG Portal / D-Bus、Wayland / X11、Windows、Android 与 WASM package，不代表当前 macOS artifact 启用了这些路径。当前目标未接产品 HTTP / TLS client 或 `tokio`；新加入的 macOS Security framework 上游默认 features 包括 alpn / session-tickets，这不代表产品启用 TLS；Linux portal 的本地 D-Bus / async 条件面、窗口系统、GPU backend、剪贴板和 accessibility 仍是必须承认的平台能力。
+2026-12-24 在 `a42c07f` 使用 `cargo tree --locked --offline --target aarch64-apple-darwin -p radishmemory-desktop -e normal,build --prefix none --format '{p}'`，去掉重复节点标记后按包去重，含根共 197 项，其中 6 个第一方包。早期[桌面依赖评审](phase1-desktop-dependency-review.md)的 180 项、5 个第一方仅适用于 P1-H04。当时真实编译使用 AppKit、AccessKit、`wgpu` / Metal binding、剪贴板、系统随机与 bundled SQLite。P1-H05 当时的 lockfile 为 418 个 package；P1-S03a 加入独立 portable crypto 根后为 430 个 package；P1-S03b 增加一个第一方 Windows adapter，当时全集为 431 个 package；P1-S03c-2 新增 22 个第三方 package，当前全集为 453 个。全集仍保存其它 target 和可选依赖，因此出现 `glow` / Glutin、Linux XDG Portal / D-Bus、Wayland / X11、Windows、Android 与 WASM package，不代表当前 macOS artifact 启用了这些路径。当前目标未接产品 HTTP / TLS client 或 `tokio`；新加入的 macOS Security framework 上游默认 features 包括 alpn / session-tickets，这不代表产品启用 TLS；Linux portal 的本地 D-Bus / async 条件面、窗口系统、GPU backend、剪贴板和 accessibility 仍是必须承认的平台能力。
 
-desktop 新增四个第三方直接依赖的声明许可证是：`eframe`、`directories`、`getrandom` 为 `MIT OR Apache-2.0`，`rfd` 为 `MIT`；`time` 保持既有 `MIT OR Apache-2.0`。完整 locked metadata 没有缺失 license 字段，跨目标全集有 75 个 build-script package ID、27 个 proc-macro package ID 和 3 个 native `links` 声明；P1-S03a 的 11 个新增 package 不增加这三类执行 / 原生面。`radishmemory-desktop` 与 `radishmemory-source-vault` 两个分发根在三目标可达的 344 个 crate、`epaint_default_fonts` 的 OFL / Ubuntu Font License、`option-ext` 的 MPL-2.0、`unicode-ident` 的 Unicode-3.0 与每个 OR expression 的实际 distribution basis 已由 [third-party notices 与条件平台依赖复核](phase1-third-party-notices.md)逐项收口。不得把本页摘要替代完整 notices。
+desktop 新增四个第三方直接依赖的声明许可证是：`eframe`、`directories`、`getrandom` 为 `MIT OR Apache-2.0`，`rfd` 为 `MIT`；`time` 保持既有 `MIT OR Apache-2.0`。完整 locked metadata 没有缺失 license 字段，跨目标全集有 75 个 build-script package ID、27 个 proc-macro package ID 和 3 个 native `links` 声明；P1-S03a 的 11 个新增 package 不增加这三类执行 / 原生面。`radishmemory-desktop` 与 `radishmemory-source-vault` 两个分发根在三目标可达的 366 个第三方包（P1-S03a 当时为 344 项）、`epaint_default_fonts` 的 OFL / Ubuntu Font License、`option-ext` 的 MPL-2.0、`unicode-ident` 的 Unicode-3.0 与每个 OR expression 的实际 distribution basis 已由 [third-party notices 与条件平台依赖复核](phase1-third-party-notices.md)逐项收口。不得把本页摘要替代完整 notices。
 
 file-entry 的第一方 `acceptance-test-support` feature 默认关闭，只由 SQLite dev-dependency 启用。它把替换、截短和扩展三种冻结操作映射到 production `read_file_snapshot` 复用的 private 初始观察 seam；默认 build 不导出测试类型或函数，不允许任意 callback、网络、数据库或模型操作。SQLite capture commit 故障 seam 保持 adapter private 且只在 crate unit test 中调用，不是 Cargo feature 或 public port。两者均不改变 `Cargo.lock`、production feature 图、第三方编译面或运行时数据流。
 
@@ -113,7 +119,7 @@ adapter 启动时同时核对运行时版本、`sqlite_compileoption_used('ENABL
 - PR workflow 在 [PR #1](https://github.com/laugh0608/RadishMemory/pull/1) 对 M0 locked 检查进行了真实执行：首轮 run `32976944213` 的 Linux / macOS 通过，Windows 因文件数据库逐事务同步放大重复 fixture suite 而在 `10m14s` 超时；提交 `918d045` 保留 production 文件入口与连接策略，仅把 runner-only 场景切换为独立内存连接，随后 run `32978669766` 的 Linux、macOS、Windows 与 `Candidate Quality` 已通过。最终文档 head `6df0891` 又在 run `32979128488` 全部通过，并由 merge commit `fe8186a` 合入 `master`、fast-forward 回流 `dev`。
 - Phase 1 [PR #2](https://github.com/laugh0608/RadishMemory/pull/2) 的最终 head `9bd0af5` 在 run `33302423840` 真实运行 Repo Hygiene、Linux / macOS / Windows Rust Quality 与聚合 `Candidate Quality` 并全部通过，随后由 merge commit `c56f13f` 合入 `master`、fast-forward 回流 `dev`。该结果覆盖 file snapshot、atomic capture、exact export、lineage deletion、TOCTOU、故障回滚、不可信 Markdown 无副作用和诊断脱敏的当前 locked feature graph，不外推为 production host / UI、真实个人资料或未来平台兼容保证。
 
-本基线证明 canonical core、SQLite / FTS5、file-entry 与 application service 的已合并依赖图，也记录了 desktop UI、一次性平台选择、应用目录、host profile、production runtime 与 P1-S03a portable crypto package 的当前依赖和构建证据。`P1-F01` 至 `P1-F18` 已通过 Linux / macOS / Windows locked CI；desktop head `57f4f44` 的旧 `glow` 图也通过 run `33394918896`，但 Windows ARM64 实际启动随后暴露 OpenGL-only 阻断。当前 `wgpu` 图已在 Windows ARM64 与 Debian ARM64 / GNOME Wayland 完成 build 和真实 GUI / picker 复验，并由 head `c5dba35` 的 run `33751048480` 通过 Repo Hygiene、Linux / macOS / Windows Rust Quality 与聚合 `Candidate Quality`；两个分发根的三目标可达依赖 notices 已再生成并人工复核。P1-S03a 只有本地 macOS locked test / Clippy 和静态三目标 graph 证据，尚未触发包含该 package 的远程三平台 CI，也不证明 object filesystem、平台 key store、SQLite migration、签名发行包、真实个人资料授权、PDF / 图片、向量、模型、同步、未来平台兼容或 production deployment。
+本基线证明 canonical core、SQLite / FTS5、file-entry 与 application service 的已合并依赖图，也记录了 desktop UI、一次性平台选择、应用目录、host profile、production runtime 与 P1-S03a portable crypto package 的当前依赖和构建证据。`P1-F01` 至 `P1-F18` 已通过 Linux / macOS / Windows locked CI；desktop head `57f4f44` 的旧 `glow` 图也通过 run `33394918896`，但 Windows ARM64 实际启动随后暴露 OpenGL-only 阻断。当时的 `wgpu` 图已在 Windows ARM64 与 Debian ARM64 / GNOME Wayland 完成 build 和真实 GUI / picker 复验，并由 head `c5dba35` 的 run `33751048480` 通过 Repo Hygiene、Linux / macOS / Windows Rust Quality 与聚合 `Candidate Quality`；两个分发根的三目标可达依赖 notices 已再生成并人工复核。P1-S03a 在该批结束时只有本地 macOS locked test / Clippy 和静态三目标 graph 证据，尚未触发包含该 package 的远程三平台 CI，也不证明 object filesystem、平台 key store、SQLite migration、签名发行包、真实个人资料授权、PDF / 图片、向量、模型、同步、未来平台兼容或 production deployment。
 
 ## P1-S04a 第一方协调依赖
 
@@ -143,4 +149,4 @@ desktop 经 application 扩大到现有 crypto / platform provider 构建面，�
 
 本次第一顺位的读取成本定位在 SQLite 增加默认关闭的第一方 `acceptance-test-support = []`，Source Vault 的既有同名合成 feature 精确转发 `radishmemory-sqlite/acceptance-test-support`。application / desktop 原有 dev-dependency 因此在测试时开启同一内存计量设施；普通分发根不启用该 feature。默认 span 为空操作，feature 打开且显式 observe 时只累计固定阶段、次数与 Duration，没有正文 / 查询 / 路径 / key 数据、输出 sink、联网、跨线程采集或任意业务替换回调。
 
-这不是安装、升级或增加依赖：workspace package、dependency edges、第三方版本 / feature、原生编译面、许可证及 Cargo.lock 全部保持。第一方 feature 用于本批 release 合成测试；具体实现、复验和限制见[读取成本记录](phase1-chinese-recall.md#2026-11-02-分阶段读取成本)。回退两处 feature 声明与对应计量代码即可撤回本切片，无数据库迁移或持久状态。检查器同步精确 manifest 合同并继续严格比较，另有将计量 feature 擅自设为 default 时拒绝的回归，没有放宽未知 feature / 依赖或 lockfile 漂移检查。
+这不是安装、升级或增加依赖：workspace package、dependency edges、第三方版本 / feature、原生编译面、许可证及 Cargo.lock 全部保持。第一方 feature 用于本批 release 合成测试；具体实现、复验和限制见[读取成本记录](2026-11-02-recall-cost.md#2026-11-02-分阶段读取成本)。回退两处 feature 声明与对应计量代码即可撤回本切片，无数据库迁移或持久状态。检查器同步精确 manifest 合同并继续严格比较，另有将计量 feature 擅自设为 default 时拒绝的回归，没有放宽未知 feature / 依赖或 lockfile 漂移检查。

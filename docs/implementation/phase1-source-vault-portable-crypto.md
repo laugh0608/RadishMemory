@@ -1,8 +1,12 @@
+---
+maintenance: frozen
+---
+
 # Phase 1 Source Vault portable crypto 落地记录
 
 日期：2026-09-03
 
-时间口径：本文保留 P1-S03a 当批状态、12 个测试与下一单元定义。P1-S03b 的后续实现与本机验证见[filesystem adapter 落地记录](phase1-source-vault-filesystem.md)，现行顺位以[当前状态](../status/current.md)为准。
+时间口径：本文保留 P1-S03a 当批状态、12 个测试与下一单元定义。P1-S03b 的后续实现与本机验证见[filesystem adapter 落地记录](phase1-source-vault-filesystem.md)，现行顺位以[当前状态](../status/current.md)为准。当前依赖范围另见[分发清单](phase1-third-party-notices.md)。
 
 状态：`Accepted — P1-S03a portable crypto dependency landing complete`
 
@@ -61,7 +65,7 @@ AAD codec 使用 `RMAAD\x01` prefix、固定递增 one-byte field tag、unsigned
 
 11 项都来自 crates.io、带 lockfile checksum，声明 `MIT OR Apache-2.0` 或等价顺序，本项目 distribution basis 选择已有 MIT 文本；没有新增 license identifier、NOTICE 文件、build script、proc macro、native `links`、OpenSSL、FFI、网络 client 或 async runtime。`cargo tree --locked -e normal,build,features` 对 `aarch64-apple-darwin`、`aarch64-unknown-linux-gnu`、`aarch64-pc-windows-msvc` 得到相同 portable crypto / digest 子图；只有既有 `getrandom` / `sha2` 在目标上解析各自系统随机与 CPU feature 条件。
 
-notices 生成器现在从 `radishmemory-desktop` 与尚未接入 desktop 的 `radishmemory-source-vault` 两个分发根取并集，避免独立 package 的依赖被遗漏。三个目标分别有 215、285、209 个 crates.io 条目，并集 344；inventory SHA-256 为 `67e767a36884963bd2ddc5b2db932226a1cdba076ad974630eec357d52dd2e9a`，`Cargo.lock` 文件 SHA-256 为 `fa8ca6b9a79ff49bd426124b83deef430b5f419334baa721eea40c02110d1463`。
+P1-S03a 当时的 notices 生成器从 `radishmemory-desktop` 与尚未接入 desktop 的 `radishmemory-source-vault` 两个分发根取并集，避免独立 package 的依赖被遗漏。三个目标分别有 215、285、209 个 crates.io 条目，并集 344；inventory SHA-256 为 `67e767a36884963bd2ddc5b2db932226a1cdba076ad974630eec357d52dd2e9a`，`Cargo.lock` 文件 SHA-256 为 `fa8ca6b9a79ff49bd426124b83deef430b5f419334baa721eea40c02110d1463`。
 
 ## Advisory 复核
 
@@ -77,7 +81,7 @@ notices 生成器现在从 `radishmemory-desktop` 与尚未接入 desktop 的 `r
 
 P1-S03a 的 package、精确依赖、lockfile、AAD codec、公开 / repository vectors、负向测试、三目标 metadata / feature graph、license / checksum / notices 与当前 RustSec finding 已收口。最终 `./scripts/check-repo.sh` 在本机通过 152 个仓库文件检查、notices 再生成校验、workspace format、Clippy `-D warnings` 与 140 个 locked test；其中新 package 为 12 个 test。仍未加入 P1-S02 选定的三个 platform provider，也没有访问系统 key store；未运行包含该单元的远程三平台 CI。
 
-下一最小单元是 `P1-S03b immutable object filesystem adapter`：
+该批结束时确定的下一单元为 `P1-S03b immutable object filesystem adapter`。
 
 - 范围：冻结并实现 versioned envelope serialization / parser、应用专用 object / staging capability、create-new immutable write、flush / sync / close、no-overwrite publish、认证 read-back 与单次任务 orphan identity；只使用合成临时目录和 crate-private deterministic test key；
 - 非目标：不加入真实 key-store provider，不修改 SQLite schema / source body，不接 application / UI，不迁移数据库，不处理真实资料，不启动 GUI / VM，不 push / PR / remote CI；

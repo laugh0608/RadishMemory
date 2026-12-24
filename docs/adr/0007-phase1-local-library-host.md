@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # ADR 0007：阶段 1 本地资料库宿主与显式文件授权
 
 日期：2026-08-30
@@ -10,7 +14,7 @@
 
 [ADR 0006](0006-phase1-text-markdown-file-entry.md) 已冻结并实现文本 / Markdown 文件的快照、原子 capture、精确导出、来源 lineage 删除和 `P1-F01` 至 `P1-F18` 合成验收；[PR #2](https://github.com/laugh0608/RadishMemory/pull/2) 的最终 head `9bd0af5` 已在 [workflow run 33302423840](https://github.com/laugh0608/RadishMemory/actions/runs/33302423840) 通过 Repo Hygiene、Linux / macOS / Windows Rust Quality 与聚合 `Candidate Quality`，随后以 merge commit `c56f13f` 合入 `master` 并回流 `dev`。
 
-这些能力目前仍由测试或 fixture 调用。`radishmemory-file-entry` 不拥有 UI 文件选择、production Capture Gateway、ID / 时间分配、来源浏览或应用生命周期；`radishmemory-m0` 只运行冻结 fixture，不是产品宿主。继续进入 PDF、图片、向量或模型会让新的解析、供应链和外发风险建立在尚未成立的用户授权面之上。
+评审本 ADR 时，这些能力仍由测试或 fixture 调用。`radishmemory-file-entry` 不拥有 UI 文件选择、production Capture Gateway、ID / 时间分配、来源浏览或应用生命周期；`radishmemory-m0` 只运行冻结 fixture，不是产品宿主。继续进入 PDF、图片、向量或模型会让新的解析、供应链和外发风险建立在尚未成立的用户授权面之上。
 
 本文冻结阶段 1 首个本地资料库宿主的职责、一次性文件授权、应用操作、读取模型、UI 行为和验收。它不新增 canonical 顶层对象，不冻结桌面 UI 工具包、FFI / IPC 表示、安装包、自动更新或长期 platform bookmark 格式。
 
@@ -198,9 +202,9 @@ UI 无法独立正确分配 lineage / version、展开删除依赖、保持错�
 
 P1-H02 / P1-H03 已由 `radishmemory-application`、core `SourceCatalog` 与 SQLite v6 adapter 实现。经项目所有者明确授权后，P1-H04 已新增 `radishmemory-desktop`，实现平台应用目录、原子 host profile、production random / UTC runtime、一次性 native picker、资料库 / 来源 / 版本 / 搜索 / citation / 导出 / lineage 删除 evidence / verify / rebuild UI；desktop package 在第一方业务 package 中只直接依赖 application service，不绕过本文依赖方向，平台与 UI crate 则以单独依赖评审为准。
 
-P1-H05 已取得纯合成数据的 macOS AppKit、Windows ARM64 native dialog 与 Debian ARM64 / GNOME Wayland XDG Portal / GTK open / save picker 实际证据，覆盖可见窗口、取消、导入、关闭重开、路径 / 错误脱敏和对应应用数据保护边界；Windows 实机暴露的 OpenGL-only renderer 阻断已最小切换为 `wgpu`，当前 head `c5dba35` 又在 workflow run `33751048480` 通过 Linux / macOS / Windows locked build、Clippy、test 与聚合 `Candidate Quality`。三个目标可达的 333 个 crates.io package、license option、完整文本、默认字体、bundled SQLite 与条件平台依赖又由 [专门复核](../implementation/phase1-third-party-notices.md)收口，因此 P1-H05 gate 完成。这些证据仍不外推为其它 Linux desktop / portal backend、Zenity fallback、签名发行包或真实个人资料授权。
+P1-H05 已取得纯合成数据的 macOS AppKit、Windows ARM64 native dialog 与 Debian ARM64 / GNOME Wayland XDG Portal / GTK open / save picker 实际证据，覆盖可见窗口、取消、导入、关闭重开、路径 / 错误脱敏和对应应用数据保护边界；Windows 实机暴露的 OpenGL-only renderer 阻断已最小切换为 `wgpu`，当批候选 `c5dba35` 又在 workflow run `33751048480` 通过 Linux / macOS / Windows locked build、Clippy、test 与聚合 `Candidate Quality`。三个目标可达的 333 个 crates.io package、license option、完整文本、默认字体、bundled SQLite 与条件平台依赖又由 [专门复核](../implementation/phase1-third-party-notices.md)收口，因此 P1-H05 gate 完成。这些证据仍不外推为其它 Linux desktop / portal backend、Zenity fallback、签名发行包或真实个人资料授权。
 
-后续阶段评审已通过 [ADR 0008](0008-phase1-encrypted-source-vault.md) 冻结受管原始对象认证加密、内容地址、设备本地 KEK 包装、文件系统 / SQLite 协调、v6 migration 和删除边界，并由 [P1-S02](../implementation/phase1-encrypted-source-vault-dependency-review.md)选定精确 cipher / key-provider profile；P1-S03a 已落地 portable crypto 依赖与合成实现，但这不改变本文的一次性文件授权，也不代表 object adapter、platform provider 或加密 Source Vault 已实现。后续 [P1-S03b](../implementation/phase1-source-vault-filesystem.md)已单独实现 object filesystem adapter 并取得 macOS / Windows 部分平台证据；尚未接入本文的 application service 或桌面 UI。
+后续阶段评审已通过 [ADR 0008](0008-phase1-encrypted-source-vault.md) 冻结受管原始对象认证加密、内容地址、设备本地 KEK 包装、文件系统 / SQLite 协调、v6 migration 和删除边界，并由 [P1-S02](../implementation/phase1-encrypted-source-vault-dependency-review.md)选定精确 cipher / key-provider profile；P1-S03a 已落地 portable crypto 依赖与合成实现，但这不改变本文的一次性文件授权，也不代表 object adapter、platform provider 或加密 Source Vault 已实现。后续 [P1-S03b](../implementation/phase1-source-vault-filesystem.md)已单独实现 object filesystem adapter 并取得 macOS / Windows 部分平台证据。该批尚未接入应用。此后[应用服务](../implementation/phase1-source-vault-application.md)和[桌面显式入口](../implementation/phase1-source-vault-host.md)已接入，默认 v6 与显式加密对象库分开打开。[完整 P1-S05](../evaluation/source-vault-matrix.md#s05)仍待验收。
 
 ## 后果
 

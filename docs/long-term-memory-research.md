@@ -1,3 +1,8 @@
+---
+maintenance: living
+authority: reference
+---
+
 # 长期记忆研究：参数、外部存储与可验证连续性
 
 核对日期：2026-10-25。

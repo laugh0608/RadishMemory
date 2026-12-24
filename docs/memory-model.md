@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # RadishMemory 记忆模型
 
 ## 设计目标
@@ -221,6 +225,8 @@ DeleteRequest 表达用户要求删除或停止召回的目标、范围、期望
 删除应生成 `DeletionEvidence`，列出 Source Vault、Memory Store、全文索引、向量索引、图投影、缓存、同步设备和备份的状态。系统只能在证据满足对应信任模式时声明完成。
 
 ## 评测要求
+
+[阶段 2 的交接](mvp-roadmap.md#阶段-2长期记忆生命周期)沿用 [Q05](evaluation/phase1-local-library-quality.md#q05-跨阶段交接)。用补录和追溯更正区分两种历史查询，记录正式入口在关闭重开后的来源、版本与决定。阶段 4 再从受信设备复核版本、冲突和删除传播。单机笔记修订与 M0 事件投影只能证明各自的路径。
 
 记忆系统至少需要覆盖：
 

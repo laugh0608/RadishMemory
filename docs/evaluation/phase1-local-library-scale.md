@@ -1,4 +1,10 @@
+---
+maintenance: living
+---
+
 # 阶段 1 本地资料库 100 来源 / 多版本成本基线
+
+[现行复验命令](replay.md#q04-正确性与成本)按模块和函数筛选。下文命令保留原构建语境。
 
 2026-11-02 建立基线，11 月 15 日补充有限批次预算与复测，12 月 10 日复测仅标题命中，12 月 13 日复测[组合命中](#2026-12-13-组合搜索离线复测)。所测五命中查询达到本批离线预算。完整 Q04 的规模、冷启动与生产预算验收仍开放。
 
@@ -74,6 +80,8 @@
 明文与加密库均沿用 `q04-hundred-mixed-v1` 的 100 条来源、160 个版本及固定正文大小。在同一份库上先测 `HanPhraseV1`，显式切换到 `HanPhraseV2` 后再测。中文「合成资料」查询作为两种格式均有五条正文结果的对照。文件名前缀 `synthetic-q04` 是全部现行标题共有的仅标题词，切换前后分别核对零命中和五条仅标题命中。每次查询都通过应用入口检查当前版本、命中类型、字节范围和精确正文。两种格式都另外核对仅授权 `Restricted` 时标题查询零命中，以及现行版本、旧版本和无答案对照。
 
 每组先关闭重开后记录首次查询，再用后续 11 次样本计算 nearest-rank p50 和 p95。首次查询与重复查询都使用本批原有的 100 / 1,000 ms 明文 / 加密应用预算判断五条命中。库打开和格式切换在查询计时外。`HanPhraseV1` 的标题零命中作为诊断对照。进程峰值 RSS 仍按 64 MiB、每种模式的 SQLite 与受管对象合计仍按 8 MiB 核对。
+
+以下命令只适用于 2026-12-10 的构建。现行版本见 [Q04 单项复验](replay.md#q04-正确性与成本)。
 
 ```sh
 cargo test --release --locked --offline -p radishmemory-application --test q04_cost q04_hundred_sources_title_search_release_comparison -- --ignored --exact --nocapture --test-threads=1
@@ -223,12 +231,14 @@ A / B 的每个阶段 / 操作命中数量、版本排除与字节断言通过�
 
 ## 复验与保留边界
 
+以下为 2026-11-02 的原命令。现行版本见 [Q04 单项复验](replay.md#q04-正确性与成本)。
+
 ```sh
 CARGO_NET_OFFLINE=true cargo test -p radishmemory-application --test q04_cost --locked
 CARGO_NET_OFFLINE=true cargo test -p radishmemory-application --test q04_cost --release --locked -- --ignored --nocapture --test-threads=1
 ```
 
-第二条只运行 100 来源 ignored 测量；旧 `q01_cost` 仍单独运行 32 份协议。测试均只创建独占合成目录，结束时清理本进程拥有的输入、数据库与对象；不会清理历史 key、用户库、M01 或旧原生材料。退出 / 错误 / 清理失败如实使测试失败，原始诊断保留。
+第二条当时只运行 100 来源 ignored 测量；旧 `q01_cost` 仍单独运行 32 份协议。测试均只创建独占合成目录，结束时清理本进程拥有的输入、数据库与对象；不会清理历史 key、用户库、M01 或旧原生材料。退出 / 错误 / 清理失败如实使测试失败，原始诊断保留。
 
 本轮是合成验收与测量代码，没有改生产实现、schema、字节编码、权限 / 外发 / 删除、依赖或 lockfile。SQLite / FTS 与输入文件明文边界保持，原始对象加密不等于整库静态加密。本 100 来源档位的下一规模、完整启动 / 冷缓存、其它分布与平台、真实 provider、GUI 和生产预算尚待单独验证；后续[两来源库的原生升级 / 降级](phase1-recall-native-acceptance.md#2026-11-02-macos-原生局部结果)不与本档位性能证据互换。Q01 独立人工标签、Q02 第 201 条、Q03、Q06 与 P1-S05 等不由本批关闭。
 

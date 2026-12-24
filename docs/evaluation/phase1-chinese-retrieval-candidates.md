@@ -1,4 +1,10 @@
+---
+maintenance: living
+---
+
 # Phase 1 中文检索候选与兼容方案
+
+现行命令见[定向复验](replay.md)。本页命令与“待批准”等字样均对应当时的候选版本。
 
 首次记录于 2026-10-28，2026-12-19 补充[星期与组名对照](#weekday-variants)、[多处差异的提示评测](#multi-term-check)、[对照卡的行首与引用复核](#comparison-line-check)和[不同组名与职责的反例](#role-variants)。
 
@@ -37,7 +43,7 @@ unicode61 对照与已测 production 计数一致。trigram 在 `API` / `REST` /
 
 短语候选还验证单字、倒序、纯标点 / 空白空结果及既有 Latin 去重音行为。反例通过仍只是有限证据，没有独立人工标注或真实用户评测。
 
-复验命令：
+以下保留 2026-10-28 候选阶段的命令。现行版本改用 [Q01 模块筛选](replay.md#q01-固定语料独立候选和格式切换)。
 
 ```sh
 CARGO_NET_OFFLINE=true cargo test -p radishmemory-application --test q01_candidates --locked -- --nocapture
@@ -105,7 +111,7 @@ CARGO_NET_OFFLINE=true cargo test -p radishmemory-application --test q01_search 
 
 ## 2026-12-19 桌面部分匹配的星期与组名对照
 
-**采用同一句内的明确星期冲突检查。** [原版 31 个组合](phase1-chinese-retrieval-baseline.md#constraint-check)里，组名和物品足以让另一天的安排入选。目标是减少这类误匹配，同时保留原有精确结果和已找回的长句。以下候选对照只用合成明文资料，未改动固定 Q01 语料及标签。
+**采用同一句内的明确星期冲突检查。** [原版 31 个组合](records/2026-12-19-search-variants.md#constraint-check)里，组名和物品足以让另一天的安排入选。目标是减少这类误匹配，同时保留原有精确结果和已找回的长句。以下候选对照只用合成明文资料，未改动固定 Q01 语料及标签。
 
 回归用例分别见 [SQLite 单句与词界](../../crates/radishmemory-sqlite/src/derived_index/partial.rs)、[应用层两种检索格式与首条结果](../../crates/radishmemory-application/tests/q01_search.rs)、[预览缺词](../../apps/radishmemory-desktop/src/controller/search_preview.rs)及[桌面查询与提示](../../apps/radishmemory-desktop/src/ui/search_filter_tests.rs)。桌面回归另覆盖合成凭据加密库。下文的逐条离屏重放使用当批独立库和本地脚本，单跑仓库测试不会生成这些统计。
 
@@ -122,7 +128,7 @@ CARGO_NET_OFFLINE=true cargo test -p radishmemory-application --test q01_search 
 | 查询指定独立星期词时，只排除候选句中冲突的星期字串 | 13 | 0 | 0 |
 | 查询和候选句都用独立星期词判断冲突 | 12 | 0 | 0 |
 
-第一种会把姓名和频率当成日期。第二种漏掉日期只在标题、另一行或相邻句中的资料。第三种对原文仍有姓名误判风险。采用最后一种，查询和原文共用同一分段规则。[实际实现](../implementation/phase1-chinese-recall.md#weekday-conflict)重跑 40 个样本后，只有 12 个冲突样本的检索结果发生变化。剩余 5 个反例中，3 个只在标题、另一行或另一句出现冲突，另 2 个将星期连写为「仅周日」或「周六山茶组」。[四库实际重放](phase1-chinese-retrieval-baseline.md#weekday-check)另核对了排名、预览和原文字节。
+第一种会把姓名和频率当成日期。第二种漏掉日期只在标题、另一行或相邻句中的资料。第三种对原文仍有姓名误判风险。采用最后一种，查询和原文共用同一分段规则。[实际实现](../implementation/phase1-chinese-recall.md#weekday-conflict)重跑 40 个样本后，只有 12 个冲突样本的检索结果发生变化。剩余 5 个反例中，3 个只在标题、另一行或另一句出现冲突，另 2 个将星期连写为「仅周日」或「周六山茶组」。[四库实际重放](records/2026-12-19-search-variants.md#weekday-check)另核对了排名、预览和原文字节。
 
 <a id="group-variants"></a>
 
@@ -217,7 +223,7 @@ CARGO_NET_OFFLINE=true cargo test -p radishmemory-application --test q01_search 
 
 三个版本都未改变候选顺序、正文范围或高亮。逐条回读原文后核对了库文件摘要。按绘制边界同时看全提示和对应正文行，1080×720 首屏累计可见 102 条，760×520 可见 36 条，滚动后两种尺寸均可读到全部 135 条。精确结果只检查正文行。
 
-**原样本回归。** [四库 94 条](phase1-chinese-retrieval-baseline.md#weekday-check)的 118 条结果与[组名对照](#group-variants)的 128 条结果保持原顺序、提示和正文高亮，分别复核 114 和 128 次原文定位。24 份前文及 24 份长行资料未变。40 个星期样本中有 11 条保留星期并多列「领取处」。36 个近似名称样本中，3 条在「请问」前补出名称，另 3 条保留标题线索并多列「领取地点吗」。以上样本均未改变检索结果。
+**原样本回归。** [四库 94 条](records/2026-12-19-search-variants.md#weekday-check)的 118 条结果与[组名对照](#group-variants)的 128 条结果保持原顺序、提示和正文高亮，分别复核 114 和 128 次原文定位。24 份前文及 24 份长行资料未变。40 个星期样本中有 11 条保留星期并多列「领取处」。36 个近似名称样本中，3 条在「请问」前补出名称，另 3 条保留标题线索并多列「领取地点吗」。以上样本均未改变检索结果。
 
 **取舍。** 保留最多两个词，不把短词当作可丢弃的客套话，不按组名、后缀或查询模板增删条件。120 张条件不符的卡片中只有 57 张列出了全部实质差异。用户仍需核对原文。样本刻意使用重复字对和相似模板，不能由此推算日常查询的效果。
 
@@ -288,7 +294,7 @@ CARGO_NET_OFFLINE=true cargo test -p radishmemory-application --test q01_search 
 
 **能读全名称仍可能误选。** 若前文是「黄枫组负责门卫，」且与青枫组的领取安排连在同一句，查询中的黄枫组也会高亮，缺词提示只列「请问」。换成句号后，搜索预览可只显示青枫组的安排，对照卡仍能读到未高亮的门卫安排。字面命中无法证明两件事属于同一组。
 
-与 `62c2bba` 对比，两种尺寸的既有 396 条查询均保留结果、差异提示和高亮，每种尺寸回读 375 条正文。[星期](phase1-chinese-retrieval-baseline.md#weekday-check)、[相似组名](#group-variants)、短行、长行和近似名称的重放也与该版本一致。
+与 `62c2bba` 对比，两种尺寸的既有 396 条查询均保留结果、差异提示和高亮，每种尺寸回读 375 条正文。[星期](records/2026-12-19-search-variants.md#weekday-check)、[相似组名](#group-variants)、短行、长行和近似名称的重放也与该版本一致。
 
 复用相同片段 ID 时，三库 36 次查询的 135 条候选在两版桌面端的次序一致。另用相同内容独立建库，12 条无答案查询换了首条，15 条有答案查询的首条都没变。逐对核对的 33 次先后次序互换，字对覆盖、跨度和 BM25 均相同，最后按片段 ID 排序。无答案时不能用第一名判断资料是否符合全部条件。
 

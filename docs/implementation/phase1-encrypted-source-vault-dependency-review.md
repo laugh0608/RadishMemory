@@ -1,6 +1,10 @@
+---
+maintenance: normative
+---
+
 # Phase 1 加密 Source Vault 依赖与密码套件评审
 
-日期：2026-09-03
+日期：2026-09-03。此处保留依赖评审时的状态，平台执行和失败窗口以[三平台矩阵](../evaluation/source-vault-matrix.md#s05)为准。
 
 状态：`Accepted — profile 已冻结；P1-S03a portable graph 与 P1-S03c-2 isolated providers 已落地；真实平台待验收`
 
@@ -217,7 +221,7 @@ P1-S02 在以下条件同时成立时完成：精确 primitive / STREAM / wrap /
 - 前置决策：项目所有者须授权 manifest / `Cargo.lock` / notices 变化、crates.io 依赖解析与新第一方 package；若最终 graph 与本文预期不符先停下；
 - 验收：公开 XChaCha vector、repository-owned STREAM / wrap vectors 和所有负向场景通过；resolved source / checksum / license / feature / build-script / proc-macro / `links` / advisory inventory 完整；`./scripts/check-repo.sh` 与 portable package locked tests 通过；工作树只含该单元文件；
 - 实际结果：新增独立 package 与 11 个 crates.io package，完成 CFRG / repository vectors、AAD byte fixture、tamper / truncation / reorder / final-flag、random failure、secret / diagnostic 边界、三目标 portable graph、344 项 notices 和当前 RustSec database 静态复核；没有加入 platform provider、对象目录、SQLite 或 application dependency edge；
-- 后续授权：下一最小单元为 `P1-S03b immutable object filesystem adapter`；平台 provider landing / 真实 key-store 交互、`P1-S04` SQLite coordination / migration 与 `P1-S05` host acceptance 继续分别授权，前一单元证据不能替代后一单元。
+- 当时的下一单元为 [P1-S03b immutable object filesystem adapter](phase1-source-vault-filesystem.md)；平台 provider landing / 真实 key-store 交互、`P1-S04` SQLite coordination / migration 与 `P1-S05` host acceptance 继续分别授权，前一单元证据不能替代后一单元。
 
 ## Platform provider 实施前核对与批次范围（2026-09-15）
 

@@ -1,10 +1,14 @@
+---
+maintenance: living
+---
+
 # Source Vault 独立 platform key provider 落地
 
 日期：2026-09-15
 
 当批状态（2026-09-15）：`P1-S03c-2 isolated provider implementation complete — native acceptance pending`
 
-后续：本文保留 P1-S03c-2 的实现范围与证据；[P1-S04a](phase1-source-vault-key-bootstrap.md) 已新增受 SQLite 事务约束的 library initializer，取代当时等待协调器的 dead-code 写入口。2026-10-01 PR #4 的 Linux locked CI 已通过，Windows 暴露并修复上游 `Cred` 私有可见性阻断，详见本文末节；2026-10-06 已完成 macOS 真实 Keychain 最小正常链路及受损库恢复扩展，见[宿主记录](phase1-source-vault-host.md#2026-10-06-受损库重启与恢复扩展)。2026-10-09 又在既有空合成库显式打开时观察到真实 `KeyStoreCancelled` 并失败关闭；误加的 Prompt 常许许可已按追加授权精确撤销，原四项和 key 保留，见[重验记录](phase1-source-vault-host.md#2026-10-09-prompt-许可精确撤销与拒绝重验)。该结果不覆盖有正文的旧视图撤回、capture / export 中途、`KeyStoreDenied` / locked / ambiguity 或其它平台，剩余范围按[当前状态](../status/current.md)推进。
+后续：本文保留 P1-S03c-2 的实现范围与证据；[P1-S04a](phase1-source-vault-key-bootstrap.md) 已新增受 SQLite 事务约束的 library initializer，取代当时等待协调器的 dead-code 写入口。2026-10-01 PR #4 的 Linux locked CI 已通过，Windows 暴露并修复上游 `Cred` 私有可见性阻断，详见本文末节；2026-10-06 已完成 macOS 真实 Keychain 最小正常链路及受损库恢复扩展，见[宿主记录](2026-10-13-encrypted-host.md#2026-10-06-受损库重启与恢复扩展)。2026-10-09 又在既有空合成库显式打开时观察到真实 `KeyStoreCancelled` 并失败关闭；误加的 Prompt 常许许可已按追加授权精确撤销，原四项和 key 保留，见[重验记录](2026-10-13-encrypted-host.md#2026-10-09-prompt-许可精确撤销与拒绝重验)。该结果不覆盖有正文的旧视图撤回、capture / export 中途、`KeyStoreDenied` / locked / ambiguity 或其它平台，剩余范围按[当前状态](../status/current.md)推进。
 
 范围：项目所有者确认 [P1-S03c-1 预检](2026-09-15-source-vault-provider-preflight.md#建议决策与下一批精确范围)后的六项精确依赖、平台映射和独立实现范围。本批只修改 Source Vault、相应依赖 / notices、检查器及正式文档；没有接入 SQLite、application 或 UI，没有访问系统密钥库。Windows / Linux provider 尚无 locked compile 证据，不能以本机通过代替三平台完成。
 
@@ -16,9 +20,9 @@
 - `PlatformKeyProvider::new` 没有系统副作用；公开的 `load_existing` 才连接明确平台 store，返回 zeroizing `KeyEncryptionKey`。读取不调用 setter、标签修复或替代 key 生成；missing / corrupt / ambiguous / metadata mismatch 均失败关闭。
 - 2026-10-13 的固定 `read_library_snapshot` 在数据库资格检查后延迟连接 store，同一连接身份贯穿首尾两轮 `load_existing` 双读；第二轮失败或 key 不同拒绝整个快照。普通 `load_existing` 和 bootstrap 算法未改动；具体作用域、取消及不可原子撤销的限制见[动作会话契约](phase1-source-vault-application.md#2026-10-13-只读动作认证会话)。
 - value 使用三平台相同的 71 个 ASCII bytes：7-byte `rmkek1:` 前缀加 64 个小写 hex（`VALUE_PREFIX.len() + KEY_BYTES * 2`）；使用 secret bytes API，避免 Windows password API 的 UTF-16LE 转码。解码拒绝非 UTF-8、空白、尾随、错误长度和大小写替代；读回值必须一致。
-- 唯一 production 写入口 `create_if_absent_for_bootstrap` 保持 **private**，没有 public setter、删除、rotation、恢复或 boolean eligibility 参数。它的窄 `expect(dead_code)` 明确记录等待 P1-S04；compile-fail doctest 保护当前不可从 package 外部调用的边界，不为消除 lint 而公开未授权写入。
+- P1-S03c-2 当时的私有写入口 `create_if_absent_for_bootstrap` 已由 [P1-S04a 库初始化](phase1-source-vault-key-bootstrap.md)取代。现行 [provider](../../crates/radishmemory-source-vault/src/provider.rs) 经 `initialize_library_key` 调用受控的 `load_or_bootstrap`，没有公开的任意 slot 写入接口。旧方法名仅见于禁止外部调用的 compile-fail 示例。
 - 私有 bootstrap 对合法既有 key 复用，对 corrupt / provider failure 停止；只有 missing 才生成，写前再读一次，写后复验 secret，必要时补齐固定 label，再验证 label / value。label 写入失败保留已写入的同 slot KEK，合成重试证明不生成 replacement。已正确的 label 不重写，避免 Windows attribute updater 再次保存 secret。
-- 上述写前重查缩小竞态窗口，**不提供跨进程 create-only 保证**。P1-S04 仍必须以 SQLite `IMMEDIATE` transaction 重验真实 bootstrap 资格和已有事实、串行化同 library writer，并验证 key-store write 成功而 database commit 失败后的复用。P1-S03c-2 没有创建资格的公共签发入口，也没有修改 Source Vault 公共 profile。
+- 上述写前重查缩小竞态窗口，**不提供跨进程 create-only 保证**。P1-S04 的约束是以 SQLite `IMMEDIATE` transaction 重验真实 bootstrap 资格和已有事实、串行化同 library writer，并验证 key-store write 成功而 database commit 失败后的复用。P1-S03c-2 没有创建资格的公共签发入口，也没有修改 Source Vault 公共 profile。
 
 ## 平台实现
 
@@ -60,7 +64,7 @@ P1-S03c-2 初始批次的 notices 生成器未放宽规则：当时 **366** 项�
 - 公共写入口不可调用的 compile-fail doctest 通过；完整 `./scripts/check-repo.sh` 检查 174 个文件，workspace fmt / Clippy 与 175 个 Rust tests 通过；35 个 Python 检查器回归测试通过。`git diff --check` 通过。
 - 22 个新增 archive 与 467 个发布文件已再次核验，正式 lockfile 与隔离 Cargo 生成结果一致。候选源码与独立 Cargo cache 已精确清理并复验不存在，隔离 target 从未创建；保留本地依赖图、hash、检查日志与清理 receipt。正式 Cargo cache 和 workspace target 作为本批依赖 / 构建产物保留。
 - 未启动后台服务、VM 或 GUI，未调用系统 key-store API，未改权限、凭据、全局工具或远程状态。P1-S03c-2 结束时改动尚未提交，随后已提交为 `146ea8f`；日终提交状态见[9 月 15 日记录](../status/2026-09-15-source-vault.md)。
-- P1-S03c-2 结束时原定先补齐 Windows / Linux locked compile；当前顺位以上述后续说明为准。真实凭据仍按测试账户、专用 slot、logger 过滤、prompt / 锁定 / 拒绝 / duplicate、重开和精确清理范围做 P1-S03c-3。真实 store 授权不由本批依赖 / 构建授权推导。
+- P1-S03c-2 结束时原定先补齐 Windows / Linux locked compile；现行顺位见[当前状态](../status/current.md#下次建议)。真实凭据仍按测试账户、专用 slot、logger 过滤、prompt / 锁定 / 拒绝 / duplicate、重开和精确清理范围做 P1-S03c-3。真实 store 授权不由本批依赖 / 构建授权推导。
 - 后续 P1-S04 已完成密钥初始化、[正文迁移 / 恢复](phase1-source-vault-body-migration.md)、capture、放弃、维护、删除与认证读取；2026-10-01 又完成 [application 加密用例](phase1-source-vault-application.md) 与[桌面接线](phase1-source-vault-host.md)。P1-S05 的真实平台凭据和 GUI 验收仍待完成。PDF / 图片解析继续等待完整 encrypted Source Vault 链路。
 
 ## Windows 编译阻断与最小补丁（2026-10-01）
@@ -75,7 +79,7 @@ P1-S03c-2 初始批次的 notices 生成器未放宽规则：当时 **366** 项�
 
 ## 2026-10-13 合并会话后九次提示的静态诊断与修复提案
 
-状态：诊断 / 设计，未实施 provider 修改，也未启动 GUI 或访问真实 key。三份既有原生记录已先复核并提交为 `1cf3931`；现场事实仍以[局部原生结果](phase1-source-vault-host.md#2026-10-13-新构建原生入口取消与提示预算停止)为准。本节依据 `89d53b0` 实现、锁定的 `apple-native-keyring-store 1.0.2` / `security-framework 3.7.0` 本地源码、已保存的 A01 栈及公开第一方文档；未重新查询凭据、ACL 或系统日志。
+状态：诊断 / 设计，未实施 provider 修改，也未启动 GUI 或访问真实 key。三份既有原生记录已先复核并提交为 `1cf3931`；现场事实仍以[局部原生结果](2026-10-13-encrypted-host.md#2026-10-13-新构建原生入口取消与提示预算停止)为准。本节依据 `89d53b0` 实现、锁定的 `apple-native-keyring-store 1.0.2` / `security-framework 3.7.0` 本地源码、已保存的 A01 栈及公开第一方文档；未重新查询凭据、ACL 或系统日志。
 
 ### 已证实的调用预算与证据边界
 
@@ -100,7 +104,7 @@ metadata 查询只设置 `load_attributes(true)`，没有 data / ref；锁定版
 
 ### 建议顺序与候选修复
 
-首选先执行另行批准的、保持原默认二进制不变的逐提示观测单，仅一次空库打开。逐次结合系统提示类型与正向源码调用点，区分入口 / 末轮、第一次 / 第二次 read、pre / post metadata 和 label。保留最多八次 Allow Once，第九次只采样后拒绝，不再要求用户连续点击再回忆总数；同一提示采样一次，未知调用点即停止。详见[观测单边界](../evaluation/phase1-source-vault-native-acceptance.md#2026-10-13-单动作逐提示观测提案)。
+首选先执行另行批准的、保持原默认二进制不变的逐提示观测单，仅一次空库打开。逐次结合系统提示类型与正向源码调用点，区分入口 / 末轮、第一次 / 第二次 read、pre / post metadata 和 label。保留最多八次 Allow Once，第九次只采样后拒绝，不再要求用户连续点击再回忆总数；同一提示采样一次，未知调用点即停止。详见[观测单边界](../evaluation/records/2026-10-28-macos-vault.md#2026-10-13-单动作逐提示观测提案)。
 
 若采样不能区分精确调用实例，下一步应先单独批准最小可观测性补丁：只在现有隔离 acceptance 入口显式启用，记录动作序号、entry / release、read 1 / 2、metadata pre / post / label、domain / secret、call begin / end、单调时间及有界结果。默认关闭，不记录 slot、路径、对象 ID、key 长度 / 字节 / 摘要、metadata 值、原始 OS 错误文本或用户输入。观测失败应中止该次诊断而非静默丢记录；不得添加等待放行、重试、跳过校验或更长 key 生命周期。不是新增业务 schema 或生产审计协议。该补丁尚未实现 / 授权，不能在本次计划中当作已经存在的能力。
 
@@ -120,9 +124,9 @@ Apple [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac
 
 ### 2026-10-13 逐提示实测后的定位收敛
 
-上述提案提交为 `dffb40d` 后，项目所有者另行批准同构建的一次空库打开观测。实际八个提示各有独立 sample / atos 和用户单次允许确认：1/2 在入口第一读，3/4 在入口第二读，5/6 在末轮第一读，7/8 在末轮第二读，全部定位 `macos.rs:102 → SecKeychainFindGenericPassword`；第八次后 GUI 成功，未出现第九次。具体链路及未覆盖项见[宿主证据](phase1-source-vault-host.md#2026-10-13-单次空库打开的八提示逐次定位)。
+上述提案提交为 `dffb40d` 后，项目所有者另行批准同构建的一次空库打开观测。实际八个提示各有独立 sample / atos 和用户单次允许确认：1/2 在入口第一读，3/4 在入口第二读，5/6 在末轮第一读，7/8 在末轮第二读，全部定位 `macos.rs:102 → SecKeychainFindGenericPassword`；第八次后 GUI 成功，未出现第九次。具体链路及未覆盖项见[宿主证据](2026-10-13-encrypted-host.md#2026-10-13-单次空库打开的八提示逐次定位)。
 
-当前优先评审 legacy secret 获取路径候选，不先合并 / 删除 metadata 校验：本次没有提示停留于 metadata 查询，而四个 secret 静态位置均成对出现提示。此结论是当前运行的调用位置定位，未取得 OS 调用实例 begin/end 或系统内部授权原因；上一批九次的额外一次仍未解释。`SecItemCopyMatching` 候选仍需验证，不能因改用另一个 API 就承诺一次提示或四次提示；保留四次 secret 读取、domain / identity / ambiguity / label 复验、Zeroizing、真实 OSStatus 和失败关闭，无 fallback / ACL 改动。没有实施代码修改或扩张其它原生验收。
+该轮优先评审 legacy secret 获取路径候选，不先合并 / 删除 metadata 校验：本次没有提示停留于 metadata 查询，而四个 secret 静态位置均成对出现提示。此结论是当前运行的调用位置定位，未取得 OS 调用实例 begin/end 或系统内部授权原因；上一批九次的额外一次仍未解释。`SecItemCopyMatching` 候选仍需验证，不能因改用另一个 API 就承诺一次提示或四次提示；保留四次 secret 读取、domain / identity / ambiguity / label 复验、Zeroizing、真实 OSStatus 和失败关闭，无 fallback / ACL 改动。没有实施代码修改或扩张其它原生验收。
 
 
 ## 2026-10-13 macOS SecItemCopyMatching secret 读取候选
@@ -162,7 +166,7 @@ OpenEncrypted / 显式 Refresh 正常路径仍有两轮 loader、四次 secret �
 
 ### 2026-10-13 SecItem 候选的单次原生结果
 
-候选提交 `bf8dddf` 后按新授权操作单执行一次空库打开，实际八个提示全部逐次确认并采样：四个 secret 静态位置各两个，均定位 `macos.rs:117 → SecItemCopyMatching`；第八次后打开成功、零活动来源，无第九次。新 API 已真实执行，但本次未减少提示。系统内部经 `SecItemCopyMatching_osx / AddItemResults / SecKeychainItemCopyContent` 进入 decrypt 等待，不是应用 fallback；内部授权因果仍未确定，不把静态调用槽当作 OS 调用实例遥测。完整范围与收尾见[宿主记录](phase1-source-vault-host.md#2026-10-13-secitem-secret-新构建逐提示观测)。
+候选提交 `bf8dddf` 后按新授权操作单执行一次空库打开，实际八个提示全部逐次确认并采样：四个 secret 静态位置各两个，均定位 `macos.rs:117 → SecItemCopyMatching`；第八次后打开成功、零活动来源，无第九次。新 API 已真实执行，但本次未减少提示。系统内部经 `SecItemCopyMatching_osx / AddItemResults / SecKeychainItemCopyContent` 进入 decrypt 等待，不是应用 fallback；内部授权因果仍未确定，不把静态调用槽当作 OS 调用实例遥测。完整范围与收尾见[宿主记录](2026-10-13-encrypted-host.md#2026-10-13-secitem-secret-新构建逐提示观测)。
 
 GUI 正常退出 0，数据 / profile / 权限与基线一致，无其它验收或 key / ACL 修改。本轮不能证明取消、拒绝、有资料 / Refresh 或写入路径通过，也不自动授权继续诊断。保留四读与全部校验；下一步先复核未改善证据，再限定后续诊断，不直接提高预算、删复验或增加跨动作缓存。
 

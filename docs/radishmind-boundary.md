@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # RadishMemory 与 RadishMind 的边界
 
 ## 结论
@@ -9,7 +13,7 @@ RadishMemory 与 RadishMind 是职责不同的独立项目：
 
 两者可以集成，但不能共用业务真相、数据库或隐式授权。
 
-首次运行接入已由 [ADR 0004](adr/0004-radishmind-optional-gateway-entry.md) 冻结：M0、单机资料库和长期记忆生命周期不依赖 RadishMind；完整 MVP 阶段 3 在 RadishMemory 直接 adapter 基线成立后，以显式可关闭的 Model Gateway 接入。首次不接 Workflow、Tooling、RAG 数据 owner 或业务写回。
+首次运行接入已由 [ADR 0004](adr/0004-radishmind-optional-gateway-entry.md) 冻结：M0、单机资料库和长期记忆生命周期不依赖 RadishMind；阶段 3 满足[接线条件](adr/0004-radishmind-optional-gateway-entry.md#首次接入的前置条件)后，以显式可关闭的 Model Gateway 接入。首次不接 Workflow、Tooling、RAG 数据 owner 或业务写回。
 
 ## 职责矩阵
 
@@ -27,7 +31,9 @@ RadishMemory 与 RadishMind 是职责不同的独立项目：
 | MemoryProposal 最终确认 | 拥有 | 只能提出候选 |
 | 虚拟形象和个人伴侣 UI | 拥有 | 不拥有产品人格真相 |
 
-## 已决策调用流
+<a id="已决策调用流"></a>
+
+## 首次 Gateway 调用流
 
 ```text
 RadishMemory
@@ -39,13 +45,13 @@ RadishMemory
            ▼
 RadishMind（可选）
   5. 选择 Provider/Profile
-  6. 执行模型或受控工作流
+  6. 在已授权的 Provider 集合中执行模型调用
   7. 返回 ModelResponse、UsageRecord、Trace 和候选输出
            │
            ▼
 RadishMemory
   8. 展示回答和引用
-  9. 校验、审查并决定是否写入记忆
+  9. 校验候选，仅经 MemoryProposal 和 MemoryDecision 进入确认流程
 ```
 
 ## 最小逻辑契约
@@ -115,11 +121,13 @@ M0 不使用 RadishMind、直接模型适配器或生成模型，只以确定性
 
 ### 接入批次 2：可选 Gateway
 
-在完整 MVP 阶段 3，通过稳定请求契约接入 RadishMind Model Gateway，比较直接 adapter 与 Gateway adapter 的返回结构、引用、usage 和失败。首次只接 Gateway，不接 Workflow、Tooling、RAG 数据 owner、Session owner 或业务写回。
+接线前须冻结请求、响应、用量、外发清单与错误分类，验证 M0 基线和版本化 Gateway 契约，区分测试与生产环境。mock 或直接 adapter 至少一方须实际覆盖流式及非流式、取消、超时、结构化输出与失败关闭。桌面摘录式 mock 只验证来源链。
+
+阶段 3 的[集成验收](adr/0004-radishmind-optional-gateway-entry.md#验收门槛)要求两条路径都能运行。通过稳定请求契约接入 RadishMind Model Gateway，比较直接 adapter 与 Gateway adapter 的返回结构、引用、usage 和失败。首次只接 Gateway，不接 Workflow、Tooling、RAG 数据 owner、Session owner 或业务写回。
 
 ### 接入批次 3：受控 Workflow
 
-把复杂整理、评测或批量任务交给 RadishMind，但保持资料授权短期、最小化和可撤销。
+Gateway 稳定后，复杂整理、评测或批量任务须按[单独决策](adr/0004-radishmind-optional-gateway-entry.md#后续-workflow-边界)评审，权限短期、最小且可撤销。
 
 ### 接入批次 4：共享协议包
 

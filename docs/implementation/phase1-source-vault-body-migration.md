@@ -1,3 +1,7 @@
+---
+maintenance: frozen
+---
+
 # Phase 1 Source Vault 正文迁移与恢复
 
 日期：2026-09-26。状态：`P1-S04b body migration slice implemented — synthetic acceptance`。
@@ -57,4 +61,4 @@ v8 由唯一 migration `0008_source_vault_objects.sql` 定义，全部是 adapte
 
 同日后续[加密 capture 切片](phase1-source-vault-capture.md) 已将新来源 / 版本协调推进到维护 v9，正文迁移入口仍只接受 v7 / v8；本页上述验证数量与未实现范围保留为迁移批次事实，现行顺位以[当前状态](../status/current.md)为准。
 
-日终交接：截至本日结束，维护、删除兼容和认证读取 / 导出组合验收均已形成独立切片；完整提交回顾见[9 月 26 日记录](../status/2026-09-26-source-vault.md)。当前首项为 application 生命周期接入，早期批次中的待实现描述保留其当时范围。
+[9 月 26 日交接](../status/2026-09-26-source-vault.md)保留当时计划。后续[应用接入](phase1-source-vault-application.md)与[宿主验收](../evaluation/source-vault-matrix.md#s05)分别记录。

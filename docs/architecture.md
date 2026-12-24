@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # RadishMemory 系统架构
 
 [架构与进度图](architecture/architecture-map.html)可按模块查看依赖、交付阶段与验收依据。
@@ -102,7 +106,7 @@ file-entry package 继续不知道 SQLite；SQLite adapter 也不读取或写入
 
 ## 阶段 1 加密内容寻址 Source Vault 边界
 
-[ADR 0008](adr/0008-phase1-encrypted-source-vault.md) 已冻结下一 Source Vault 存储契约；[P1-S03a](implementation/phase1-source-vault-portable-crypto.md) 已落地独立 portable crypto package；[P1-S03b](implementation/phase1-source-vault-filesystem.md)已实现 filesystem adapter，通过 macOS 合成验证与 Windows ARM64 / NTFS 提升权限、普通用户验收；Linux ARM64 / ext4 普通用户验收也已通过，普通明文库仍为 v6。已迁移库使用显式 application 与桌面加密入口，真实系统验收见下文。在显式加密库中，受管原始对象外置为应用专用目录中的版本化认证密文；SQLite 继续保存结构化 metadata、对象 reference、FTS、投影、binding、audit 与 deletion evidence，因此首批只能声明原始对象加密，不能声明整个资料库或所有派生数据已经静态加密。
+[ADR 0008](adr/0008-phase1-encrypted-source-vault.md) 已冻结 Source Vault 存储契约；[P1-S03a](implementation/phase1-source-vault-portable-crypto.md) 已落地独立 portable crypto package；[P1-S03b](implementation/phase1-source-vault-filesystem.md)已实现 filesystem adapter，通过 macOS 合成验证与 Windows ARM64 / NTFS 提升权限、普通用户验收；Linux ARM64 / ext4 普通用户验收也已通过，普通明文库仍为 v6。已迁移库使用显式 application 与桌面加密入口，真实系统验收见下文。在显式加密库中，受管原始对象外置为应用专用目录中的版本化认证密文；SQLite 继续保存结构化 metadata、对象 reference、FTS、投影、binding、audit 与 deletion evidence，因此首批只能声明原始对象加密，不能声明整个资料库或所有派生数据已经静态加密。
 
 一个不可变 SourceArtifact version 首批对应一个不可变密文对象。逻辑 lookup 使用精确 `source_id` 与 `exact-bytes-v1` digest，物理 locator 保持 adapter-private；不同 `source_id` 即使摘要相同也不跨 lineage / provenance 物理去重。该选择保留独立 governance、retention 和 deletion scope，不把内容摘要升级为 canonical identity。
 
@@ -114,9 +118,19 @@ P1-S03b 的 `ObjectWrite` 先生成可持久化的私有 locator / attempt；`Ob
 
 对象提交遵循“密文 publish → SQLite commit → read-back”三段状态：先在内存中生成 envelope / 密文，再直接写入应用专用 staging，经 sync、关闭写句柄、认证与 no-overwrite publish 后，才能在一个 SQLite `IMMEDIATE` transaction 内提交 object reference、canonical facts、FTS、binding、tip 与 audit；commit 后 read-back 复验成功才返回 receipt。publish 后、metadata commit 前的对象只是可识别 orphan candidate；恢复器只能清理无 committed reference、无可恢复 attempt 且身份明确的对象，ambiguous state 使 library 失败关闭。
 
-[P1-S04b 正文迁移切片](implementation/phase1-source-vault-body-migration.md) 已建立维护专用 v8：SQLite 持有跨 checkpoint 的独占会话，保存来源版本级迁移 inventory / attempt 和 committed reference；Source Vault 负责认证 publish、精确 attempt 恢复及按 committed reference 回读。旧正文移除与 `retired` 状态在同一事务提交。恢复只加载既有 key，普通入口继续拒绝 v7 / v8 / v9 / v10 / v11 / v12。[加密 capture 切片](implementation/phase1-source-vault-capture.md) 进一步复用同一 attempts / references 边界与 canonical capture 逻辑，在维护 v9 中完成请求绑定、对象 publish、metadata / binding / audit / FTS / reference 原子提交和认证回读；新 capture 不写 inline BLOB。Source Vault 直接复用 core 的 `SourceCapture`，通过已有对象正文校验全部派生事实。[inventory reconciliation](implementation/phase1-source-vault-reconciliation.md) 已提供独立全量核对、pending 状态报告和 committed staging hard link 精确清理；[显式放弃](implementation/phase1-source-vault-abandonment.md) 在同一内部状态表中增加维护 v10：先提交 `abandoning`，再清理无 canonical source / reference 的精确对象，最后提交并保留 `abandoned`；清理未完成继续阻止新 capture，旧 source ID 不能复活。[verify / rebuild 维护入口](implementation/phase1-source-vault-maintenance.md) 已复用相同 exclusive session 与对象认证，事务重建 FTS、来源 tip 和记忆投影，提交前及提交后认证校验；不修改 canonical、attempt 或 reference。[删除执行](implementation/phase1-source-vault-deletion.md) 已在维护 v11 内将请求 / 闭包摘要、召回关闭、引用关闭与对象退役计划原子提交，精确清理及目录同步后才允许 `source_body` 成功；其余九组件和 evidence 继续复用现有删除真相。[历史请求兼容](implementation/phase1-source-vault-legacy-deletion.md) 增加维护 v12 的旧正文退役凭据引用：精确匹配原请求并复核冻结闭包，有残留对象时使用相同清理链路，无对象时必须复验原请求的真实旧组件结果和实际缺失；不建立虚构对象。[读取切片](implementation/phase1-source-vault-reader.md) 已提供持有 existing key 与 exclusive session 的 `LibraryReader`，查询前后认证对象，SQLite 目录和 FTS 查询通过同一正文 loader 复用；返回既有 canonical 来源供精确导出使用，已通过真实对象认证读取与既有导出器的组合验收。Unix 数据库身份复验使用路径元数据并由 SQLite 连接持有 inode，避免额外文件描述符关闭释放 POSIX 锁；对象文件仍使用独立句柄观察。[application 加密用例](implementation/phase1-source-vault-application.md) 已接入显式准备 / 迁移恢复与读取：消费旧连接后，以固定目录 / profile 打开认证库，每次用例持锁到搜索回源或导出发布结束，空闲时释放锁与 key。写用例复用 file-entry 的原始快照准备与既有 capture / deletion 协调器，准备和执行分开以保留原请求；删除闭包通过同一 SQLite 算法解析，重试不扩大范围。location 提供打开失败后的显式 verify / rebuild。[桌面宿主](implementation/phase1-source-vault-host.md) 已接入同一 controller 视图与串行 worker：capture 在执行前保留完整原请求，成功后释放，刷新失败单独回报；重启后的删除使用已保存原授权，capture 快照丢失只提供显式精确放弃。UI 不持有数据库、key 或原 capture，busy 时禁止重复请求；原请求未解决时阻止切换与新变更，关闭提示内存快照损失。普通加密打开失败仍可用相同 root / profile 执行显式维护；macOS 最小真实 Keychain / GUI 正常链路、派生损坏后的显式重建及密文损坏拒绝已通过，权限故障下的原请求重试 / 重启精确放弃 / 原删除授权恢复、外部锁失败恢复、双 GUI 交替及空库真实系统取消也已有原生证据；busy 关闭竞争已有修复及合成回归，当前构建的空库自然 busy 关闭拒绝、锁错误交付保留和结果后正常退出已取得原生证据；Windows / Linux 的正常链路亦已通过。精确同帧、提交 / evidence 中断与其它系统错误 / 操作阶段仍待验收，具体范围见宿主记录。
+[P1-S04b 正文迁移切片](implementation/phase1-source-vault-body-migration.md) 已建立维护专用 v8：SQLite 持有跨 checkpoint 的独占会话，保存来源版本级迁移 inventory / attempt 和 committed reference；Source Vault 负责认证 publish、精确 attempt 恢复及按 committed reference 回读。旧正文移除与 `retired` 状态在同一事务提交。恢复只加载既有 key，普通入口继续拒绝 v7 / v8 / v9 / v10 / v11 / v12。
 
-桌面 `OpenEncrypted` 与显式加密 `Refresh` 在同一 reader / exclusive session 内读取目录、版本与恢复状态。入口和交付前各加载一次既有 key，每次保留双读及 metadata / label 校验。首尾 key 一致、对象与数据库复验通过后才交付快照，空闲时释放 key 与锁。工具栏刷新从点击当帧起撤下先前展示的资料，命令未能送达 worker 时也保持关闭。写后目录和版本读取沿独立认证路径执行。[只读动作认证会话](implementation/phase1-source-vault-application.md#2026-10-13-只读动作认证会话)、[写后读取与刷新回归](evaluation/phase1-local-library-quality.md#desktop-credential-loads)
+[加密 capture 切片](implementation/phase1-source-vault-capture.md) 进一步复用同一 attempts / references 边界与 canonical capture 逻辑，在维护 v9 中完成请求绑定、对象 publish、metadata / binding / audit / FTS / reference 原子提交和认证回读；新 capture 不写 inline BLOB。Source Vault 直接复用 core 的 `SourceCapture`，通过已有对象正文校验全部派生事实。
+
+[inventory reconciliation](implementation/phase1-source-vault-reconciliation.md) 已提供独立全量核对、pending 状态报告和 committed staging hard link 精确清理。
+
+[显式放弃](implementation/phase1-source-vault-abandonment.md) 在同一内部状态表中增加维护 v10：先提交 `abandoning`，再清理无 canonical source / reference 的精确对象，最后提交并保留 `abandoned`；清理未完成继续阻止新 capture，旧 source ID 不能复活。[verify / rebuild 维护入口](implementation/phase1-source-vault-maintenance.md) 已复用相同 exclusive session 与对象认证，事务重建 FTS、来源 tip 和记忆投影，提交前及提交后认证校验；不修改 canonical、attempt 或 reference。[删除执行](implementation/phase1-source-vault-deletion.md) 已在维护 v11 内将请求 / 闭包摘要、召回关闭、引用关闭与对象退役计划原子提交，精确清理及目录同步后才允许 `source_body` 成功；其余九组件和 evidence 继续复用现有删除真相。[历史请求兼容](implementation/phase1-source-vault-legacy-deletion.md) 增加维护 v12 的旧正文退役凭据引用：精确匹配原请求并复核冻结闭包，有残留对象时使用相同清理链路，无对象时必须复验原请求的真实旧组件结果和实际缺失；不建立虚构对象。
+
+[读取切片](implementation/phase1-source-vault-reader.md) 已提供持有 existing key 与 exclusive session 的 `LibraryReader`，查询前后认证对象，SQLite 目录和 FTS 查询通过同一正文 loader 复用；返回既有 canonical 来源供精确导出使用，已通过真实对象认证读取与既有导出器的组合验收。Unix 数据库身份复验使用路径元数据并由 SQLite 连接持有 inode，避免额外文件描述符关闭释放 POSIX 锁；对象文件仍使用独立句柄观察。[application 加密用例](implementation/phase1-source-vault-application.md) 已接入显式准备 / 迁移恢复与读取：消费旧连接后，以固定目录 / profile 打开认证库，每次用例持锁到搜索回源或导出发布结束，空闲时释放锁与 key。写用例复用 file-entry 的原始快照准备与既有 capture / deletion 协调器，准备和执行分开以保留原请求；删除闭包通过同一 SQLite 算法解析，重试不扩大范围。location 提供打开失败后的显式 verify / rebuild。
+
+[桌面宿主](implementation/phase1-source-vault-host.md) 已接入同一 controller 视图与串行 worker：capture 在执行前保留完整原请求，成功后释放，刷新失败单独回报；重启后的删除使用已保存原授权，capture 快照丢失只提供显式精确放弃。UI 不持有数据库、key 或原 capture，busy 时禁止重复请求；原请求未解决时阻止切换与新变更，关闭提示内存快照损失。普通加密打开失败仍可用相同 root / profile 执行显式维护。三平台核心技术验收与全面桌面兼容分开跟踪，见[场景与平台矩阵](evaluation/source-vault-matrix.md#s05)。原请求恢复、凭据撤回、回执提交中断和真实断电的证据不能互换。
+
+桌面 `OpenEncrypted` 与显式加密 `Refresh` 在同一 reader / exclusive session 内读取目录、版本与恢复状态。入口和交付前各加载一次既有 key，每次保留双读及 metadata / label 校验。首尾 key 一致、对象与数据库复验通过后才交付快照，空闲时释放 key 与锁。工具栏刷新从点击当帧起撤下先前展示的资料，命令未能送达 worker 时也保持关闭。写后目录和版本读取沿独立认证路径执行。[只读动作认证会话](implementation/phase1-source-vault-application.md#2026-10-13-只读动作认证会话)、[写后读取与刷新回归](evaluation/records/2026-11-29-library-acceptance.md#desktop-credential-loads)
 
 macOS 使用 `SecItemCopyMatching` 读取 secret。10 月空库观察记录了八次系统提示。11 月有资料库允许打开时记录了四次成功的 `SecretSearch` 调用，该轮没有单独计量提示次数。[空库提示记录](status/2026-10-18-source-vault.md)、[有资料库无锁对照](implementation/phase1-source-vault-host.md#populated-open-unlocked)
 
@@ -124,7 +138,7 @@ macOS 显式隔离入口可选择启用[单动作调用区间观测](evaluation/
 
 原生合成验收通过完整的 `--acceptance-root`、`--acceptance-namespace`、`--acceptance-device` 显式选择预建目录和既有 profile，解析与逐 worker 命令复验失败均不回退默认库。普通无参数启动不变；该绑定不是抵抗同用户恶意并发替换的文件系统沙箱，具体约束见[原生验收计划](evaluation/phase1-source-vault-native-acceptance.md)。
 
-约定的 SQLite v6 正文 migration 必须在普通操作暴露前逐对象复验 inline body、发布密文、提交 reference 并 read-back；未完成或损坏时不混合返回 inline / object-backed source。迁移不改变 canonical identity、citation、governance 或 deletion state，也不证明 SQLite 空闲页、快照和备份中的历史明文已物理清除。`P1-S03b` 至 `P1-S05` 完成 filesystem adapter、platform provider、migration 与宿主验收前，PDF / 图片解析保持停止。
+约定的 SQLite v6 正文 migration 必须在普通操作暴露前逐对象复验 inline body、发布密文、提交 reference 并 read-back；未完成或损坏时不混合返回 inline / object-backed source。迁移不改变 canonical identity、citation、governance 或 deletion state，也不证明 SQLite 空闲页、快照和备份中的历史明文已物理清除。按 [ADR 0008](adr/0008-phase1-encrypted-source-vault.md#实施单元)，`P1-S02` 至 `P1-S05` 须分别通过，才可另行评审 PDF / 图片。`P1-S03b` 至 `P1-S05` 涉及的文件系统、平台凭据、迁移与宿主验收均须保留各自证据。
 
 ## 当前模块与读取维护边界
 
@@ -153,7 +167,7 @@ macOS 显式隔离入口可选择启用[单动作调用区间观测](evaluation/
 
 通用 `LocalSearch` 对来源和确认记忆继续匹配正文。[本地摘录式问答](../apps/radishmemory-desktop/src/controller/question.rs)显式使用 `Exact`，只接受正文独立满足全部查询项的 `Body` 命中，生成与打开引用前重验。[问答与资料搜索边界](adr/0007-phase1-local-library-host.md#本地资料问答原型)
 
-ADR 0007 要求派生损坏时可在 canonical 完整的前提下显式 rebuild。维护入口必须在普通启动失败时仍可安全到达，并限制允许操作；canonical / binding 损坏不能被重建、空库或外部原件 fallback 掩盖。显式加密入口已有打开失败后的 verify / rebuild，且派生损坏重启恢复已有有限 macOS 原生证据。默认 v6 也已实现启动失败后的显式维护入口，正常修复及读锁失败后恢复已有 macOS 窗口证据。历史观察见[审阅记录](implementation/2026-09-05-project-review.md)，实际覆盖与剩余验收见[质量记录](evaluation/phase1-local-library-quality.md#q03-plaintext-busy-native)。
+ADR 0007 要求派生损坏时可在 canonical 完整的前提下显式 rebuild。维护入口必须在普通启动失败时仍可安全到达，并限制允许操作；canonical / binding 损坏不能被重建、空库或外部原件 fallback 掩盖。显式加密入口已有打开失败后的 verify / rebuild，且派生损坏重启恢复已有有限 macOS 原生证据。默认 v6 也已实现启动失败后的显式维护入口，正常修复及读锁失败后恢复已有 macOS 窗口证据。历史观察见[审阅记录](implementation/2026-09-05-project-review.md)，实际覆盖与剩余验收见[质量记录](evaluation/records/2026-11-15-library-workflows.md#q03-plaintext-busy-native)。
 
 ## 核心组件
 
@@ -253,11 +267,11 @@ ContextPack 至少包含：
 
 模型适配层把 canonical 请求翻译为不同 Provider 协议。它负责能力发现、结构化输出、流式响应、错误分类、用量记录和超时取消，不负责决定哪些记忆是真实的。
 
-RadishMind 可以实现这一层或作为其上游服务。根据 [ADR 0004](adr/0004-radishmind-optional-gateway-entry.md)，它首次在完整 MVP 阶段 3 以可选 Model Gateway 接入，且必须晚于 mock 或直接 adapter 基线；首次不接 Workflow、Tooling 或业务写回。RadishMemory 保留直接接入和本地模型能力，M0、单机资料库和记忆生命周期不以 RadishMind 可用为前提。
+RadishMind 可以实现这一层或作为其上游服务。根据 [ADR 0004](adr/0004-radishmind-optional-gateway-entry.md)，它首次在完整 MVP 阶段 3 以可选 Model Gateway 接入，且须先通过[模型边界及接线条件](adr/0004-radishmind-optional-gateway-entry.md#首次接入的前置条件)，其中 mock 或直接 adapter 需要覆盖流式、取消、超时、结构化输出和失败关闭。集成验收还要对比直接与 Gateway 两条路径；首次不接 Workflow、Tooling 或业务写回。RadishMemory 保留直接接入和本地模型能力，M0、单机资料库和记忆生命周期不以 RadishMind 可用为前提。
 
 ### 10. Companion Experience
 
-个人伴侣、虚拟形象、语音和主动提醒属于表现与交互层。它们只能通过公共记忆和上下文接口读取或提出修改，不能创建第二套画像、会话或长期记忆数据库。
+完整 MVP 以阶段 4 的多设备闭环为出口。阶段 5 的个人伴侣、虚拟形象、语音和主动提醒属于表现与交互层。它们只能通过公共记忆和上下文接口读取或提出修改，不能创建第二套画像、会话或长期记忆数据库。
 
 ## 三层数据真相
 
@@ -322,7 +336,7 @@ M0 fixture 已冻结这些动作在评测中的输入与预期，但不把测试
 
 production adapter 入口 `SqliteDatabase::open(path)` 当前使用文件数据库：SourceArtifact 正文作为独立 BLOB 保存，source / fragment / proposal / decision / record / state event / delete request / deletion evidence 由结构化表承载；FTS5、当前状态与 source lineage tip 是可重建派生数据，origin binding 和 capture audit 是 path-free 本地入口状态，ContextPack / query cache 在当前阶段不持久化。仅 opt-in `fixture-runner` feature 为每个合成场景建立独立内存连接；它仍执行同一 capability probe、v1 → v6 migration、连接策略、派生校验与真实 adapter 操作，但避免把文件系统逐事务同步成本混入 application-contract fixture。数据库 rowid、SQL schema、FTS 分数和 SQLite JSON 不进入长期 canonical 格式。application 已增加到 Source Vault 的第一方 runtime 依赖，显式加密用例消费认证对象并复用既有写协调器；默认桌面仍走上述 v6 路径。不能据此宣称完整 encrypted Source Vault 产品已可用或 SQLite / FTS 已静态加密。
 
-加密内容寻址 Source Vault 与 SQLite metadata 协调已由 ADR 0008 接受为阶段 1 后续方向；以下仍是后续阶段候选，不是 ADR 0005 / ADR 0008 的已接受决定：
+[ADR 0008](adr/0008-phase1-encrypted-source-vault.md) 已确定密文对象与 SQLite 元数据的协调方式。显式入口已接入，[P1-S05 整体验收](evaluation/source-vault-matrix.md#s05)仍开放。后续阶段另行评审以下候选方案。
 
 - 服务端结构化数据评估 PostgreSQL，但零知识同步服务不得因此获得内容明文或语义索引；
 - 向量实现保持可替换，不把模型、维度或数据库扩展写入 canonical 格式；

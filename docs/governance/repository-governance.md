@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # RadishMemory 仓库治理
 
 本文面向维护者、贡献者和自动化协作者，统一说明仓库内规则、GitHub 远程强制项及其演进方式。具体分支决策见 [ADR 0001](../adr/0001-branch-and-pr-governance.md)。
@@ -107,9 +111,9 @@ Git 仓库只保存项目代码、文档、schema、合成 fixture 和可公开�
 - PR 的资产检查与本地 pre-push 共用范围扫描。合并时按路径和 Git 对象识别任一父提交继承的资产，新增路径与合并产生的新内容仍须检查。[二进制资产门禁](../adr/0001-branch-and-pr-governance.md#二进制资产门禁)
 - 必需治理文件与核心真相源是否存在；
 - UTF-8、BOM、LF、末尾换行与尾随空格；
-- JSON 可解析性与 Markdown 相对链接；
+- JSON 可解析性、[分层索引和当前复验命令](../STANDARDS.md#5-索引与历史记录)、Markdown 相对链接与架构图来源章节；
 - 路径、文件大小、缓存、环境文件和敏感数据文件名；
-- `AGENTS.md` / `CLAUDE.md` 同步；
+- `AGENTS.md` 长期规则与 `CLAUDE.md` 三行指针一致；
 - Issue、PR、Ruleset 和 workflow 合同；
 - 检查器单元测试、PR diff 空白和 Conventional Commits。
 
@@ -136,7 +140,7 @@ Workflow 使用最小 `contents: read` 权限、禁用 checkout 凭据持久化�
 | 分支、默认分支或合并策略 | ADR、本文、Ruleset README / JSON、PR 模板、贡献指南 |
 | required context 或 CI 组件 | workflow、Ruleset README / JSON、检查器、ADR |
 | Agent 协作或执行边界 | `AGENTS.md`、`CLAUDE.md`、Agent 协作专题、相关检查器或模板 |
-| 当前阶段或临时门禁 | `docs/status/current.md`；公开摘要变化时再更新 README |
+| 当前阶段或临时门禁 | `docs/status/current.md`。公开摘要变化时再更新 README，阶段与验收变化同时适用下方架构图规则 |
 | 产品、架构或记忆语义 | 对应真相源、PR 影响面、兼容与评测 |
 | 模块归属、上下游、阶段或验收范围 | 对应专题与证据、[架构与进度图](../architecture/architecture-map.html)；周期复核见[协作规则](agent-collaboration.md#规划层级与状态维护) |
 | 隐私、同步、外发或删除承诺 | 威胁模型、架构 / 记忆专题、SECURITY、测试与 PR 模板 |

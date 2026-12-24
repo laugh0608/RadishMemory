@@ -1,3 +1,7 @@
+---
+maintenance: living
+---
+
 # Phase 1 Source Vault immutable object filesystem adapter
 
 更新时间：2026-09-15
@@ -112,11 +116,7 @@ Windows 补充结果：
 - 为不再次改动已还原的 Cargo 缓存，使用固定工具链的 `rustc --test` 和 `clippy-driver -D warnings`，通过 `--extern` / `-L dependency` 链接提交 `66dc1aa` 的已构建库与依赖；显式带 `--include-ignored` 运行测试主体，2 个补充测试通过，0 failed、0 ignored。没有把这次直接链接复验表述为 Windows 全 workspace Cargo 验收。
 - 直接链接复验输入的 SHA-256 为 `3e4b2b616099792340abfb121223f89f56aa3d6bfd41bb4b23b1a30a4ae76600`，最终补测日志 SHA-256 为 `654c265e41b00e1dd5e034d057ad51b3db401f72d5e276e3a882f6ebe3689c6e`。symlink fixture 需要 Windows 创建符号链接权限，因此该项带明确 `ignore` 原因，不能把默认跳过计为通过；目录占用项是常规 Windows integration test。纳入 Cargo 入口时按仓库既有惯例补上跨平台依赖 lint 声明和 Windows 模块包裹，测试主体未变；入口包装在本机仓库门禁验证，未重跑 Windows Cargo 入口。
 
-后续在具备已授权符号链接权限及完整 locked 缓存的 Windows 环境，可通过常规 Cargo 入口复验：
-
-```powershell
-cargo test -p radishmemory-source-vault --test windows_filesystem --locked --offline -- --include-ignored
-```
+现行命令见[按权限分开的 Windows 复验](../evaluation/replay.md#windows-对象目录)。当前目标还包括需单独授权的 ACL 场景，禁止用整组忽略项重放上述补测。
 
 缓存收尾已实际核验：20 项索引恢复为备份值或原先不存在的状态，删除本批新增的 11 个 `.crate` 与 11 个解压源码目录；再次逐项验证后清理隔离 checkout、缓存备份、传输包及临时测试文件。没有还原 Cargo 自身的使用统计元数据，也没有改变 manifest、lockfile、notices 或系统设置。客体临时前缀零残留已核对，最后的结果文件也已删除；测试机随后正常关机并确认 `stopped`。本机收尾的 `./scripts/check-repo.sh` 通过 163 个文件检查、format / Clippy 与 160 个 Rust tests；没有执行远程 CI 或 Windows 全 workspace 门禁。
 

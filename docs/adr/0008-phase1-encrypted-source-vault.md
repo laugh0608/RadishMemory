@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # ADR 0008：阶段 1 加密内容寻址 Source Vault
 
 日期：2026-09-03
@@ -10,7 +14,7 @@
 
 [ADR 0006](0006-phase1-text-markdown-file-entry.md) 已证明用户显式选择的文本 / Markdown 可以作为 exact bytes 进入受管 Source Vault，并保持来源版本、引用、导出、重建和删除边界。[ADR 0007](0007-phase1-local-library-host.md) 又建立 production application service、一次性系统文件授权、本地桌面 UI 与三平台宿主验收。
 
-当前实现把小型 UTF-8 / Markdown 正文作为独立 SQLite BLOB 保存。这是 M0 和首个文本入口的可验证基线，不是长期大对象格式。[ADR 0005](0005-m0-implementation-stack.md) 已要求在 PDF、图片和其它大对象进入前，重新评审加密内容寻址对象存储、SQLite metadata 的事务协调和迁移方式。
+本决策提出时，默认入口把小型 UTF-8 / Markdown 正文作为独立 SQLite BLOB 保存。这是 M0 和首个文本入口的可验证基线，不是长期大对象格式。[ADR 0005](0005-m0-implementation-stack.md) 已要求在 PDF、图片和其它大对象进入前，重新评审加密内容寻址对象存储、SQLite metadata 的事务协调和迁移方式。
 
 如果把 PDF / 图片解析器、加密、密钥、文件存储、SQLite migration 与 UI 同时引入，会把密码边界、供应链、崩溃一致性和解析器风险混为一个不可评审单元。本文先冻结本地 Source Vault 原始对象的存储契约和可执行验收，不实现解析器，也不把“原始对象已加密”扩大为“整个资料库已加密”。
 
@@ -58,7 +62,7 @@
 
 namespace、`source_id`、摘要、长度、media type 与 envelope version 必须作为 AEAD associated data 或受等价认证保护，防止在不同来源或 metadata 之间交换合法密文。未知 version、cipher suite、key-wrap profile、缺失字段、重复字段、认证失败或 metadata 不匹配都必须失败关闭；不允许尝试其它算法、旧 key、明文 BLOB 或外部原件作为静默 fallback。
 
-本文冻结密钥层级和必须满足的行为，不自行发明 cipher。[P1-S02 依赖与密码套件评审](../implementation/phase1-encrypted-source-vault-dependency-review.md)已将对象 profile 冻结为 `radishmemory.xchacha20poly1305-stream-be32/1`，将 DEK wrap profile 冻结为 `radishmemory.xchacha20poly1305-dek-wrap/1`，并选择系统随机、secret zeroization 与 macOS / Windows / Linux 精确 key provider。[P1-S03a portable crypto 落地](../implementation/phase1-source-vault-portable-crypto.md)随后把 portable manifest / lockfile、AAD codec、cipher / wrap 与合成向量落入独立第一方 package；[P1-S03b filesystem adapter](../implementation/phase1-source-vault-filesystem.md)已实现 filesystem envelope、不可覆盖发布与认证回读并通过 macOS 合成验证及 Windows ARM64 / NTFS 提升权限、普通用户验收；Linux ARM64 / ext4 普通用户验收也已通过，[P1-S03c-2](../implementation/phase1-source-vault-key-provider.md) 已落地独立 platform provider，后续 SQLite coordination 与显式 application / host 链路已经落地，macOS 最小真实密钥库与两类受损库验收见本文末节；完整原生与其它平台验收仍待完成。
+本文冻结密钥层级和必须满足的行为，不自行发明 cipher。[P1-S02 依赖与密码套件评审](../implementation/phase1-encrypted-source-vault-dependency-review.md)已将对象 profile 冻结为 `radishmemory.xchacha20poly1305-stream-be32/1`，将 DEK wrap profile 冻结为 `radishmemory.xchacha20poly1305-dek-wrap/1`，并选择系统随机、secret zeroization 与 macOS / Windows / Linux 精确 key provider。[P1-S03a portable crypto 落地](../implementation/phase1-source-vault-portable-crypto.md)随后把 portable manifest / lockfile、AAD codec、cipher / wrap 与合成向量落入独立第一方 package；[P1-S03b filesystem adapter](../implementation/phase1-source-vault-filesystem.md)已实现 filesystem envelope、不可覆盖发布与认证回读并通过 macOS 合成验证及 Windows ARM64 / NTFS 提升权限、普通用户验收；Linux ARM64 / ext4 普通用户验收也已通过，[P1-S03c-2](../implementation/phase1-source-vault-key-provider.md) 已落地独立 platform provider，后续 SQLite coordination 与显式 application / host 链路已经落地，macOS 最小真实密钥库与两类受损库验收见本文末节；三平台已有[有限证据](../evaluation/source-vault-matrix.md#s05)，完整原生验收仍开放。
 
 未来零知识同步可以为同一对象 DEK 增加经过独立协议评审的设备或空间 wrapper，但不得要求服务端获得明文 DEK，也不得把本文的设备本地 KEK 直接升级为同步根密钥。同步密钥、恢复、撤销和轮换继续由 ADR 0003 及后续同步协议负责。
 
@@ -126,9 +130,11 @@ KEK 缺失、锁定、拒绝授权、wrapper 损坏或错误 key 都是显式失
 
 1. `P1-S01 storage contract`：接受本文，冻结声明、identity、envelope、密钥、提交、迁移、删除和合成验收；不改 production code；
 2. `P1-S02 dependency and cipher review`：已由[专项评审](../implementation/phase1-encrypted-source-vault-dependency-review.md)选择精确 AEAD / key-wrap / random / platform key provider，并冻结版本、test vector、许可证、native build、系统授权、维护和三平台影响；
-3. `P1-S03 encrypted object adapter`：`P1-S03a portable crypto dependency landing` 已落地 portable cipher / wrap、AAD codec 与合成测试；`P1-S03b immutable object filesystem adapter` 已实现应用专用目录、versioned envelope、immutable publish、认证读取和稳定脱敏错误并通过本机验证；Windows ARM64 / NTFS 提升权限、普通用户与 ACL 验收已通过，文件身份替换缺陷已修复；Linux ARM64 / ext4 普通用户验收也已通过；`P1-S03c-2 isolated platform key provider` 已落地精确依赖、读取及私有 bootstrap 编排，并通过 macOS 构建和合成测试；真实平台凭据验收仍待后续；
-4. `P1-S04 SQLite coordination and migration`：P1-S04a 已实现密钥初始化资格、事务串行化与 maintenance-only v7 `key_ready` checkpoint，见[落地记录](../implementation/phase1-source-vault-key-bootstrap.md)；P1-S04b 首个切片已实现 object reference、migration attempt 和 v6 正文经 v7 checkpoint 到 v8 的迁移 / 恢复，见[落地记录](../implementation/phase1-source-vault-body-migration.md)；[加密 capture 切片](../implementation/phase1-source-vault-capture.md) 已实现维护 v9 attempt、原子 metadata commit 与认证回读；[inventory reconciliation](../implementation/phase1-source-vault-reconciliation.md) 已提供独立核对、pending 报告与 committed staging link 清理；[显式放弃切片](../implementation/phase1-source-vault-abandonment.md) 已实现维护 v10 的不可逆决定、精确 orphan retirement 和终态防重放；[独立 verify / rebuild](../implementation/phase1-source-vault-maintenance.md) 已实现 object-backed 全库校验及派生行原子重建；[删除执行切片](../implementation/phase1-source-vault-deletion.md) 已实现维护 v11 的引用关闭、精确对象退役与既有十组件结果；application / 宿主接入继续推进；
-5. `P1-S05 application and host acceptance`：接入 application service / UI，完成合成迁移、重启、key failure、故障注入和三平台 locked / 真实宿主证据。
+3. `P1-S03 encrypted object adapter` 含 `P1-S03a portable crypto dependency landing`、`P1-S03b immutable object filesystem adapter` 和 `P1-S03c-2 isolated platform key provider`。分别验证密文格式、不可覆盖发布、认证读取和平台凭据，见[平台证据](../evaluation/source-vault-matrix.md#s05)。
+4. `P1-S04 SQLite coordination and migration` 覆盖 v7 密钥准备、v8 迁移、v9 采集、v10 显式放弃、v11 对象退役和 v12 历史请求接管。完整实施与维护入口见[资料库与安全存储](../topics.md#子专题主要归属)。
+5. `P1-S05 application and host acceptance` 验证应用与宿主的迁移、重启、key failure、故障注入、三平台 locked 构建与测试、真实系统授权及恢复路径。
+
+2026-12-24 明确两个验收范围。[核心技术验收](../evaluation/source-vault-matrix.md#s05)沿用下列十八项和全部平台条件。字体、窗口、缩放及新增工作流的[全面兼容验收](../evaluation/source-vault-matrix.md#release-compat)在发布准备期集中执行。影响授权、数据一致性、恢复或删除的故障仍阻塞相应技术路径。
 
 只有已经接受的 `P1-S02` 与后续 `P1-S03` 至 `P1-S05` 分别通过后，才评审 PDF / 图片的 media type、parser sandbox、页码 / 区域 citation、质量指标和派生数据治理。
 
@@ -197,7 +203,11 @@ fallback 会隐藏篡改、key 错误和 migration 漂移，并可能绕过用�
 
 兼容性：M0 Canonical Schema 已允许 SourceArtifact content 物理内联或外置，因此本文不修改九种 canonical 顶层对象、`radishmemory.m0/1`、citation 或现有 DeleteRequest / DeletionEvidence schema。具体 object reference、envelope、attempt 和 migration 表是 adapter-private、带版本的实现格式；若后续 PDF / 图片需要扩展 source kind、media type、片段坐标或 citation，必须通过新的 canonical 兼容性评审。
 
-## 当前实施状态与停止线
+<a id="当前实施状态与停止线"></a>
+
+## 2026-09 至 10 月决策与实施沿革
+
+以下状态、授权和待办均限定在原日期。当前进度从[场景矩阵](../evaluation/source-vault-matrix.md#sf-matrix)及[当前状态](../status/current.md)读取。
 
 2026-09-15 项目所有者已授权 P1-S04a：复用现有 SQLite adapter，在 Source Vault coordinator 下实现真实存储资格检查、密钥初始化与事务 checkpoint，仅用合成资料 / 测试 provider 验证；不接入 application / UI 或访问真实系统 key store。v7 只保留初始化准备状态，后续正文迁移单独推进；默认 `SqliteDatabase::open` 仍只允许 v6。Windows / Linux 验证按[当前顺位](../status/current.md)后置集中执行。
 

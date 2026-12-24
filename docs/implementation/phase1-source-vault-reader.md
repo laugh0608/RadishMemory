@@ -1,3 +1,7 @@
+---
+maintenance: living
+---
+
 # P1-S04 加密资料库读取切片
 
 状态：`P1-S04 object-backed read slice implemented — synthetic acceptance`（2026-09-26）。
@@ -83,4 +87,6 @@ macOS ARM64 的定向回归通过 47 项。多命中的次序、原文和来源�
 
 ## 工作区与下一步
 
-本批已在 `dev` 提交为 `8d2c651`，未 push，未运行远程 CI 或启动 GUI / VM / 长期服务。下一步将读取与既有 capture、删除、verify / rebuild 能力接入现有 application service 的显式库打开及操作生命周期；继续沿 ADR 0008 推进 macOS 宿主、真实 Keychain 和集中跨平台验收。
+后续[场景矩阵](../evaluation/source-vault-matrix.md)分列平台证据。
+
+本批已在 `dev` 提交为 `8d2c651`，未 push，未运行远程 CI 或启动 GUI / VM / 长期服务。当时计划将读取与既有 capture、删除、verify / rebuild 能力接入现有 application service 的显式库打开及操作生命周期；继续沿 ADR 0008 推进 macOS 宿主、真实 Keychain 和集中跨平台验收。

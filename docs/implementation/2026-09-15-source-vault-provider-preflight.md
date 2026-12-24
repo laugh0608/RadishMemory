@@ -1,3 +1,7 @@
+---
+maintenance: frozen
+---
+
 # Source Vault platform provider 隔离预检
 
 日期：2026-09-15

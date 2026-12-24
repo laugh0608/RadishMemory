@@ -1,6 +1,10 @@
+---
+maintenance: frozen
+---
+
 # Phase 1 桌面宿主依赖评审
 
-日期：2026-09-02
+日期：2026-09-02。全文按当时 P1-H04 冻结，现行包数和连线见[依赖基线](m0-rust-dependency-baseline.md)。
 
 状态：`Accepted — manifest / lockfile 已按 Windows 真实宿主证据修正并重新冻结`
 

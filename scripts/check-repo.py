@@ -14,6 +14,17 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import unquote
 
+from repo_documents import (
+    INDEX_DIRS,
+    REPLAY,
+    check_document_navigation,
+    check_markdown_links,
+    check_replay_commands,
+    markdown_links,
+    missing_anchor,
+    prose,
+)
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MAX_PATH_LENGTH = 180
@@ -23,6 +34,7 @@ MAX_AGENT_BYTES = 20480
 MAX_ACTIVE_DOC_LINES = 500
 CLAUDE_POINTER = "# Claude Code Entry\n\nSee @AGENTS.md\n"
 ARCHITECTURE_MAP = "docs/architecture/architecture-map.html"
+PRE_REORGANIZATION = "docs/status/2026-12-24-before-reorganization.md"
 # Reviewed sink-free logger + panic-payload suppression and isolated regression.
 HOST_LOGGING_POLICY_SHA256 = "22230b4a43bf5637a0522d75b5a2f1ed676b721a15834c9ecb519f95c2922a57"
 # Reviewed fixed-field, opt-in acceptance trace; does not exempt any log/print sink.
@@ -181,7 +193,9 @@ REQUIRED_FILES = (
     "crates/radishmemory-sqlite/tests/sqlite_entry.rs",
     "crates/radishmemory-sqlite/tests/support/mod.rs",
     "docs/README.md",
+    *(f"docs/{section}/README.md" for section in INDEX_DIRS),
     "docs/STANDARDS.md",
+    "docs/topics.md",
     "docs/adr/0001-branch-and-pr-governance.md",
     "docs/adr/0002-m0-local-memory-loop.md",
     "docs/adr/0003-zero-knowledge-sync-first.md",
@@ -190,6 +204,8 @@ REQUIRED_FILES = (
     "docs/adr/0006-phase1-text-markdown-file-entry.md",
     "docs/adr/0007-phase1-local-library-host.md",
     "docs/adr/0008-phase1-encrypted-source-vault.md",
+    "docs/adr/0009-versioned-chinese-recall.md",
+    "docs/adr/0010-phase1-desktop-text-entry.md",
     "docs/implementation/phase1-encrypted-source-vault-dependency-review.md",
     "docs/implementation/phase1-source-vault-portable-crypto.md",
     "docs/implementation/phase1-source-vault-filesystem.md",
@@ -214,13 +230,17 @@ REQUIRED_FILES = (
     "docs/schema/m0-canonical-schema.md",
     "docs/status/current.md",
     "docs/status/2026-09-03-baseline.md",
+    PRE_REORGANIZATION,
+    REPLAY,
     "docs/implementation/2026-09-05-project-review.md",
     "docs/evaluation/phase1-local-library-quality.md",
+    "docs/evaluation/source-vault-matrix.md",
     "fixtures/m0/local-memory-loop.v1.json",
     "rust-toolchain.toml",
     "scripts/check-m0-fixtures.py",
     "scripts/check-repo.ps1",
     "scripts/check-repo.py",
+    "scripts/repo_documents.py",
     "scripts/check-repo.sh",
     "scripts/generate-third-party-notices.py",
     "scripts/tests/test_check_repo.py",
@@ -617,9 +637,6 @@ CONVENTIONAL_COMMIT = re.compile(
 ALLOWED_MERGE_COMMIT = re.compile(
     r"^Merge (pull request|branch|remote-tracking branch)"
 )
-MARKDOWN_LINK = re.compile(
-    r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+['\"][^'\"]*['\"])?\)"
-)
 VALID_FRONTMATTER_MAINTENANCE = frozenset({"frozen", "living", "normative"})
 VALID_FRONTMATTER_STATUS = frozenset({"open", "partial", "done", "blocked", "closed"})
 FRONTMATTER_STATUS_REQUIRING_NOTE = frozenset({"partial", "blocked"})
@@ -844,37 +861,6 @@ def check_json_files(repo_root: Path, paths: list[Path], errors: list[str]) -> N
             errors.append(f"invalid JSON: {relative(repo_root, path)}: {exc}")
 
 
-def check_markdown_links(
-    repo_root: Path,
-    paths: list[Path],
-    errors: list[str],
-) -> None:
-    resolved_root = repo_root.resolve()
-    for path in paths:
-        if not path.is_file() or path.suffix.lower() != ".md":
-            continue
-        text = path.read_text(encoding="utf-8")
-        for match in MARKDOWN_LINK.finditer(text):
-            target = unquote(match.group(1))
-            if target.startswith(("#", "/", "http://", "https://", "mailto:")):
-                continue
-            target = target.split("#", 1)[0].split("?", 1)[0]
-            if not target:
-                continue
-            resolved = (path.parent / target).resolve()
-            try:
-                resolved.relative_to(resolved_root)
-            except ValueError:
-                errors.append(
-                    f"relative link escapes repository: {relative(repo_root, path)} -> {target}"
-                )
-                continue
-            if not resolved.exists():
-                errors.append(
-                    f"broken relative link: {relative(repo_root, path)} -> {target}"
-                )
-
-
 def parse_doc_frontmatter(text: str) -> dict[str, str] | None:
     if not text.startswith("---\n"):
         return None
@@ -949,9 +935,10 @@ def check_architecture_map(repo_root: Path, errors: list[str]) -> None:
     path = repo_root / ARCHITECTURE_MAP
     if not path.is_file():
         return  # The required-files check reports the missing map.
+    page = path.read_text(encoding="utf-8")
     match = re.search(
         r'<script type="application/json" id="map-data">(.*?)</script>',
-        path.read_text(encoding="utf-8"), re.DOTALL,
+        page, re.DOTALL,
     )
     if not match:
         errors.append(f"{ARCHITECTURE_MAP}: missing map-data")
@@ -963,12 +950,22 @@ def check_architecture_map(repo_root: Path, errors: list[str]) -> None:
         by_id = {node["id"]: node for node in nodes}
         if len(nodes) != len(by_id) or sum(node["parent"] is None for node in nodes) != 1:
             raise ValueError("expected unique node IDs and one root")
-        for key, (label, href) in data["sources"].items():
-            target = href.partition("#")[0]
+        anchors: dict[Path, set[str]] = {}
+        links = list(data["sources"].items())
+        for href in re.findall(r'<a\s[^>]*?href="([^"]+)"', page[:match.start()]):
+            if href.startswith("#"):
+                if f'id="{unquote(href[1:])}"' not in page[:match.start()]:
+                    raise ValueError(f"broken page anchor {href}")
+            else:
+                links.append(("navigation", (href, href)))
+        for key, (label, href) in links:
+            target, _, fragment = unquote(href).partition("#")
             resolved = (path.parent / target).resolve()
             if (not label or Path(target).is_absolute()
                     or not resolved.is_relative_to(repo_root.resolve()) or not resolved.is_file()):
                 raise ValueError(f"{key}: broken repository evidence link {href}")
+            if missing_anchor(resolved, fragment, anchors):
+                raise ValueError(f"{key}: broken evidence anchor {href}")
         for node_id, node in by_id.items():
             if not all(isinstance(node[key], str) and node[key].strip()
                        for key in ("id", "title", "stage", "note", "state")):
@@ -1058,8 +1055,7 @@ def check_current_status(repo_root: Path, errors: list[str]) -> None:
         errors.append(f"missing required file: {name}")
         return
     text = path.read_text(encoding="utf-8")
-    text = re.sub(r"<!--.*?-->|```.*?```", "", text, flags=re.DOTALL)
-    targets = {link.split("#", 1)[0] for link in MARKDOWN_LINK.findall(text)}
+    targets = {link.partition("#")[0] for link in markdown_links(text)}
     for target in (
         "2026-09-03-baseline.md",
         "../adr/0002-m0-local-memory-loop.md",
@@ -1069,17 +1065,21 @@ def check_current_status(repo_root: Path, errors: list[str]) -> None:
         "../adr/0006-phase1-text-markdown-file-entry.md",
         "../adr/0007-phase1-local-library-host.md",
         "../adr/0008-phase1-encrypted-source-vault.md",
+        "../adr/0009-versioned-chinese-recall.md",
+        "../adr/0010-phase1-desktop-text-entry.md",
         "../schema/m0-canonical-schema.md",
         "../evaluation/m0-fixture-contract.md",
+        "../evaluation/source-vault-matrix.md",
+        "../evaluation/replay.md",
     ):
         if target not in targets:
             errors.append(f"{name} is missing evidence link: {target}")
 
     sections: dict[str, list[str]] = {}
-    for section in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
+    for section in re.split(r"^## ", prose(text), flags=re.MULTILINE)[1:]:
         heading, _, body = section.partition("\n")
         sections.setdefault(heading.strip(), []).append(body.strip())
-    for heading in ("当前阶段", "已接受的边界", "当前停止线", "当前验证入口", "后续事项"):
+    for heading in ("下次建议", "当前阶段", "已接受的边界", "当前停止线", "当前验证入口", "后续事项"):
         bodies = sections.get(heading, [])
         if len(bodies) != 1 or not bodies[0]:
             errors.append(f"{name} requires one populated section: {heading}")
@@ -1390,7 +1390,9 @@ def check_implementation_stack_contract(repo_root: Path, errors: list[str]) -> N
             "`M0-I04 fixture runner` 已实现冻结 suite 摘要与向量复验",
             "已完成：精确 Rust 工具链、三 package workspace",
         ),
-        "README.md": (
+        # The retired README recorded this build. Current navigation and
+        # storage disclosures are checked on the live documents separately.
+        PRE_REORGANIZATION: (
             "Phase 1 encrypted desktop integration; macOS minimal native loop verified; extended acceptance pending",
             "SQLite v6 connection / migration",
             "真实 M0 runner",
@@ -1467,9 +1469,6 @@ def check_phase1_file_entry_contract(repo_root: Path, errors: list[str]) -> None
             "`P1-F18`",
             "不修改 M0 fixture schema",
         ),
-        "README.md": (
-            "[ADR 0006]",
-        ),
         "docs/status/2026-09-03-baseline.md": (
             "ADR 0006",
             "P1-I01 file snapshot contract",
@@ -1483,9 +1482,6 @@ def check_phase1_file_entry_contract(repo_root: Path, errors: list[str]) -> None
             "`P1-F01` 至 `P1-F18`",
             "workflow run 33302423840",
             "run `33751048480`",
-        ),
-        "docs/README.md": (
-            "ADR 0006：阶段 1 文本 / Markdown 文件入口",
         ),
         "docs/architecture.md": (
             "阶段 1 文本 / Markdown 文件入口边界",
@@ -1571,18 +1567,9 @@ def check_phase1_local_host_contract(repo_root: Path, errors: list[str]) -> None
             "`P1-HF12`",
             "不新增 canonical 顶层对象",
         ),
-        "README.md": (
-            "[ADR 0007]",
+        PRE_REORGANIZATION: (
             "Phase 1 host acceptance complete",
             "application service",
-            "THIRD_PARTY_NOTICES.md",
-        ),
-        "docs/README.md": (
-            "ADR 0007：阶段 1 本地资料库宿主与显式文件授权",
-            "Phase 1 macOS 桌面宿主交互验收",
-            "Phase 1 Windows 桌面宿主交互验收",
-            "Phase 1 Linux 桌面宿主交互验收",
-            "Phase 1 第三方 notices 与条件平台依赖复核",
         ),
         "docs/status/2026-09-03-baseline.md": (
             "ADR 0007",
@@ -1807,16 +1794,13 @@ def check_phase1_encrypted_source_vault_contract(
             "默认桌面产品入口仍使用 SQLite v6 inline plaintext body",
         ),
         "README.md": (
-            "[ADR 0008]",
-            "Phase 1 encrypted desktop integration; macOS minimal native loop verified; extended acceptance pending",
             "每个来源版本独立加密",
             "SQLite v6 inline plaintext body",
             "通过显式入口打开加密对象库",
             "对象静态加密覆盖受管原始正文",
             "SQLite FTS 仍保存整文件片段的完整可读正文",
-        ),
-        "docs/README.md": (
-            "ADR 0008：阶段 1 加密内容寻址 Source Vault",
+            "真实个人文件",
+            "不得进入 Git、Issue、Pull Request 或 CI",
         ),
         "docs/status/2026-09-03-baseline.md": (
             "ADR 0008",
@@ -1835,10 +1819,11 @@ def check_phase1_encrypted_source_vault_contract(
         ),
         "docs/privacy-threat-model.md": (
             "阶段 1 加密 Source Vault 信任边界",
+            "显式对象加密库的 FTS 同样保存完整可读正文",
+            "不得把对象加密宣传为整个本地资料库已经静态加密",
             "SQLite metadata、FTS、标题、摘要",
             "每个 SourceArtifact version 使用独立随机 DEK",
             "本地 key 丢失可能使对应对象永久不可恢复",
-            "整个本地资料库已经静态加密",
         ),
         "docs/mvp-roadmap.md": (
             "[ADR 0008]",
@@ -1864,6 +1849,16 @@ def check_phase1_encrypted_source_vault_contract(
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
+        if name == "docs/privacy-threat-model.md":
+            evidence = set(markdown_links(text))
+            for target in (
+                "evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied",
+                "evaluation/records/2026-11-29-library-acceptance.md#desktop-credential-loads",
+            ):
+                if target not in evidence:
+                    errors.append(f"{name} is missing credential evidence link: {target}")
+        if name in ("README.md", "docs/privacy-threat-model.md"):
+            text = prose(text)
         for fragment in fragments:
             if fragment not in text:
                 errors.append(
@@ -1895,13 +1890,9 @@ def check_phase1_encrypted_source_vault_dependency_review(
             "P1-S03a portable crypto dependency landing",
             "P1-S03b immutable object filesystem adapter",
         ),
-        "README.md": (
-            "Phase 1 encrypted desktop integration; macOS minimal native loop verified; extended acceptance pending",
+        PRE_REORGANIZATION: (
             "XChaCha20-Poly1305 + STREAM-BE32",
             "P1-S03a 已完成 portable manifest / `Cargo.lock`",
-        ),
-        "docs/README.md": (
-            "Phase 1 加密 Source Vault 依赖与密码套件评审",
         ),
         "docs/status/2026-09-03-baseline.md": (
             "P1-S02 dependency and cipher review",
@@ -1920,6 +1911,9 @@ def check_phase1_encrypted_source_vault_dependency_review(
             "不回退 file-stored key、sample store 或其它 provider",
         ),
         "docs/mvp-roadmap.md": (
+            "implementation/phase1-encrypted-source-vault-dependency-review.md",
+        ),
+        "docs/topics.md": (
             "P1-S03a portable crypto dependency landing",
             "manifest / lockfile / notices 变化",
         ),
@@ -1970,8 +1964,7 @@ def check_phase1_source_vault_portable_crypto(
             "RUSTSEC-2019-0029",
             "P1-S03b immutable object filesystem adapter",
         ),
-        "README.md": (
-            "Phase 1 encrypted desktop integration; macOS minimal native loop verified; extended acceptance pending",
+        PRE_REORGANIZATION: (
             "P1-S03a 落地记录",
             "扩大到 344 项",
             "独立 platform provider 已实现；macOS 最小真实密钥库与宿主加密闭环已通过，恢复 / 失败扩展与跨平台仍待验收",
@@ -1994,6 +1987,10 @@ def check_phase1_source_vault_portable_crypto(
             "filesystem envelope、不可覆盖发布与认证读取",
         ),
         "docs/mvp-roadmap.md": (
+            "topics.md",
+            "evaluation/source-vault-matrix.md",
+        ),
+        "docs/topics.md": (
             "P1-S03a portable crypto dependency landing",
             "P1-S03b immutable object filesystem adapter",
             "durable no-overwrite publish",
@@ -2378,6 +2375,8 @@ def main() -> int:
 
     check_text_files(REPO_ROOT, paths, errors)
     check_markdown_links(REPO_ROOT, paths, errors)
+    check_document_navigation(REPO_ROOT, paths, errors)
+    check_replay_commands(REPO_ROOT, EXPECTED_CARGO_MANIFESTS, errors)
     check_doc_frontmatter(REPO_ROOT, paths, errors)
     check_architecture_map(REPO_ROOT, errors)
     check_document_budgets(REPO_ROOT, errors)

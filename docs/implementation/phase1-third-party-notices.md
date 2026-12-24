@@ -1,10 +1,14 @@
+---
+maintenance: living
+---
+
 # Phase 1 第三方 notices 与条件平台依赖复核
 
-更新时间：2026-10-28
+平台证据与依赖口径复核于 2026-12-24。
 
 状态：`Accepted — P1-H05 distribution inventory gate complete; P1-S03a expansion reviewed; P1-S03c-2 expansion reviewed`
 
-范围：复核 `radishmemory-desktop` 与独立 `radishmemory-source-vault` 在三个 ARM64 目标上的 locked normal / build 依赖、可分发许可证文本、默认字体、bundled SQLite 和操作系统条件依赖。desktop 根已有三平台真实宿主证据；P1-S03a 只增加 portable crypto 静态依赖图和本地合成测试，不把该证据外推为新的远程 CI 或平台 key-store 行为。P1-S03c-2 随后增加独立平台 provider 的依赖与合成证据，真实密钥库仍未验收。本文不授权签名、打包、发布、真实个人资料、PDF / OCR、向量、模型、网络或同步，也不把单个测试环境外推为所有平台版本和驱动组合。
+范围：复核 `radishmemory-desktop` 与独立 `radishmemory-source-vault` 在三个 ARM64 目标上的 locked normal / build 依赖、可分发许可证文本、默认字体、bundled SQLite 和操作系统条件依赖。desktop 根已有三平台真实宿主证据；P1-S03a 只增加 portable crypto 静态依赖图和本地合成测试，不把该证据外推为新的远程 CI 或平台 key-store 行为。P1-S03c-2 加入平台 provider，后续显式加密入口已有[三平台限定运行证据](../evaluation/source-vault-matrix.md#s05)。本文不授权签名、打包、发布、真实个人资料、PDF / OCR、向量、模型、网络或同步，也不把单个测试环境外推为所有平台版本和驱动组合。
 
 ## 可复现清单
 
@@ -12,9 +16,9 @@
 
 | 目标 | 清单条目 | 已有运行证据 |
 | --- | ---: | --- |
-| `aarch64-apple-darwin` | 222 | desktop：macOS AppKit 可见窗口与 open / save panel；Source Vault：macOS filesystem 合成测试、provider 构建与合成测试 |
-| `aarch64-unknown-linux-gnu` | 301 | desktop：Debian ARM64 / GNOME Wayland 的 XDG Portal / GTK picker；Source Vault：ext4 普通用户 filesystem 验收；provider 仅解析图 |
-| `aarch64-pc-windows-msvc` | 214 | desktop：Windows 11 ARM64 的 native dialog、重开与 ACL；Source Vault：NTFS 提升权限 / 普通用户 filesystem 验收 |
+| `aarch64-apple-darwin` | 222 | desktop：macOS AppKit 可见窗口与 open / save panel；Source Vault：macOS filesystem 合成测试、provider 正常链路与单次刷新拒绝 |
+| `aarch64-unknown-linux-gnu` | 301 | desktop：Debian ARM64 / GNOME Wayland 的 XDG Portal / GTK picker；Source Vault：ext4 普通用户 filesystem 验收；普通用户 provider / GUI 正常链路 |
+| `aarch64-pc-windows-msvc` | 214 | desktop：Windows 11 ARM64 的 native dialog、重开与 ACL；Source Vault：NTFS 提升权限 / 普通用户 filesystem 验收、普通用户 provider / GUI 正常链路 |
 
 三个图合并后为 366 个唯一第三方 package：365 个 crates.io package 有 `Cargo.lock` checksum，`windows-native-keyring-store 1.1.0` 使用经批准的本地可见性补丁，记录原 archive 与受审阅逐文件 provenance 摘要；全部保留上游声明许可证，没有 Git dependency、缺失许可证、未审查 source 或需要另行合并的 top-level `NOTICE` 文件。清单记录完整来源摘要、平台成员关系、upstream / author attribution、原始 license expression 与选定 distribution basis；当前 inventory SHA-256 为 `cbfe990725226152442d4fc7bf917ed728edf4bbd13ed3cebc5d4331479d37a1`。补丁前的历史摘要为 `fc17c7a1f4f93e93761c8668beb988fa83290fbbc81ef592f0ab0efe60692bf3`。
 
@@ -45,7 +49,7 @@ P1-S03c-2 在历史 344 个唯一 crates.io package 上增加 22 项，没有旧
 | 文件选择 | `rfd` 调用 AppKit open / save panel | `rfd` 调用 COM / Windows Shell native open / save dialog | 首选 XDG Desktop Portal over session D-Bus，依赖可用 portal backend；失败路径可能调用外部 Zenity |
 | 应用数据目录 | Standard Directory 规则 | Known Folder API 与目录继承 ACL | XDG base directory 规则与 Unix mode / ACL |
 | GPU | `wgpu` Metal backend | `wgpu` 的 DX12 / Vulkan / GLES 条件 backend，最终可用性由驱动决定 | `wgpu` 的 Vulkan / GLES 条件 backend，最终可用性由驱动和 display stack 决定 |
-| 设备本地 KEK（独立 provider，尚未接产品） | User-domain legacy Keychain / Security framework | 当前用户 Local Credential Manager | session D-Bus 与可用的 Secret Service default collection；无 plaintext / session collection fallback |
+| 设备本地 KEK（显式对象加密入口） | User-domain legacy Keychain / Security framework | 当前用户 Local Credential Manager | session D-Bus 与可用的 Secret Service default collection；无 plaintext / session collection fallback |
 | 辅助功能 / IPC | 系统 accessibility API | UI Automation / COM | AT-SPI / D-Bus 条件面 |
 
 Linux 发行环境必须提供可工作的 XDG Desktop Portal 及与桌面匹配的 backend；如果承诺 Zenity fallback，还必须把 Zenity 作为外部运行依赖明确声明并测试。当前 Debian / GNOME Wayland 实测 portal active 且没有 Zenity 进程，这只排除了该次运行进入 fallback，不能删除 fallback 的分发说明。Wayland / X11、Vulkan / GLES 同样是编译与运行条件，不代表每条 backend 都在本批逐一执行。
@@ -54,7 +58,7 @@ Windows desktop 宿主证据来自 elevated ARM64 Developer Prompt，确认测�
 
 ## 结论与持续门禁
 
-P1-H05 所需的三平台真实宿主交互、当前 `wgpu` 图三平台 CI、可复现 target-specific crate inventory、license option、完整文本、字体 / SQLite notices 与系统条件依赖已全部形成可审查证据，因此 P1-H05 gate 完成。P1-S03a 后续扩大到两个分发根的 344 项 inventory；P1-S03c-2 再扩大到当前 366 项，均已复核并由生成器守护；该清单本身只覆盖分发依赖，不代替平台 key-store 或 object adapter 的实现与运行证据；后者以对应落地记录为准。
+P1-H05 所需的三平台真实宿主交互、当批 `wgpu` 图三平台 CI、可复现 target-specific crate inventory、license option、完整文本、字体 / SQLite notices 与系统条件依赖已全部形成可审查证据，因此 P1-H05 gate 完成。P1-S03a 后续扩大到两个分发根的 344 项 inventory；P1-S03c-2 再扩大到当前 366 项，均已复核并由生成器守护；该清单本身只覆盖分发依赖，不代替平台 key-store 或 object adapter 的实现与运行证据；后者以对应落地记录为准。
 
 这不等于已有发行包或 production deployment：任何 installer / DMG / archive 必须实际携带 `THIRD_PARTY_NOTICES.md`、`third_party/licenses/` 及随包字体在 `third_party/fonts/` 中的许可证 / 版权来源记录，并在发布前验证包内容、目标架构、签名链、非提权数据 owner、平台最低版本和对应 native backend。后续依赖、feature、target、字体资产或 `Cargo.lock` 发生变化时，必须重新生成、人工复核并更新本页；检查器不会把未知表达式自动归为宽松许可证。
 
