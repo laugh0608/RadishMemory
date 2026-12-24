@@ -4,11 +4,15 @@ maintenance: living
 
 # RadishMemory 当前状态
 
-**2026-12-24 · 阶段 1，桌面文本资料库。** macOS 已选路径通过有限技术验收。[Q05 正式资料检索](../evaluation/records/2026-12-24-search-eligibility.md)已验证合成库中敏感度、命名空间与时点对候选的限制。[单条部分匹配的离屏对照](../evaluation/records/2026-12-24-query-revision.md)已完成，保留手动改词与主动提交。合成样本仍会漏掉分行资料，存在混淆职责及无答案时误选的风险。最近的真人观察见[12 月 19 日记录](2026-12-19-desktop-search-closeout.md)。
+**2026-12-24 · 阶段 1，桌面文本资料库。** macOS 已选路径通过有限技术验收。
+
+[P1-S05 离线复验](../evaluation/records/2026-12-24-source-vault-offline.md)已覆盖合成凭据失败、更新与发布中断、字段损坏后的错误链、迁移前后引用、受损库重开和多版本删除回执。[三平台验收](../evaluation/source-vault-matrix.md#s05)仍开放。本批在 macOS ARM64 执行，Windows、Linux、聚合检查与真实宿主仍须独立取证。真实凭据、开窗和 VM 另行授权，M01 仍暂缓。
+
+[Q05 正式资料检索](../evaluation/records/2026-12-24-search-eligibility.md)已验证合成库中敏感度、命名空间与时点对候选的限制。[单条部分匹配的离屏对照](../evaluation/records/2026-12-24-query-revision.md)已完成，保留手动改词与主动提交。合成样本仍会漏掉分行资料，存在混淆职责及无答案时误选的风险。最近的真人观察见[12 月 19 日记录](2026-12-19-desktop-search-closeout.md)。
 
 ## 下次建议
 
-**下一步只读核对 [P1-S05 三平台技术验收](../evaluation/source-vault-matrix.md#s05)的缺口。** 优先核对凭据失败、中断恢复和删除回执。按平台、构建和失败位置对照已有测试与原生记录，找出仍能用合成数据补证的具体路径。真实凭据、开窗和 VM 另行授权，M01 仍暂缓。
+**下一步优先核对 [SF18 不可信内容与诊断](../evaluation/source-vault-matrix.md#sf-matrix)。** 已完成[四组认证失败的错误链核对](../evaluation/records/2026-12-24-source-vault-offline.md#diagnostics)。接下来用同一份合成 Markdown 贯穿加密导入、读取、重开与删除，检查日志和回执是否带入内容或路径。先确认现有测试能否观测网络、模型调用与工具授权。无法观测的项保留待验，不从无输出推断零调用。
 
 [Q05 阶段 1](../evaluation/phase1-local-library-quality.md#q05-跨阶段交接)已核对 V1 / V2 的资格表和截断前候选。受限精确命中被排除后，合法资料在 `top_k=1` 仍可找到。证据限于应用接收的候选，未验证 SQLite 内部执行顺序。阶段 2 再验关闭重开后的历史查询。
 
@@ -32,7 +36,7 @@ maintenance: living
 | 文件与桌面 | 手输、文件导入、分页、版本、引用对照、导出、删除和摘录问答 | [文件](../adr/0006-phase1-text-markdown-file-entry.md) · [宿主](../adr/0007-phase1-local-library-host.md) · [手输](../adr/0010-phase1-desktop-text-entry.md)。[Q01–Q08](../evaluation/phase1-local-library-quality.md#quality-status)分项跟踪，201 条分页只证明功能 |
 | 查找与更正 | 新库默认 HanPhraseV2，现有库保留格式。仅桌面资料精确检索成功且为空才尝试[中文长句字面部分匹配](../adr/0009-versioned-chinese-recall.md#2026-12-19-桌面资料搜索的部分匹配)。对照引用保留原版本 | [分行反例](../evaluation/phase1-chinese-retrieval-candidates.md#role-mixed)中 18 次带「请问」的查询只返回另一组。「加急」无正确答案，候选次序相同。[主动改词](../evaluation/records/2026-12-24-query-revision.md#interaction)后可回源，不能根据排名或高亮确定职责 |
 | 质量与成本 | 启动、页外操作、派生修复、凭据撤回等已取得[限定 macOS 证据](../evaluation/phase1-local-library-quality.md#finite-desktop-closeout) | [100 来源、160 版本](../evaluation/phase1-local-library-scale.md)的应用层精确与组合查询达到该批离线预算，未覆盖部分匹配、GUI、真实授权等待和大规模成本 |
-| Source Vault | 显式迁移、读写、待办恢复、删除回执 v2 和维护已接入。三平台正常链路有历史证据 | [ADR 0008](../adr/0008-phase1-encrypted-source-vault.md) · [SF01–18 和宿主矩阵](../evaluation/source-vault-matrix.md)。[刷新遇拒](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)仅覆盖所列构建、窗口和返回值 |
+| Source Vault | 显式迁移、读写、待办恢复、删除回执 v2 和维护已接入。三平台正常链路有历史证据，已补[合成删除回执对账](../evaluation/records/2026-12-24-source-vault-offline.md#deletion) | [ADR 0008](../adr/0008-phase1-encrypted-source-vault.md) · [SF01–18 和宿主矩阵](../evaluation/source-vault-matrix.md)。[刷新遇拒](../evaluation/phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)仅覆盖所列构建、窗口和返回值 |
 
 ## 已确认待实施的客户端方向
 

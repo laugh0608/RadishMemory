@@ -143,7 +143,7 @@ TEST_FUNCTION = re.compile(
 
 def file_module(source: Path, module: str, *, child: bool = False) -> Path:
     declaration = re.search(
-        rf'^(?:#\[path = "([^"\n]+)"\]\n)?mod {module};$',
+        rf'^(?:#\[path = "([^"\n]+)"\]\n)?(?:pub\(crate\) )?mod {module};$',
         source.read_text(encoding="utf-8"), re.MULTILINE,
     )
     if not declaration:
@@ -160,7 +160,7 @@ def validate_selection(source: Path, selector: str, flags: set[str], *, library:
     """Resolve a file module and any exact test case under the target."""
     module, _, case = selector.partition("::")
     module_path = file_module(source, module)
-    # Library tests may live one file module below src/ui.rs. The Windows
+    # Library tests may live one file module below the first module. The Windows
     # integration tests instead use an inline platform module (handled below).
     if library and "::" in case:
         child, _, case = case.partition("::")

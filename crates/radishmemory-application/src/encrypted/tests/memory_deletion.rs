@@ -109,8 +109,13 @@ fn seed_memory(fixture: &Fixture) {
         .unwrap();
 }
 
-#[test]
-fn lineage_deletion_includes_confirmed_memory_and_all_versions_but_keeps_other_lineages() {
+fn prepare_lineages() -> (
+    Fixture,
+    Library,
+    DeleteRequest,
+    FileCaptureReceipt,
+    FileCaptureReceipt,
+) {
     let fixture = Fixture::legacy();
     seed_memory(&fixture);
     fixture.location().initialize_key().unwrap();
@@ -128,7 +133,7 @@ fn lineage_deletion_includes_confirmed_memory_and_all_versions_but_keeps_other_l
     let update = library
         .prepare_update_source(fixture.first.lineage_id(), &read)
         .unwrap();
-    library.capture_source(&update).unwrap();
+    let updated = library.capture_source(&update).unwrap();
     let other = library.prepare_import_new_source(&read).unwrap();
     let other = library.capture_source(&other).unwrap();
     let request = library
@@ -139,6 +144,12 @@ fn lineage_deletion_includes_confirmed_memory_and_all_versions_but_keeps_other_l
         CanonicalObjectType::MemoryRecord,
         id("memory-synthetic")
     )));
+    (fixture, library, request, updated, other)
+}
+
+#[test]
+fn lineage_deletion_includes_confirmed_memory_and_all_versions_but_keeps_other_lineages() {
+    let (fixture, mut library, request, _, other) = prepare_lineages();
     let evidence = library.execute_source_lineage_deletion(&request).unwrap();
     assert!(
         evidence
@@ -169,4 +180,194 @@ fn lineage_deletion_includes_confirmed_memory_and_all_versions_but_keeps_other_l
         1
     );
     assert_eq!(library.list_sources(0, 20).unwrap().len(), 1);
+}
+
+fn referenced_path(fixture: &Fixture, receipt: &FileCaptureReceipt) -> PathBuf {
+    let db = Connection::open(fixture.root.0.join("library.sqlite3")).unwrap();
+    let locator: String = db
+        .query_row(
+            "SELECT locator FROM radishmemory_source_vault_references WHERE source_id=?1",
+            [receipt.source_id().as_str()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    fixture
+        .root
+        .0
+        .join("source-objects-v1")
+        .join(format!("{locator}.rmo"))
+}
+
+fn check_receipt(fixture: &Fixture, request: &DeleteRequest, evidence: &crate::DeletionEvidence) {
+    use radishmemory_core::{ComponentOutcome, DeletionComponentType, DigestProfile};
+    let params = evidence.params();
+    assert_eq!(
+        params.overall_status,
+        crate::DeletionOverallStatus::Completed
+    );
+    assert_eq!(params.delete_request_id, request.params().delete_request_id);
+    assert_eq!(
+        params.evidence_digest.profile(),
+        DigestProfile::DeletionEvidenceV2
+    );
+    evidence.verify_digest().unwrap();
+    assert_eq!(params.component_results.len(), 10);
+    assert_eq!(request.params().planned_components.len(), 10);
+    let db = Connection::open(fixture.root.0.join("library.sqlite3")).unwrap();
+    for plan in &request.params().planned_components {
+        let result = params
+            .component_results
+            .iter()
+            .map(|c| c.params())
+            .find(|r| &r.component_key == plan.component_key())
+            .expect("missing component");
+        assert_eq!(result.component_type, plan.component_type());
+        assert_eq!(result.required_action, plan.required_action());
+        assert_eq!(&result.target_ref, plan.target_ref());
+        assert_eq!(result.target_count, plan.target_count());
+        assert_eq!(result.processed_count, 3);
+        assert_eq!(result.status, ComponentStatus::Succeeded);
+        let matches: i64 = db.query_row(
+            "SELECT count(*) FROM radishmemory_deletion_execution_results
+             WHERE delete_request_id=?1 AND component_key=?2 AND status='succeeded'
+               AND attempt_ordinal=(SELECT max(attempt_ordinal) FROM radishmemory_deletion_execution_attempts WHERE delete_request_id=?1)
+               AND outcome=?3 AND verification_method=?4 AND processed_count=?5",
+            rusqlite::params![params.delete_request_id.as_str(), result.component_key.as_str(),
+                result.outcome.as_str(), result.verification_method.as_str(), i64::try_from(result.processed_count).unwrap()],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(matches, 1, "{:?}", result.component_type);
+        if result.component_type == DeletionComponentType::SourceBody {
+            assert_eq!(result.outcome, ComponentOutcome::Deleted);
+            assert_eq!(
+                result.verification_method.as_str(),
+                "source-vault-authenticated-absence-v1"
+            );
+        }
+    }
+}
+
+#[test]
+fn interrupted_lineage_deletion_reconciles_objects_and_all_receipt_components() {
+    let (fixture, mut library, request, updated, other) = prepare_lineages();
+    assert_eq!(updated.content_digest(), other.content_digest());
+    assert_ne!(updated.source_id(), other.source_id());
+    assert_ne!(updated.lineage_id(), other.lineage_id());
+    let survivor = library.get_source(other.source_id()).unwrap().unwrap();
+    let target = library.get_source(updated.source_id()).unwrap().unwrap();
+    assert_eq!(survivor.params().governance, fixture.config.governance);
+    assert_eq!(target.params().governance, fixture.config.governance);
+    let retained = referenced_path(&fixture, &other);
+    let bytes = fs::read(&retained).unwrap();
+    let targets = [&fixture.first, &updated];
+    for receipt in targets {
+        let path = referenced_path(&fixture, receipt);
+        assert!(path != retained && fs::read(path).unwrap() != bytes);
+        assert!(request.params().target_refs.contains(&ObjectRef::new(
+            CanonicalObjectType::SourceArtifact,
+            receipt.source_id().clone()
+        )));
+    }
+    let confirm_retirement = || {
+        assert_eq!(
+            fixture.scalar("SELECT count(*) FROM radishmemory_source_vault_references"),
+            1
+        );
+        assert!(referenced_path(&fixture, &other) == retained);
+        let objects = fixture.objects();
+        assert_eq!(objects.len(), 1);
+        assert!(objects[0].0 == retained && objects[0].1 == bytes);
+        assert_eq!(
+            fs::read_dir(fixture.root.0.join("source-staging-v1"))
+                .unwrap()
+                .count(),
+            0
+        );
+        let db = Connection::open(fixture.root.0.join("library.sqlite3")).unwrap();
+        for receipt in targets {
+            let deleted: i64 = db
+                .query_row(
+                    "SELECT count(*) FROM radishmemory_source_vault_deletions
+                 WHERE source_id=?1 AND delete_request_id=?2 AND state='deleted'",
+                    [
+                        receipt.source_id().as_str(),
+                        request.params().delete_request_id.as_str(),
+                    ],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(deleted, 1);
+        }
+    };
+
+    fixture.provider.interrupt_next_deletion_after_execution();
+    let error = library
+        .execute_source_lineage_deletion(&request)
+        .unwrap_err();
+    assert_redacted(&error, &fixture.root);
+    let (runtime, location) = library.close();
+    confirm_retirement();
+    assert_eq!(
+        fixture.scalar("SELECT count(*) FROM radishmemory_deletion_evidence"),
+        0
+    );
+    assert_eq!(
+        fixture.scalar("SELECT count(*) FROM radishmemory_deletion_execution_results"),
+        10
+    );
+
+    let mut library = location.open(runtime).unwrap();
+    let pending = library.unfinished_delete_requests().unwrap();
+    assert_eq!(pending, std::slice::from_ref(&request));
+    let evidence = library
+        .execute_source_lineage_deletion(&pending[0])
+        .unwrap();
+    check_receipt(&fixture, &request, &evidence);
+    let attempts = fixture.scalar("SELECT count(*) FROM radishmemory_deletion_execution_attempts");
+    let (runtime, location) = library.close();
+    let mut reopened = location.open(runtime).unwrap();
+    assert!(reopened.unfinished_delete_requests().unwrap().is_empty());
+    assert_eq!(
+        reopened
+            .get_deletion_evidence(&evidence.params().deletion_evidence_id)
+            .unwrap()
+            .as_ref(),
+        Some(&evidence)
+    );
+    assert_eq!(
+        reopened.execute_source_lineage_deletion(&request).unwrap(),
+        evidence
+    );
+    assert_eq!(
+        fixture.scalar("SELECT count(*) FROM radishmemory_deletion_execution_attempts"),
+        attempts
+    );
+    assert_eq!(
+        fixture.scalar("SELECT count(*) FROM radishmemory_deletion_evidence"),
+        1
+    );
+    let report = reopened.rebuild_recall().unwrap();
+    assert_eq!(report.deleted_objects, 2);
+    assert_eq!(report.committed_objects_verified, 1);
+    confirm_retirement();
+    for receipt in targets {
+        assert!(reopened.get_source(receipt.source_id()).unwrap().is_none());
+    }
+    assert_eq!(
+        reopened.get_source(other.source_id()).unwrap(),
+        Some(survivor)
+    );
+    assert_eq!(
+        fixture.scalar("SELECT count(*) FROM radishmemory_memory_current_projection"),
+        0
+    );
+    assert_eq!(
+        fixture.scalar("SELECT count(*) FROM radishmemory_recall_fts"),
+        1
+    );
+    let hits = reopened
+        .search_sources(text("needle"), 10, [Sensitivity::Personal])
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].source_id(), other.source_id());
 }

@@ -242,6 +242,144 @@ fn partial_staging_write_is_retained_and_cannot_be_read_as_a_published_object() 
 }
 
 #[test]
+fn publication_faults_keep_prepared_capture_and_unrelated_source_intact() {
+    use crate::capture::{self, tests as captures};
+    use captures::{BODY, DEVICE, NS};
+    use radishmemory_sqlite::{CaptureObjectState, EncryptedCaptureDatabase};
+
+    for fault in [
+        Step::Write,
+        Step::FileSync,
+        Step::Publish,
+        Step::ObjectDirectorySync,
+    ] {
+        let (root, vault) = captures::setup(true);
+        let original = captures::files(&root);
+        assert_eq!(original.len(), 1);
+        let request = captures::request("source-a", "lineage-a", 1, BODY, None);
+        captures::interrupt(&vault, &request, capture::Step::Prepared);
+        let open = || {
+            EncryptedCaptureDatabase::open(
+                root.0.join("library.sqlite3"),
+                NS,
+                DEVICE,
+                crate::PROVIDER_PROFILE,
+            )
+            .unwrap()
+        };
+        let pending = |db: &EncryptedCaptureDatabase| {
+            db.objects()
+                .unwrap()
+                .into_iter()
+                .find(|item| item.state == CaptureObjectState::Prepared)
+                .unwrap()
+        };
+        // As on a retry with neither file present, persist the replacement attempt
+        // before using the filesystem's fault injection points.
+        let mut db = open();
+        let metadata = capture::metadata(&pending(&db)).unwrap();
+        let write = ObjectWrite::seal(&key(), &metadata, BODY.as_bytes()).unwrap();
+        db.prepare_capture(
+            &request,
+            write.locator().token(),
+            write.attempt_id().token(),
+        )
+        .unwrap();
+        let error = vault
+            .publish_with_operations(
+                &write,
+                &key(),
+                |step| {
+                    if step == fault && fault != Step::Write {
+                        Err(injected_error())
+                    } else {
+                        Ok(())
+                    }
+                },
+                |file, bytes| {
+                    if fault == Step::Write {
+                        file.write_all(&bytes[..20])?;
+                        return Err(io::ErrorKind::StorageFull.into());
+                    }
+                    file.write_all(bytes)
+                },
+            )
+            .unwrap_err();
+        assert_eq!(error.io_kind(), Some(io::ErrorKind::StorageFull));
+        drop(db);
+        drop(vault);
+
+        let reopened = directory(&root);
+        let stage = reopened.staging_path(write.locator(), write.attempt_id());
+        let object = reopened.object_path(write.locator());
+        let check_attempt = |state| {
+            let objects = open().objects().unwrap();
+            let item = objects.iter().find(|o| o.source_id == "source-a").unwrap();
+            assert_eq!(item.state, state);
+            assert!(item.attempt_id == write.attempt_id().token());
+            assert!(item.locator == write.locator().token());
+        };
+        let assert_pending = || {
+            check_attempt(CaptureObjectState::Prepared);
+            assert_eq!(
+                captures::count(&root, "radishmemory_source_vault_attempts"),
+                2
+            );
+            for table in [
+                "radishmemory_source_artifacts",
+                "radishmemory_source_capture_audit",
+                "radishmemory_source_vault_references",
+                "radishmemory_recall_fts",
+            ] {
+                assert_eq!(captures::count(&root, table), 1, "{table}");
+            }
+            assert_eq!(count(&reopened.staging.path), 1);
+            let len = if fault == Step::Write {
+                20
+            } else {
+                write.envelope.len()
+            };
+            assert!(fs::read(&stage).unwrap() == write.envelope[..len]);
+            assert_eq!(
+                object.try_exists().unwrap(),
+                fault == Step::ObjectDirectorySync
+            );
+            let files = captures::files(&root);
+            assert_eq!(
+                files.len(),
+                if fault == Step::ObjectDirectorySync {
+                    2
+                } else {
+                    1
+                }
+            );
+            assert!(files.contains(&original[0]));
+        };
+        assert_pending();
+        if fault == Step::Write {
+            assert!(captures::run(&reopened, &request).is_err());
+            assert_pending();
+        } else {
+            let result = captures::run(&reopened, &request).unwrap();
+            assert_eq!(result.source_id().as_str(), "source-a");
+            check_attempt(CaptureObjectState::Committed);
+            assert_eq!(captures::files(&root).len(), 2);
+            assert_eq!(count(&reopened.staging.path), 0);
+            assert!(fs::read(object).unwrap() == write.envelope);
+            assert!(captures::files(&root).contains(&original[0]));
+            for table in [
+                "radishmemory_source_vault_attempts",
+                "radishmemory_source_artifacts",
+                "radishmemory_source_capture_audit",
+                "radishmemory_source_vault_references",
+            ] {
+                assert_eq!(captures::count(&root, table), 2, "{table}");
+            }
+        }
+    }
+}
+
+#[test]
 fn concurrent_publishers_have_one_winner_and_keep_the_losing_attempt() {
     use std::sync::{Arc, Barrier};
     let root = TestDirectory::new();

@@ -12,28 +12,28 @@ statusNote: 三平台已有选定路径的原生证据，完整合成场景与�
 
 ## P1-SF 合成场景
 
-表中记录原批次的实际覆盖。“待核”表示所引证据尚不足以直接判定该项，先核对已有测试和结果，再补缺失的观察。更新时给出构建、入口、输入、实际结果和未覆盖范围，区分未实施、未运行、受阻和运行失败。
+表中保留原批次证据并接续 [12 月 24 日离线验收](records/2026-12-24-source-vault-offline.md)。“待核”表示所引证据尚不足以直接判定该项，先核对已有测试和结果，再补缺失的观察。更新时给出构建、入口、输入、实际结果和未覆盖范围，区分未实施、未运行、受阻和运行失败。
 
 | 场景 | 实施与已有证据 | 判定范围及待核项 |
 | --- | --- | --- |
 | P1-SF01 新建来源 | [加密采集](../implementation/phase1-source-vault-capture.md#提交与重试)在密文发布后原子写入引用、来源、片段、FTS、绑定、最新版本和审计，提交后认证回读。[事务失败回归](../implementation/phase1-source-vault-capture.md#验证与限制)验证回滚。 | 已覆盖协调器成功和提交失败。提交后、返回前中断见 SF12。 |
-| P1-SF02 相同字节、不同来源 | [独立导入](../implementation/phase1-source-vault-application.md#写用例合成验收)保留不同来源和版本链，[删除回归](../implementation/phase1-source-vault-deletion.md#验证与限制)保留另一来源。 | 已覆盖独立对象与删除范围。待核同摘要来源的治理字段是否分别断言。 |
+| P1-SF02 相同字节、不同来源 | [独立导入](../implementation/phase1-source-vault-application.md#写用例合成验收)保留不同来源和版本链，[删除回归](../implementation/phase1-source-vault-deletion.md#验证与限制)保留另一来源。 | 同摘要的两个来源分别核对了本地默认治理、来源与版本链、独立对象及[删除后保留项](records/2026-12-24-source-vault-offline.md#deletion)。未对照不同治理策略。 |
 | P1-SF03 同一绑定重试 | [采集测试](../../crates/radishmemory-source-vault/src/capture/tests.rs)核对来源、对象、尝试记录和审计，[应用回归](../implementation/phase1-source-vault-application.md#写用例合成验收)覆盖版本前进后重放原请求。 | 已覆盖幂等重放。改变输入或过期更新不得据此覆盖新版本。 |
 | P1-SF04 重开与读取 | [应用读取](../implementation/phase1-source-vault-application.md#读取批次合成验收)覆盖移除外部原件后重开，[读取会话](../implementation/phase1-source-vault-reader.md#精确导出衔接)核对版本、长度和原字节摘要。 | 已覆盖迁移与新增版本。独立进程重开与系统凭据重登分别取证。 |
-| P1-SF05 精确导出 | [导出组合验收](../implementation/phase1-source-vault-reader.md#精确导出衔接)验证原字节、已有目标和越界拒绝。[文件入口](../adr/0006-phase1-text-markdown-file-entry.md#合成验收)另有符号链接与并发占用判据。 | 待核加密读取接入同一导出器时，符号链接和发布瞬间被占用两种拒绝证据。 |
-| P1-SF06 密文、标签或 nonce 损坏 | [对象测试](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)覆盖各字段。[应用](../implementation/phase1-source-vault-application.md#读取批次合成验收)和[桌面 worker](../implementation/2026-10-13-encrypted-host.md#2026-10-06-受损库重启与恢复扩展)拒绝坏对象。 | 已覆盖所测损坏。待逐项对应打开、读取、检索、导出、验证、重建的错误及脱敏结果。 |
-| P1-SF07 对象与元数据错配 | [信封测试](../../crates/radishmemory-source-vault/src/envelope_tests.rs)验证外部元数据和加密字段，[文件系统](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)拒绝错误定位信息。 | 待核两份合法对象与 SQLite 引用交换时拒绝错误归属的组合证据。 |
-| P1-SF08 对象缺失或定位分叉 | [读取回归](../implementation/phase1-source-vault-reader.md#验证与限制)拒绝缺失、未知对象，[应用](../implementation/phase1-source-vault-application.md#读取批次合成验收)拒绝原件回退。 | 缺失已覆盖。待核定位分叉时库保持不可用，未返回空目录或行内正文。 |
-| P1-SF09 密钥不可用或错误 | [应用读取](../implementation/phase1-source-vault-application.md#读取批次合成验收)区分缺失、锁定、拒绝、取消、错密钥。[写入与维护](../implementation/phase1-source-vault-application.md#写用例合成验收)拒绝并保留原库。 | 已有合成凭据证据。按下表单独核对系统错误、未创建新密钥及未误报成功的实际范围。 |
-| P1-SF10 暂存、同步或发布失败 | [文件系统](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)注入发布中断并核对残留，[采集测试](../../crates/radishmemory-source-vault/src/capture/tests.rs)覆盖目标抢占。 | 待逐项对应写入、同步与发布失败后的数据库事实、原尝试和其它对象未变证据。 |
-| P1-SF11 发布后、提交前中断 | [子进程退出](../implementation/phase1-source-vault-capture.md#验证与限制)后能用原请求恢复。[对象清单核对](../implementation/phase1-source-vault-reconciliation.md#验证与限制)保留待处理状态并拒绝未知文件。 | 已覆盖未提交来源不可见、精确恢复和未知对象保留。真实断电未验。 |
-| P1-SF12 提交后、返回前中断 | [采集检查点](../../crates/radishmemory-source-vault/src/capture/tests.rs)覆盖提交和回读后退出，[应用重试](../implementation/phase1-source-vault-application.md#写用例合成验收)保持对象和来源身份。 | 已覆盖重开后原请求幂等恢复。宿主丢失内存快照时不得从外部原件重造请求。 |
-| P1-SF13 磁盘满、权限与链接 | [文件系统回归](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)覆盖部分写入后注入 `StorageFull`、权限撤销和符号链接。[原生发布失败](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)留下可辨认的密文。 | 待核应用层各失败路径均未越界、残留明文或误报成功。磁盘满为受控注入。 |
-| P1-SF14 健康 v6 迁移 | [迁移前后逐值比较](../implementation/phase1-source-vault-body-migration.md#验证与限制)覆盖多版本、绑定、审计、片段及原字节，已迁移正文由对象提供。 | 待核既有非空引用在迁移前后仍指向同一版本、范围与摘要。 |
-| P1-SF15 迁移中断与重试 | [迁移回归](../implementation/phase1-source-vault-body-migration.md#验证与限制)覆盖六个检查点及四处子进程退出，[应用恢复](../implementation/phase1-source-vault-application.md#读取批次合成验收)复用已发布对象。 | 已覆盖原状态续作和回读异常时保留旧正文。真实断电未验。 |
-| P1-SF16 旧正文、迁移状态或对象损坏 | [迁移回归](../implementation/phase1-source-vault-body-migration.md#验证与限制)拒绝旧正文损坏、状态漂移及坏对象，[维护回归](../implementation/phase1-source-vault-maintenance.md#验证与限制)拒绝修复原始事实。 | 待对照每类损坏的迁移前后格式、重新打开结果，确认未将损坏状态升级为可用库。 |
-| P1-SF17 版本链删除 | [对象退役与十组件](../implementation/phase1-source-vault-deletion.md#验证与限制)、[回执复验](../implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)及[重建后不可见](../implementation/phase1-source-vault-reader.md#验证与限制)已有证据。 | 核对密文及其包装密钥、引用、组件结果和回执一一对应。范围限受管对象，外部导出、快照与备份不在内。 |
-| P1-SF18 不可信内容与诊断 | [文件入口 P1-F17](../../crates/radishmemory-sqlite/tests/source_capture.rs)覆盖不可信 Markdown，[宿主日志策略](../implementation/phase1-source-vault-host.md#有界诊断与日志策略)有隔离进程回归。 | 待核加密入口下网络、模型调用和工具授权均为零，错误、Debug、日志和回执均无敏感内容。 |
+| P1-SF05 精确导出 | [导出组合验收](../implementation/phase1-source-vault-reader.md#精确导出衔接)验证原字节、已有目标和越界拒绝。[文件入口](../adr/0006-phase1-text-markdown-file-entry.md#合成验收)另有符号链接与并发占用判据。 | 已验 [Unix 加密导出拒绝目标符号链接](records/2026-12-24-source-vault-offline.md#objects)。发布瞬间被占用仍只有导出器单测，Windows 链接行为另验。 |
+| P1-SF06 密文、标签或 nonce 损坏 | [对象测试](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)覆盖各字段。[应用](../implementation/phase1-source-vault-application.md#读取批次合成验收)和[桌面 worker](../implementation/2026-10-13-encrypted-host.md#2026-10-06-受损库重启与恢复扩展)拒绝坏对象。 | [整体损坏](records/2026-12-24-source-vault-offline.md#objects)在打开、读取、目录、检索、导出、验证和重建均被拒绝。单段合成对象的[密文、标签和两种 nonce](records/2026-12-24-source-vault-offline.md#diagnostics)共 28 次认证失败，已核对各入口的操作名和完整错误文本。 |
+| P1-SF07 对象与元数据错配 | [信封测试](../../crates/radishmemory-source-vault/src/envelope_tests.rs)验证外部元数据和加密字段，[文件系统](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)拒绝错误定位信息。 | [交换两份可读对象](records/2026-12-24-source-vault-offline.md#objects)并保留原 SQLite 引用，七个应用入口均拒绝。未修改元数据合同。 |
+| P1-SF08 对象缺失或定位分叉 | [读取回归](../implementation/phase1-source-vault-reader.md#验证与限制)拒绝缺失、未知对象，[应用](../implementation/phase1-source-vault-application.md#读取批次合成验收)拒绝原件回退。 | [缺失、未知对象和改放另一定位](records/2026-12-24-source-vault-offline.md#objects)均拒绝，未返回空目录或回退原件。多个有效定位同时存在的情形另核。 |
+| P1-SF09 密钥不可用或错误 | [应用读取](../implementation/phase1-source-vault-application.md#读取批次合成验收)区分缺失、锁定、拒绝、取消、错密钥。[写入与维护](../implementation/phase1-source-vault-application.md#写用例合成验收)拒绝并保留原库。 | [应用 20 组拒绝和 worker 更新 5 个位置](records/2026-12-24-source-vault-offline.md#credentials)区分准备、采集和提交后刷新，核对原请求与凭据创建次数。真实 provider 和系统错误仍按平台取证。 |
+| P1-SF10 暂存、同步或发布失败 | [文件系统](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)注入发布中断并核对残留，[采集测试](../../crates/radishmemory-source-vault/src/capture/tests.rs)覆盖目标抢占。 | [部分写入与三个发布检查点](records/2026-12-24-source-vault-offline.md#publication)已对照数据库、尝试身份、旧对象和重试。注入前置错误未模拟真实同步调用或设备故障。 |
+| P1-SF11 发布后、提交前中断 | [子进程退出](../implementation/phase1-source-vault-capture.md#验证与限制)后能用原请求恢复。[对象清单核对](../implementation/phase1-source-vault-reconciliation.md#验证与限制)保留待处理状态并拒绝未知文件。 | 已覆盖未提交来源不可见、精确恢复和未知对象保留。[首次重试拒绝](records/2026-12-24-source-vault-offline.md#publication)后仍仅旧版可读，再用原请求完成新版本。未验真实断电。 |
+| P1-SF12 提交后、返回前中断 | [采集检查点](../../crates/radishmemory-source-vault/src/capture/tests.rs)覆盖提交和回读后退出，[应用重试](../implementation/phase1-source-vault-application.md#写用例合成验收)保持对象和来源身份。 | [首次重试拒绝](records/2026-12-24-source-vault-offline.md#publication)后新版已可读，再次执行返回幂等结果。宿主丢失内存快照时不得从外部原件重造请求。 |
+| P1-SF13 磁盘满、权限与链接 | [文件系统回归](../implementation/phase1-source-vault-filesystem.md#验收与实际证据)覆盖部分写入后注入 `StorageFull`、权限撤销和符号链接。[原生发布失败](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)留下可辨认的密文。 | [注入写入失败](records/2026-12-24-source-vault-offline.md#publication)的暂存内容与当前信封前缀相同，重试仍拒绝。未覆盖真实磁盘满和全部平台权限、链接及残留场景。 |
+| P1-SF14 健康 v6 迁移 | [迁移前后逐值比较](../implementation/phase1-source-vault-body-migration.md#验证与限制)覆盖多版本、绑定、审计、片段及原字节，已迁移正文由对象提供。 | 迁移前后的[两条既有引用](records/2026-12-24-source-vault-offline.md#migration)均指向各自版本，相同片段、范围和摘要，导出原字节一致。 |
+| P1-SF15 迁移中断与重试 | [迁移回归](../implementation/phase1-source-vault-body-migration.md#验证与限制)覆盖六个检查点及四处子进程退出，[应用恢复](../implementation/phase1-source-vault-application.md#读取批次合成验收)复用已发布对象。 | [应用正例](records/2026-12-24-source-vault-offline.md#migration)已复跑，普通打开不续作，显式恢复复用原对象。真实断电未验。 |
+| P1-SF16 旧正文、迁移状态或对象损坏 | [迁移回归](../implementation/phase1-source-vault-body-migration.md#验证与限制)拒绝旧正文损坏、状态漂移及坏对象，[维护回归](../implementation/phase1-source-vault-maintenance.md#验证与限制)拒绝修复原始事实。 | [三类损坏各两轮](records/2026-12-24-source-vault-offline.md#migration)均拒绝迁移和普通打开，格式保持 v7 或迁移中的 v8。未遍历每个中断点的组合。 |
+| P1-SF17 版本链删除 | [对象退役与十组件](../implementation/phase1-source-vault-deletion.md#验证与限制)、[回执复验](../implementation/phase1-source-vault-deletion.md#deletion-evidence-v2-implementation)及[重建后不可见](../implementation/phase1-source-vault-reader.md#验证与限制)已有证据。 | [两版本和依赖记忆的回执恢复](records/2026-12-24-source-vault-offline.md#deletion)已核对受管对象、引用、十项执行结果及唯一 v2 回执。包装密钥随信封退役，未证明介质、导出或备份已清除。 |
+| P1-SF18 不可信内容与诊断 | [文件入口 P1-F17](../../crates/radishmemory-sqlite/tests/source_capture.rs)覆盖不可信 Markdown，[宿主日志策略](../implementation/phase1-source-vault-host.md#有界诊断与日志策略)有隔离进程回归。 | [应用错误链](records/2026-12-24-source-vault-offline.md#diagnostics)已逐字核对四组认证失败的 Display 和 Debug，其他对象异常只核对部分标记。不可信内容进入加密库时的网络、模型调用与工具授权计数，以及宿主日志与回执脱敏仍待验。 |
 
 全部场景须符合原判据。汇总时逐次核对读取和导出的原字节摘要，认证失败、缺失密钥、中断或迁移损坏均不得误报成功。删除后普通召回与重建复活数、策略违规数、持久化明文暂存数和未知对象自动删除数均须为零。未观察的计数保持待核。
 
@@ -42,6 +42,8 @@ statusNote: 三平台已有选定路径的原生证据，完整合成场景与�
 ## P1-S05 三平台核心技术验收
 
 按[实施单元](../adr/0008-phase1-encrypted-source-vault.md#实施单元)核对 application / UI、合成迁移与重启、密钥失败、故障注入、三平台 locked 构建与测试、聚合 `Candidate Quality` 和真实凭据及宿主授权。逐项关联[原生验收计划](phase1-source-vault-native-acceptance.md)和[有限批次缺口](phase1-local-library-quality.md#source-vault-closeout)。仅对所列构建和路径认定结果。
+
+**12 月 24 日核对。** `f5be998` 加[本批测试](records/2026-12-24-source-vault-offline.md)在 macOS ARM64 完成锁定构建和合成故障复验。Windows、Linux 未执行本批构建和测试，未触发聚合检查。下表的系统凭据与窗口结果均来自各自的历史构建。
 
 | 平台与构建 | 已验证路径 | 失败、限制与待验 |
 | --- | --- | --- |

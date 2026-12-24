@@ -1,3 +1,4 @@
+mod failures;
 mod memory_deletion;
 mod write;
 
@@ -203,7 +204,7 @@ fn assert_redacted(error: &ApplicationError, root: &Directory) {
         diagnostic.push_str(&format!(" {error:?} {error}"));
         cause = error.source();
     }
-    for secret in [NS, DEVICE, BODY, root.0.to_str().unwrap()] {
+    for secret in [NS, DEVICE, BODY, UPDATED, root.0.to_str().unwrap()] {
         assert!(!diagnostic.contains(secret));
     }
 }
@@ -217,6 +218,10 @@ fn legacy_close_migration_application_reads_and_exact_exports_preserve_versions(
         fixture.config.clone(),
     )
     .unwrap();
+    let first_hits = legacy
+        .search_sources(text("needle"), 20, [Sensitivity::Personal])
+        .unwrap();
+    assert_eq!(first_hits.len(), 1);
     let input = fixture.root.0.join("synthetic.md");
     fs::write(&input, UPDATED).unwrap();
     let second = legacy
@@ -232,6 +237,36 @@ fn legacy_close_migration_application_reads_and_exact_exports_preserve_versions(
     let expected_hits = legacy
         .search_sources(text("needle"), 20, [Sensitivity::Personal])
         .unwrap();
+    assert_eq!(expected_hits.len(), 1);
+    let citations = [
+        first_hits[0].citation().clone(),
+        expected_hits[0].citation().clone(),
+    ];
+    let check_citations = |resolved: Vec<Option<crate::SourceCitationEvidence>>| {
+        assert_eq!(resolved.len(), 2);
+        for (i, (entry, receipt)) in resolved.iter().zip([&fixture.first, &second]).enumerate() {
+            let entry = entry
+                .as_ref()
+                .expect("both versioned citations must resolve");
+            assert_eq!(entry.result.citation(), &citations[i]);
+            assert_eq!(entry.result.source_id(), receipt.source_id());
+            assert_eq!(entry.result.lineage_id(), receipt.lineage_id());
+            assert_eq!(entry.result.version(), receipt.version());
+            assert_eq!(entry.result.byte_start(), 0);
+            assert_eq!(entry.result.byte_end(), receipt.content_length());
+            assert_eq!(citations[i].fragment_digest(), receipt.content_digest());
+            assert_eq!(
+                entry.original.params().content_digest,
+                *receipt.content_digest()
+            );
+            assert_eq!(entry.versions, expected_versions);
+        }
+    };
+    check_citations(
+        legacy
+            .resolve_source_citations(&citations, &[Sensitivity::Personal])
+            .unwrap(),
+    );
     let expected_source = legacy.get_source(fixture.first.source_id()).unwrap();
     (fixture.runtime, fixture.config) = legacy.close();
     assert_eq!(fixture.scalar("PRAGMA user_version"), 6);
@@ -246,6 +281,11 @@ fn legacy_close_migration_application_reads_and_exact_exports_preserve_versions(
     );
     fs::remove_file(input).unwrap();
     let mut library = location.open(fixture.runtime).unwrap();
+    check_citations(
+        library
+            .resolve_source_citations(&citations, &[Sensitivity::Personal])
+            .unwrap(),
+    );
     assert_eq!(library.list_sources(0, 20).unwrap(), expected_catalog);
     assert_eq!(library.list_sources(1, 20).unwrap(), vec![]);
     assert_eq!(
@@ -408,7 +448,7 @@ fn interrupted_migration_requires_explicit_resume_and_reuses_published_objects()
         fixture.scalar("SELECT count(*) FROM radishmemory_source_bodies"),
         1
     );
-    assert_eq!(fixture.objects(), before);
+    assert!(fixture.objects() == before);
     assert_eq!(
         fixture
             .location()
@@ -417,18 +457,13 @@ fn interrupted_migration_requires_explicit_resume_and_reuses_published_objects()
             .objects_verified,
         1
     );
-    assert_eq!(fixture.objects(), before);
-    assert_eq!(
-        fixture
-            .open()
-            .get_source(fixture.first.source_id())
-            .unwrap()
-            .unwrap()
-            .params()
-            .content
-            .as_str(),
-        BODY
-    );
+    assert!(fixture.objects() == before);
+    let recovered = fixture
+        .open()
+        .get_source(fixture.first.source_id())
+        .unwrap()
+        .unwrap();
+    assert!(recovered.params().content.as_str() == BODY);
     assert_eq!(fixture.provider.key_creations(), 1);
 }
 
@@ -545,7 +580,7 @@ fn profile_mismatch_is_rejected_before_loading_a_key() {
 
 #[test]
 fn object_damage_between_operations_blocks_all_reads_and_export_without_origin_fallback() {
-    for damage in ["missing", "corrupt", "unknown"] {
+    for damage in ["missing", "corrupt", "unknown", "relocated", "swapped"] {
         let fixture = Fixture::migrated();
         let mut library = fixture.open();
         let object = fixture.objects().remove(0).0;
@@ -557,31 +592,76 @@ fn object_damage_between_operations_blocks_all_reads_and_export_without_origin_f
                 b"synthetic unknown object",
             )
             .unwrap(),
+            "relocated" => {
+                let alternate = object.with_file_name(format!("{}.rmo", "0".repeat(64)));
+                assert!(!alternate.exists());
+                fs::rename(object, alternate).unwrap();
+            }
+            "swapped" => {
+                // Both sources are readable before exchanging the two managed files.
+                let second = library.capture_source(&fixture.capture()).unwrap();
+                for source in [fixture.first.source_id(), second.source_id()] {
+                    assert!(library.get_source(source).unwrap().is_some());
+                }
+                let objects = fixture.objects();
+                assert_eq!(objects.len(), 2);
+                fs::write(&objects[0].0, &objects[1].1).unwrap();
+                fs::write(&objects[1].0, &objects[0].1).unwrap();
+            }
             _ => unreachable!(),
         }
-        let exports = Directory::new();
-        let request =
-            FileExportRequest::new(exports.0.join("blocked.md"), vec![exports.0.clone()]).unwrap();
-        for error in [
-            fixture.location().open(Runtime::default()).unwrap_err(),
-            library.get_source(fixture.first.source_id()).unwrap_err(),
-            library.list_sources(0, 20).unwrap_err(),
-            library
-                .search_sources(text("needle"), 20, [Sensitivity::Personal])
-                .unwrap_err(),
-            library
-                .export_source(fixture.first.source_id(), &request)
-                .unwrap_err(),
-        ] {
-            assert_redacted(&error, &fixture.root);
-        }
-        assert_eq!(fs::read_dir(&exports.0).unwrap().count(), 0);
-        assert_eq!(
-            fs::read(fixture.root.0.join("synthetic.md")).unwrap(),
-            BODY.as_bytes()
-        );
-        probe(&fixture.root, "writable");
+        assert_object_blocked(&fixture, &mut library, damage, |_| {});
     }
+}
+
+fn assert_object_blocked(
+    fixture: &Fixture,
+    library: &mut Library,
+    damage: &str,
+    check: impl Fn(&ApplicationError),
+) {
+    let objects = fixture.objects();
+    let database = fs::read(fixture.root.0.join("library.sqlite3")).unwrap();
+    let exports = Directory::new();
+    let request =
+        FileExportRequest::new(exports.0.join("blocked.md"), vec![exports.0.clone()]).unwrap();
+    use ApplicationOperation as Op;
+    let expected = [
+        Op::OpenLibrary,
+        Op::GetSource,
+        Op::ListSources,
+        Op::SearchSources,
+        Op::ExportSource,
+        Op::VerifyLibrary,
+        Op::RebuildRecall,
+    ];
+    let errors = [
+        fixture.location().open(Runtime::default()).unwrap_err(),
+        library.get_source(fixture.first.source_id()).unwrap_err(),
+        library.list_sources(0, 20).unwrap_err(),
+        library
+            .search_sources(text("needle"), 20, [Sensitivity::Personal])
+            .unwrap_err(),
+        library
+            .export_source(fixture.first.source_id(), &request)
+            .unwrap_err(),
+        library.verify_library().unwrap_err(),
+        library.rebuild_recall().unwrap_err(),
+    ];
+    assert_eq!(expected.len(), errors.len());
+    for (operation, error) in expected.into_iter().zip(errors) {
+        assert_eq!(error.operation(), operation, "{damage}");
+        assert_eq!(error.code(), ApplicationErrorCode::SourceVault, "{damage}");
+        assert!(!error.retryable(), "{damage}");
+        assert_redacted(&error, &fixture.root);
+        check(&error);
+    }
+    assert!(fixture.objects() == objects);
+    assert!(fs::read(fixture.root.0.join("library.sqlite3")).unwrap() == database);
+    assert_eq!(fixture.provider.key_creations(), 1);
+    assert_eq!(fs::read_dir(&exports.0).unwrap().count(), 0);
+    assert!(fs::read(fixture.root.0.join("synthetic.md")).unwrap() == BODY.as_bytes());
+    probe(&fixture.root, "writable");
 }
 
 #[test]

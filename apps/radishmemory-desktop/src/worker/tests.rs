@@ -316,6 +316,83 @@ fn capture_retry_keeps_original_bytes_and_provenance_and_blocks_replacement() {
 }
 
 #[test]
+fn update_key_failures_distinguish_preparation_capture_and_committed_refresh() {
+    use SourceVaultErrorCode::{KeyStoreCancelled, KeyStoreDenied, KeyStoreLocked};
+
+    // One failure per library: pending check, current version, capture, catalog, versions.
+    for (at, code) in [
+        (1, KeyStoreLocked),
+        (2, KeyStoreDenied),
+        (3, KeyStoreCancelled),
+        (4, KeyStoreDenied),
+        (5, KeyStoreLocked),
+    ] {
+        let fixture = Fixture::new();
+        let mut engine = fixture.engine();
+        ready(&mut engine);
+        let first = ok(engine.execute(Command::Import(fixture.input("initial version"))));
+        let first = first.view.unwrap();
+        let lineage = first.selected_lineage_id().unwrap();
+        let loads = fixture.provider.key_loads();
+        fixture.provider.fail_on_key_load_with(loads + at, code);
+        let failed = engine.execute(Command::Update(fixture.input("prepared replacement")));
+        assert_eq!(fixture.provider.key_loads() - loads, at);
+        assert!(failed.view.is_none() && failed.original.is_none());
+        assert_eq!(failed.holds_original, at == 3);
+        assert_eq!(failed.holds_capture, at == 3);
+        let committed = at >= 4;
+        let error = if committed {
+            assert!(failed.error.is_none());
+            assert!(failed.message.unwrap().contains("committed"));
+            failed.refresh_error.unwrap()
+        } else {
+            assert!(failed.refresh_error.is_none() && failed.message.is_none());
+            failed.error.unwrap()
+        };
+        assert_eq!(
+            error.application_failure().unwrap().vault_code(),
+            Some(code)
+        );
+
+        // Reopen independently before allowing any retry or refresh in the first worker.
+        let mut observer = fixture.engine();
+        let opened = ok(observer.execute(Command::OpenEncrypted));
+        let view = opened.view.unwrap();
+        assert_eq!(view.selected_lineage_id(), Some(lineage));
+        assert_eq!(view.versions().len(), if committed { 2 } else { 1 });
+        if !committed {
+            assert_eq!(view.selected_source_id(), first.selected_source_id());
+        }
+        drop(observer);
+
+        if at == 3 {
+            fs::write(fixture.root.join("input/note.md"), "changed after failure").unwrap();
+            let retried = ok(engine.execute(Command::RetryOriginal));
+            assert!(retried.capture_completed && !retried.holds_original);
+            assert!(retried.refresh_error.is_none());
+        } else {
+            let before = fixture.provider.key_loads();
+            assert!(engine.execute(Command::RetryOriginal).error.is_some());
+            assert_eq!(fixture.provider.key_loads(), before);
+        }
+        let refreshed = ok(engine.execute(Command::Refresh)).view.unwrap();
+        assert_eq!(refreshed.selected_lineage_id(), Some(lineage));
+        assert_eq!(refreshed.versions().len(), if at < 3 { 1 } else { 2 });
+        ok(engine.execute(Command::Export(fixture.export())));
+        let exported = fs::read_to_string(fixture.root.join("export/result.md")).unwrap();
+        assert!(
+            exported
+                == if at < 3 {
+                    "initial version"
+                } else {
+                    "prepared replacement"
+                }
+        );
+        assert_eq!(fixture.provider.key_creations(), 1);
+    }
+}
+
+#[test]
 fn committed_capture_refresh_failure_reports_success_and_does_not_retain_retry() {
     let fixture = Fixture::new();
     let mut engine = fixture.engine();

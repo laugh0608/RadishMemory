@@ -22,6 +22,10 @@
 - [12 月 14 日 · 长笔记阅读、命中行与原文定位](2026-12-14-long-note-reading.md)
 - [12 月 19 日 · 长笔记编辑与高亮](2026-12-19-long-note-editing.md)
 
+## Source Vault 离线验收
+
+- [12 月 24 日 · 凭据失败、对象发布、迁移与删除回执](2026-12-24-source-vault-offline.md)
+
 ## Source Vault 原生验收
 
 - [10 月 24 日 · 跨平台准备、构建与运行](2026-10-24-platform-builds.md)

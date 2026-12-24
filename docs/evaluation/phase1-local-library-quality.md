@@ -22,7 +22,7 @@ statusNote: macOS 文本资料库有限技术验收通过，完整 Q 场景、P1
 | R04 / Q04 性能 | [100 来源、160 版本](phase1-local-library-scale.md#2026-12-13-组合搜索离线复测)选定查询达到 macOS 离线应用预算 | 部分匹配、桌面绘制、真实凭据、更大规模和跨平台成本未据此通过 |
 | R05 / Q05 产品语义 | 部分通过。固定语料有正式入口对账。[阶段 1 权限对照](records/2026-12-24-search-eligibility.md)已观察资格表和截断前候选 | 保留 [M0 证据限制](m0-fixture-contract.md#当前实现的证据边界)。[阶段 2](#q05-跨阶段交接)用正式接口复核关闭重开后的两种历史语义 |
 | R06 / Q06 回源 | 部分通过。`dcfeb90` 增加[命中行定位](records/2026-12-14-long-note-reading.md#preview-line-jump-native)，`3ad2d60` 修复[对照显示与过期搜索结果撤回](phase1-chinese-retrieval-candidates.md#comparison-line-check) | [键盘编辑](records/2026-12-19-search-variants.md#keyboard-edit-native)真人未完成，焦点修复和此次对照改动仅有离屏证据 |
-| R07 / Q07 加密范围 | 部分通过。显式对象加密已接入。SQLite / FTS 保留可读正文，标题词项也在本地明文索引中。macOS 已验[刷新拒绝后撤回](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied) | [P1-S05 与 SF 场景](source-vault-matrix.md)按实际错误、操作和平台核对。迁移前明文、备份和外部导出不在对象加密范围 |
+| R07 / Q07 加密范围 | 部分通过。显式对象加密已接入。SQLite / FTS 保留可读正文，标题词项也在本地明文索引中。macOS 已验[刷新拒绝后撤回](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)。[写入、故障诊断与恢复](records/2026-12-24-source-vault-offline.md)新增合成证据 | [P1-S05 与 SF 场景](source-vault-matrix.md)按实际错误、操作和平台核对。迁移前明文、备份和外部导出不在对象加密范围 |
 | R08 / Q08 资产迁移与恢复 | 整体能力待设计。已支持[单原件精确导出](../adr/0006-phase1-text-markdown-file-entry.md) | [完整资产迁移、密钥与备份恢复](../mvp-roadmap.md#可持续使用与交付验证)需要独立契约和恢复演练 |
 
 ### Q05 跨阶段交接

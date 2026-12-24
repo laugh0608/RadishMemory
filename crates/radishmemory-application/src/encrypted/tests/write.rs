@@ -241,19 +241,56 @@ fn interrupted_capture_requires_original_request_and_never_rereads_origin() {
         fs::remove_file(fixture.root.0.join("write.md")).unwrap();
         let (runtime, location) = library.close();
         let library = location.open(runtime).unwrap();
-        let receipt = library.capture_source(&original).unwrap();
-        assert_eq!(receipt.source_id(), &original.source().params().source_id);
-        assert_eq!(fixture.objects(), objects);
+        // Denial at the first explicit retry must preserve either durable state.
+        let loads = fixture.provider.key_loads();
+        fixture
+            .provider
+            .fail_on_key_load_with(loads + 1, SourceVaultErrorCode::KeyStoreDenied);
+        let denied = library.capture_source(&original).unwrap_err();
         assert_eq!(
-            library
-                .get_source(receipt.source_id())
-                .unwrap()
-                .unwrap()
-                .params()
-                .content
-                .as_str(),
-            UPDATED
+            vault_code(&denied),
+            Some(SourceVaultErrorCode::KeyStoreDenied)
         );
+        assert_redacted(&denied, &fixture.root);
+        assert_eq!(fixture.provider.key_loads(), loads + 1);
+        assert_eq!(fixture.provider.key_creations(), 1);
+        let committed = if after_commit { 2 } else { 1 };
+        assert_eq!(count(&fixture, "radishmemory_source_artifacts"), committed);
+        assert_eq!(
+            count(&fixture, "radishmemory_source_capture_audit"),
+            committed
+        );
+        assert_eq!(
+            count(&fixture, "radishmemory_source_vault_references"),
+            committed
+        );
+        assert_eq!(count(&fixture, "radishmemory_source_vault_attempts"), 2);
+        assert_eq!(
+            fixture.scalar(
+                "SELECT count(*) FROM radishmemory_source_vault_attempts WHERE state='prepared'"
+            ),
+            2 - committed
+        );
+        assert!(fixture.objects() == objects);
+        let visible = library
+            .get_source(&original.source().params().source_id)
+            .unwrap();
+        assert_eq!(visible.as_ref(), after_commit.then_some(original.source()));
+
+        let receipt = library.capture_source(&original).unwrap();
+        assert_eq!(count(&fixture, "radishmemory_source_vault_attempts"), 2);
+        assert_eq!(count(&fixture, "radishmemory_source_vault_references"), 2);
+        assert_eq!(fixture.provider.key_creations(), 1);
+        assert_eq!(receipt.source_id(), &original.source().params().source_id);
+        let expected = if after_commit {
+            FileCaptureOutcome::Idempotent
+        } else {
+            FileCaptureOutcome::Versioned
+        };
+        assert_eq!(receipt.outcome(), expected);
+        assert!(fixture.objects() == objects);
+        let stored = library.get_source(receipt.source_id()).unwrap().unwrap();
+        assert!(stored.params().content.as_str() == UPDATED);
         assert_eq!(count(&fixture, "radishmemory_source_capture_audit"), 2);
         assert_eq!(count(&fixture, "radishmemory_source_artifacts"), 2);
     }
@@ -422,28 +459,53 @@ fn key_errors_and_profile_mismatch_block_writes_and_maintenance_without_new_keys
     let deletion = library
         .prepare_source_lineage_deletion(fixture.first.lineage_id())
         .unwrap();
+    let objects = fixture.objects();
     for code in [
         SourceVaultErrorCode::KeyMissing,
         SourceVaultErrorCode::KeyStoreLocked,
         SourceVaultErrorCode::KeyStoreDenied,
+        SourceVaultErrorCode::KeyStoreCancelled,
+        SourceVaultErrorCode::AuthenticationFailed,
     ] {
-        fixture.provider.fail_key_access(Some(code));
-        for error in [
-            library.capture_source(&capture).unwrap_err(),
+        if code == SourceVaultErrorCode::AuthenticationFailed {
+            // Supply a different synthetic key and let the existing object fail authentication.
+            fixture.provider.use_wrong_key(true);
+        } else {
+            fixture.provider.fail_key_access(Some(code));
+        }
+        let mut loads = fixture.provider.key_loads();
+        let mut check = |error: ApplicationError| {
+            loads += 1;
+            assert_eq!(fixture.provider.key_loads(), loads, "{code:?}");
+            assert_eq!(vault_code(&error), Some(code));
+            assert_redacted(&error, &fixture.root);
+        };
+        check(library.capture_source(&capture).unwrap_err());
+        check(
             library
                 .execute_source_lineage_deletion(&deletion)
                 .unwrap_err(),
-            library.verify_library().unwrap_err(),
-            library.rebuild_recall().unwrap_err(),
-        ] {
-            assert_eq!(vault_code(&error), Some(code));
-            assert_redacted(&error, &fixture.root);
-        }
+        );
+        check(library.verify_library().unwrap_err());
+        check(library.rebuild_recall().unwrap_err());
+        assert_eq!(fixture.provider.key_creations(), 1);
+        assert_eq!(fixture.scalar("PRAGMA user_version"), 8);
+        assert_eq!(count(&fixture, "radishmemory_source_artifacts"), 1);
+        assert_eq!(count(&fixture, "radishmemory_source_capture_audit"), 1);
+        assert_eq!(count(&fixture, "radishmemory_source_vault_attempts"), 1);
+        assert_eq!(count(&fixture, "radishmemory_source_vault_references"), 1);
+        assert_eq!(count(&fixture, "radishmemory_delete_requests"), 0);
+        assert_eq!(count(&fixture, "radishmemory_deletion_evidence"), 0);
+        assert!(fixture.objects() == objects);
+        fixture.provider.fail_key_access(None);
+        fixture.provider.use_wrong_key(false);
     }
-    fixture.provider.fail_key_access(None);
-    assert_eq!(count(&fixture, "radishmemory_source_artifacts"), 1);
-    assert_eq!(count(&fixture, "radishmemory_delete_requests"), 0);
-    assert_eq!(fixture.provider.key_creations(), 1);
+    let original = fixture
+        .open()
+        .get_source(fixture.first.source_id())
+        .unwrap()
+        .unwrap();
+    assert!(original.params().content.as_str() == BODY);
     let mut params = deletion.params().clone();
     params.device_id = id("device-11111111111111111111111111111111");
     assert_eq!(

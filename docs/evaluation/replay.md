@@ -55,6 +55,20 @@ cargo test --locked --offline -p radishmemory-sqlite --test integration local_se
 cargo test --locked --offline -p radishmemory-sqlite --lib derived_index::eligibility_tests::
 ```
 
+<a id="s05-offline"></a>
+
+## P1-S05 受管对象与凭据失败
+
+以下命令仅使用隔离合成库。按[离线验收记录](records/2026-12-24-source-vault-offline.md)核对凭据失败位置、字段损坏时的错误链、存储状态、恢复后的原请求和删除回执。第二、三条各选中 1 条测试，第一条在本批 macOS 上通过 31 条，另有 1 条子进程入口由父测试调用。符号链接导出用例只在 Unix 编译。不要用 `--include-ignored` 启动辅助进程。
+
+```sh
+cargo test --locked --offline -p radishmemory-application --lib encrypted::tests::
+cargo test --locked --offline -p radishmemory-desktop --lib worker::tests::update_key_failures_distinguish_preparation_capture_and_committed_refresh -- --exact
+cargo test --locked --offline -p radishmemory-source-vault --lib filesystem::tests::publication_faults_keep_prepared_capture_and_unrelated_source_intact -- --exact
+```
+
+本地包级检查和三平台宿主验收分别见[当前验证入口](../status/current.md#当前验证入口)和[平台矩阵](source-vault-matrix.md#s05)。
+
 ## Windows 对象目录
 
 只在对应的 Windows 目标使用。第一项验证目录句柄，第二项需要当次获准的符号链接创建权限和隔离环境。普通账户 ACL 变更另按[文件系统记录](../implementation/phase1-source-vault-filesystem.md)单独准备和授权。不得用整组 `--include-ignored` 混跑不同权限场景。

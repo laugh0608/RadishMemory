@@ -19,8 +19,8 @@ statusNote: 三平台各有正常链路证据，失败与恢复场景仍需逐�
 
 ### 已有原生证据与限制
 
-- **macOS** 已有[正常闭环](../implementation/2026-10-13-encrypted-host.md#2026-10-06-macos-最小真实闭环)、[受损库恢复](../implementation/2026-10-13-encrypted-host.md#2026-10-06-受损库重启与恢复扩展)、[原请求恢复](../implementation/2026-10-13-encrypted-host.md#2026-10-09-原请求恢复的-macos-原生验收)与[锁竞争](../implementation/2026-10-13-encrypted-host.md#2026-10-09-原生锁竞争与-keychain-只读核对)证据。后续另验[待处理采集关闭](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)和[原删除请求回执恢复](phase1-encrypted-deletion-recovery-native.md#native-window-result)。
-- **真实凭据** 在[有资料库单次刷新](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)中，用户选择拒绝，应用返回 `KeyStoreCancelled`，等待和返回后均撤下旧资料。点击当帧与入口、交付前的精确时序沿用[合成证据](records/2026-11-29-library-acceptance.md#desktop-credential-loads)。不能据此关闭 `KeyStoreDenied`、锁定、写入中途等其他状态。
+- **macOS** 已有[正常闭环](../implementation/2026-10-13-encrypted-host.md#2026-10-06-macos-最小真实闭环)、[受损库恢复](../implementation/2026-10-13-encrypted-host.md#2026-10-06-受损库重启与恢复扩展)、[原请求恢复](../implementation/2026-10-13-encrypted-host.md#2026-10-09-原请求恢复的-macos-原生验收)与[锁竞争](../implementation/2026-10-13-encrypted-host.md#2026-10-09-原生锁竞争与-keychain-只读核对)证据。另有[待处理采集关闭](../implementation/phase1-source-vault-host.md#macos-pending-capture-close)和[原删除请求回执恢复](phase1-encrypted-deletion-recovery-native.md#native-window-result)。
+- **真实凭据** 在[有资料库单次刷新](phase1-encrypted-refresh-native.md#bundled-a-refresh-denied)中，用户选择拒绝，应用返回 `KeyStoreCancelled`，等待和返回后均撤下旧资料。点击当帧与入口、交付前的精确时序沿用[合成证据](records/2026-11-29-library-acceptance.md#desktop-credential-loads)。[离线更新对照](records/2026-12-24-source-vault-offline.md#credentials)已区分准备、采集、提交后刷新失败。真实 `KeyStoreDenied`、锁定与写入中途授权行为仍待验。
 - **Windows / Linux ARM64** 各有[两轮真实凭据与 GUI 正常链路](phase1-windows-linux-provider-gui-plan.md)，含重登后读取、精确导出和应用层删除。未覆盖的原生故障、其他架构与文件系统须分别报告。旧正常路径不能证明新字体和新增界面兼容。
 - **独立诊断** [D01 和 D02](phase1-keychain-prompt-diagnostic-plan.md)保留原观测范围，M01 仍暂停。身份与源码摘要未重新核准时不执行，不以重签、修改 ACL 或绕过绑定解决。
 

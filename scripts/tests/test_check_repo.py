@@ -207,12 +207,23 @@ class ReplayCommandChecks(unittest.TestCase):
             (src / "ui").mkdir(parents=True)
             (root / manifest).write_text('[package]\nname = "desktop"\n', encoding="utf-8")
             (src / "lib.rs").write_text("mod ui;\n", encoding="utf-8")
-            (src / "ui.rs").write_text("#[cfg(test)]\nmod edits;\n", encoding="utf-8")
+            (src / "ui.rs").write_text(
+                '#[cfg(test)]\nmod edits;\n#[cfg(test)]\npub(crate) mod tests;\n'
+                '#[path = "checks.rs"]\nmod checks;\n'
+                '#[path = "../outside.rs"]\npub(crate) mod outside;\n',
+                encoding="utf-8",
+            )
+            (src / "ui/tests.rs").write_text("#[test]\nfn update() {}\n", encoding="utf-8")
+            (src / "checks.rs").write_text("#[test]\nfn publish() {}\n", encoding="utf-8")
             (src / "ui/edits.rs").write_text("#[test]\nfn revise() {}\n", encoding="utf-8")
             (src / "ui/unregistered.rs").write_text("#[test]\nfn run() {}\n", encoding="utf-8")
             for selector, expected in (
                 ("--lib ui::edits::", ""),
                 ("--lib ui::edits::revise -- --exact", ""),
+                ("--lib ui::tests::update -- --exact", ""),
+                ("--lib ui::tests::missing -- --exact", "no matching test"),
+                ("--lib ui::checks::publish -- --exact", ""),
+                ("--lib ui::outside::", "outside test directory"),
                 ("--lib ui::unregistered::", "unknown test module"),
                 ("--lib ui::edits::gone -- --exact", "no matching test"),
                 ("--lib ui::edits:: -- --exact", "fully qualified"),
